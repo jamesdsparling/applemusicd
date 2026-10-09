@@ -86,7 +86,6 @@ dependencies = [
  "async-lock",
  "async-net",
  "futures-lite",
- "serde",
  "serde_json",
 ]
 

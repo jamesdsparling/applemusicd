@@ -192,7 +192,7 @@ impl Client {
         serde_json::from_value(value).map_err(|e| Error::Protocol(format!("{}: {e}", M::NAME)))
     }
 
-    pub async fn call_raw<M: Method>(&self, params: M::Params) -> Result<Value, Error> {
+    async fn call_raw<M: Method>(&self, params: M::Params) -> Result<Value, Error> {
         let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
         let mut line = serde_json::to_vec(&Request::new::<M>(id, params))
             .map_err(|e| Error::Protocol(e.to_string()))?;

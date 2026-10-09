@@ -23,13 +23,6 @@ impl Kind {
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|(k, _)| *k == self).unwrap().1
     }
-
-    pub fn is_library(self) -> bool {
-        matches!(
-            self,
-            Kind::LibrarySong | Kind::LibraryAlbum | Kind::LibraryArtist | Kind::LibraryPlaylist
-        )
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +76,5 @@ mod tests {
         assert!(Uri::parse("am:video:1").is_none());
         assert!(Uri::parse("am:song:").is_none());
         assert!(Uri::parse("am:song:a/b").is_none());
-        assert!(Kind::LibraryAlbum.is_library());
     }
 }

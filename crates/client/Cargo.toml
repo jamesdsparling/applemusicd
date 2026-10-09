@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 applemusicd-proto.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 async-net.workspace = true
 async-io.workspace = true
@@ -17,7 +16,3 @@ futures-lite.workspace = true
 
 [dev-dependencies]
 applemusicd-testkit.workspace = true
-async-io.workspace = true
-async-channel.workspace = true
-futures-lite.workspace = true
-async-broadcast.workspace = true
