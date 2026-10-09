@@ -2,3 +2,4 @@ node_modules/
 .state/
 result
 target/
+.claude/worktrees/

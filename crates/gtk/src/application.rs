@@ -71,6 +71,7 @@ impl Application {
     pub fn new() -> Self {
         glib::Object::builder()
             .property("application-id", APP_ID)
+            .property("flags", gtk::gio::ApplicationFlags::CAN_OVERRIDE_APP_ID)
             .build()
     }
 

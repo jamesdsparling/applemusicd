@@ -1,11 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/../.."
-pkill -x applemusic-gtk || true
-nix develop -c cargo build -q -p applemusic-gtk
-setsid target/debug/applemusic-gtk >"${TMPDIR:-/tmp}/applemusic-gtk.log" 2>&1 </dev/null &
-sleep 2.5
-if [ "${FLOAT:-1}" = 1 ]; then
-  swaymsg '[app_id=dev.applemusicd.Player] floating enable, resize set 1100 720' >/dev/null
-  sleep 0.7
+. "$(dirname "$0")/env.sh"
+cd "$am_root"
+profile=debug
+[ -n "${RELEASE:-}" ] && profile=release
+nix develop -c cargo build -q -p applemusic-gtk ${RELEASE:+--release}
+bin=target/$profile/applemusic-gtk
+pid=$(am_pid)
+[ -n "$pid" ] && kill "$pid" && for _ in $(seq 30); do [ -z "$(am_pid)" ] && break; sleep 0.1; done
+args=()
+envs=()
+if [ "$AM_APP_ID" != dev.applemusicd.Player ]; then
+  args+=(--gapplication-app-id="$AM_APP_ID")
+  envs+=(GSETTINGS_BACKEND=memory)
 fi
+if [ "${FAKE:-0}" = 1 ]; then
+  envs+=("$(tools/fake-daemon.sh "${TMPDIR:-/tmp}/applemusicd-fake-$AM_APP_ID.sock" | tail -1)")
+fi
+wrap=()
+[ "${LOWEND:-0}" = 1 ] && wrap=(systemd-run --user --scope -q -p CPUQuota=25% taskset -c 0)
+setsid env "${envs[@]}" "${wrap[@]}" "$bin" "${args[@]}" >"$AM_LOG" 2>&1 </dev/null &
+for _ in $(seq 100); do [ -n "$(am_pid)" ] && break; sleep 0.1; done
+if [ "$AM_APP_ID" != dev.applemusicd.Player ] || [ "${FLOAT:-1}" = 1 ]; then
+  swaymsg "$AM_SEL floating enable, resize set ${SIZE:-1100 720}, move position 0 0" >/dev/null
+fi
+sleep "${SETTLE:-1.5}"
+echo "pid $(am_pid) app-id $AM_APP_ID log $AM_LOG"
