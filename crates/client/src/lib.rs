@@ -5,6 +5,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use applemusicd_proto::rpc::{Incoming, Request, RpcError};
 use applemusicd_proto::{methods, notifications, *};
@@ -25,6 +26,7 @@ pub enum Error {
     Rpc(RpcError),
     Protocol(String),
     Disconnected,
+    Timeout,
 }
 
 impl std::fmt::Display for Error {
@@ -34,6 +36,7 @@ impl std::fmt::Display for Error {
             Error::Rpc(e) => write!(f, "{e}"),
             Error::Protocol(m) => write!(f, "protocol error: {m}"),
             Error::Disconnected => write!(f, "disconnected from daemon"),
+            Error::Timeout => write!(f, "the daemon did not reply in time"),
         }
     }
 }
@@ -58,20 +61,22 @@ pub enum Event {
 }
 
 impl Event {
-    fn from_incoming(msg: &Incoming) -> Option<Result<Self, serde_json::Error>> {
-        if let Some(p) = msg.notification::<notifications::PlayerChanged>() {
-            return Some(p.map(|s| Event::Player(Box::new(s))));
+    fn from_notification(method: &str, params: Value) -> Option<Result<Self, serde_json::Error>> {
+        use notifications::*;
+        fn parse<N: Notification>(params: Value) -> Result<N::Params, serde_json::Error> {
+            serde_json::from_value(params)
         }
-        if let Some(p) = msg.notification::<notifications::QueueChanged>() {
-            return Some(p.map(Event::Queue));
-        }
-        if let Some(p) = msg.notification::<notifications::LibraryChangedNote>() {
-            return Some(p.map(|c| Event::Library(Box::new(c))));
-        }
-        if let Some(p) = msg.notification::<notifications::MixerChanged>() {
-            return Some(p.map(Event::Mixer));
-        }
-        None
+        Some(if method == PlayerChanged::NAME {
+            parse::<PlayerChanged>(params).map(|s| Event::Player(Box::new(s)))
+        } else if method == QueueChanged::NAME {
+            parse::<QueueChanged>(params).map(Event::Queue)
+        } else if method == LibraryChangedNote::NAME {
+            parse::<LibraryChangedNote>(params).map(|c| Event::Library(Box::new(c)))
+        } else if method == MixerChanged::NAME {
+            parse::<MixerChanged>(params).map(Event::Mixer)
+        } else {
+            return None;
+        })
     }
 }
 
@@ -82,9 +87,11 @@ struct Shared {
     pending: Mutex<HashMap<u64, Reply>>,
     next_id: AtomicU64,
     closed: AtomicBool,
+    timeout_ms: AtomicU64,
 }
 
 const EVENT_BUFFER: usize = 256;
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct Client {
@@ -124,6 +131,7 @@ pub async fn connect(path: impl AsRef<Path>) -> Result<(Client, Connection), Err
         pending: Mutex::new(HashMap::new()),
         next_id: AtomicU64::new(1),
         closed: AtomicBool::new(false),
+        timeout_ms: AtomicU64::new(DEFAULT_TIMEOUT.as_millis() as u64),
     });
     let (mut event_tx, event_rx) = async_broadcast::broadcast(EVENT_BUFFER);
     event_tx.set_overflow(true);
@@ -157,21 +165,22 @@ async fn read_loop(
         if line.trim().is_empty() {
             continue;
         }
-        let msg = Incoming::parse(&line).map_err(|e| Error::Protocol(e.to_string()))?;
-        match &msg {
+        match Incoming::parse(&line).map_err(|e| Error::Protocol(e.to_string()))? {
             Incoming::Response { id, result } => {
-                let reply = shared.pending.lock().unwrap().remove(id);
+                let reply = shared.pending.lock().unwrap().remove(&id);
                 if let Some(reply) = reply {
-                    let _ = reply.try_send(result.clone());
+                    let _ = reply.try_send(result);
                 }
             }
-            Incoming::Notification { method, .. } => match Event::from_incoming(&msg) {
-                Some(Ok(ev)) => {
-                    let _ = events.try_broadcast(ev);
+            Incoming::Notification { method, params } => {
+                match Event::from_notification(&method, params) {
+                    Some(Ok(ev)) => {
+                        let _ = events.try_broadcast(ev);
+                    }
+                    Some(Err(e)) => return Err(Error::Protocol(format!("{method}: {e}"))),
+                    None => {}
                 }
-                Some(Err(e)) => return Err(Error::Protocol(format!("{method}: {e}"))),
-                None => {}
-            },
+            }
         }
     }
     Ok(())
@@ -201,11 +210,31 @@ impl Client {
                 return Err(e.into());
             }
         }
-        match rx.recv().await {
-            Ok(Ok(v)) => Ok(v),
-            Ok(Err(e)) => Err(Error::Rpc(e)),
-            Err(_) => Err(Error::Disconnected),
+        let timeout = self.timeout();
+        let reply = futures_lite::future::or(async { Some(rx.recv().await) }, async {
+            async_io::Timer::after(timeout).await;
+            None
+        })
+        .await;
+        match reply {
+            Some(Ok(Ok(v))) => Ok(v),
+            Some(Ok(Err(e))) => Err(Error::Rpc(e)),
+            Some(Err(_)) => Err(Error::Disconnected),
+            None => {
+                self.shared.pending.lock().unwrap().remove(&id);
+                Err(Error::Timeout)
+            }
         }
+    }
+
+    pub fn timeout(&self) -> Duration {
+        Duration::from_millis(self.shared.timeout_ms.load(Ordering::Relaxed))
+    }
+
+    pub fn set_timeout(&self, timeout: Duration) {
+        self.shared
+            .timeout_ms
+            .store(timeout.as_millis() as u64, Ordering::Relaxed);
     }
 
     pub fn is_closed(&self) -> bool {
@@ -394,5 +423,32 @@ impl Client {
     pub async fn set_volume(&self, volume: u8) -> Result<PlayerStatus, Error> {
         self.call::<methods::SetVolume>(VolumeParams { volume })
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calls_time_out_and_forget_their_reply() {
+        let dir = std::env::temp_dir().join(format!("amd-client-timeout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("socket");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        futures_lite::future::block_on(async {
+            let (client, connection) = connect(&path).await.unwrap();
+            let _peer = listener.accept().unwrap();
+            client.set_timeout(Duration::from_millis(50));
+            let result = futures_lite::future::or(async { Some(client.ping().await) }, async {
+                let _ = connection.await;
+                None
+            })
+            .await;
+            assert!(matches!(result, Some(Err(Error::Timeout))));
+            assert!(client.shared.pending.lock().unwrap().is_empty());
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
