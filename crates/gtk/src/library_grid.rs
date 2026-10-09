@@ -86,6 +86,7 @@ impl LibraryGrid {
                 &album.subtitle(),
                 Some(&album.artwork_url()),
             );
+            tile.set_favourite(album.favourite());
             tile.set_menu(Some(album.album_menu().upcast()));
         });
         let grid = gtk::GridView::new(

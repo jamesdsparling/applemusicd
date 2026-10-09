@@ -81,3 +81,14 @@ flowbox.album-header > flowboxchild:hover {
 togglebutton.mode-on:checked {
   background-color: alpha(var(--accent-bg-color), 0.15);
 }
+
+image.favourite-mark {
+  color: var(--accent-color);
+}
+
+image.tile-star {
+  margin: 6px;
+  padding: 4px;
+  border-radius: 9999px;
+  background-color: alpha(black, 0.55);
+}

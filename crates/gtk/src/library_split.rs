@@ -129,8 +129,14 @@ impl LibrarySplit {
             let label = gtk::Label::new(None);
             label.set_xalign(0.0);
             label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            label.set_hexpand(true);
+            let star = gtk::Image::from_icon_name("starred-symbolic");
+            star.set_pixel_size(12);
+            star.add_css_class("favourite-mark");
+            star.set_visible(false);
             row.append(&cover);
             row.append(&label);
+            row.append(&star);
             let host = ContextBin::default();
             host.set_child(Some(&row));
             item.set_child(Some(&host));
@@ -141,9 +147,11 @@ impl LibrarySplit {
             let host = item.child().and_downcast::<ContextBin>().unwrap();
             let row = host.child().unwrap();
             let cover = row.first_child().and_downcast::<Cover>().unwrap();
-            let label = row.last_child().and_downcast::<gtk::Label>().unwrap();
+            let label = cover.next_sibling().and_downcast::<gtk::Label>().unwrap();
+            let star = row.last_child().unwrap();
             cover.set_url(data.artwork_url());
             label.set_label(&data.title());
+            star.set_visible(kind == Kind::Artists && data.favourite());
             host.set_menu(
                 (kind == Kind::Artists && !data.uri().is_empty())
                     .then(|| menus::artist_menu(&data.uri(), data.favourite(), false).upcast()),

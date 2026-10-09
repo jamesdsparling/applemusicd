@@ -21,6 +21,7 @@ mod imp {
         pub subtitle: gtk::Label,
         pub size: Cell<i32>,
         pub menu: std::cell::RefCell<Option<gtk::gio::MenuModel>>,
+        pub star: gtk::Image,
     }
 
     #[glib::object_subclass]
@@ -40,7 +41,20 @@ mod imp {
             obj.set_valign(gtk::Align::Start);
             let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
             content.append(&self.cover);
-            self.cover.set_margin_bottom(6);
+            self.star.set_icon_name(Some("starred-symbolic"));
+            self.star.set_pixel_size(16);
+            self.star.set_tooltip_text(Some("Favourite"));
+            self.star.add_css_class("favourite-mark");
+            self.star.add_css_class("tile-star");
+            self.star.set_halign(gtk::Align::End);
+            self.star.set_valign(gtk::Align::End);
+            self.star.set_visible(false);
+            let overlay = gtk::Overlay::new();
+            content.remove(&self.cover);
+            overlay.set_child(Some(&self.cover));
+            overlay.add_overlay(&self.star);
+            overlay.set_margin_bottom(6);
+            content.prepend(&overlay);
             for (label, class) in [(&self.title, "tile-title"), (&self.subtitle, "dim-label")] {
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 label.set_lines(1);
@@ -96,6 +110,10 @@ impl Tile {
         tile
     }
 
+    pub fn set_favourite(&self, favourite: bool) {
+        self.imp().star.set_visible(favourite);
+    }
+
     pub fn set_menu(&self, menu: Option<gtk::gio::MenuModel>) {
         self.imp().menu.replace(menu);
     }
@@ -122,6 +140,7 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         subtitle,
         album.artwork_url.as_deref(),
     );
+    tile.set_favourite(album.favourite.unwrap_or(false));
     tile.set_menu(Some(Item::from_album(album).album_menu().upcast()));
     crate::context::on_click(&tile, "nav.show-album", (album.uri).to_string());
     tile
@@ -135,6 +154,7 @@ pub fn artist_tile(artist: &Artist) -> Tile {
         "",
         artist.artwork_url.as_deref(),
     );
+    tile.set_favourite(artist.favourite.unwrap_or(false));
     tile.set_menu(Some(
         crate::menus::artist_menu(&artist.uri, artist.favourite.unwrap_or(false), true).upcast(),
     ));

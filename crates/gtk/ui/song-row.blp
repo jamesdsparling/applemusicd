@@ -66,6 +66,17 @@ template $AmSongRow: Gtk.Box {
           "explicit-badge",
         ]
       }
+
+      Gtk.Image favourite_icon {
+        icon-name: "starred-symbolic";
+        tooltip-text: _("Favourite");
+        pixel-size: 12;
+        visible: false;
+
+        styles [
+          "favourite-mark",
+        ]
+      }
     }
 
     Gtk.Label subtitle_label {

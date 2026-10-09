@@ -33,6 +33,8 @@ mod imp {
         #[template_child]
         pub explicit_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub favourite_icon: TemplateChild<gtk::Image>,
+        #[template_child]
         pub subtitle_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub duration_label: TemplateChild<gtk::Label>,
@@ -134,7 +136,11 @@ impl SongRow {
             })
             .sync_create()
             .build();
-        imp.bindings.replace(vec![binding, bold]);
+        let favourite = song
+            .bind_property("favourite", &*imp.favourite_icon, "visible")
+            .sync_create()
+            .build();
+        imp.bindings.replace(vec![binding, bold, favourite]);
         imp.song.replace(Some(song.clone()));
     }
 
