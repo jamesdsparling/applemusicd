@@ -44,9 +44,10 @@ class FakeEngine extends EventEmitter {
     this.item = item;
     this.position = 0;
     this.playing = false;
+    this.wantPlay = true;
     const id = item.id;
     setImmediate(() => {
-      if (this.item?.id !== id) return;
+      if (this.item?.id !== id || !this.wantPlay) return;
       if (this.failCatalogIds.has(item.catalog_id)) {
         this.emit("error", { item_id: id, message: `fake failure for ${item.catalog_id}` });
         return;
@@ -60,11 +61,13 @@ class FakeEngine extends EventEmitter {
   async play() {
     this.record("play");
     this.playing = true;
+    this.wantPlay = true;
   }
 
   async pause() {
     this.record("pause");
     this.playing = false;
+    this.wantPlay = false;
   }
 
   async stop() {

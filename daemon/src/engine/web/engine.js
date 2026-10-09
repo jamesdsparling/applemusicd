@@ -5,6 +5,8 @@
   let currentId = null;
   let endedFor = null;
   let lastTimeEvent = 0;
+  let loadGen = 0;
+  let pausedGen = -1;
 
   const ms = (s) => (Number.isFinite(s) ? Math.round(s * 1000) : null);
 
@@ -63,13 +65,21 @@
 
     const ops = {
       async load({ id, catalog_id }) {
+        const gen = ++loadGen;
         currentId = id;
         endedFor = null;
         await mk.setQueue({ song: catalog_id });
+        if (gen !== loadGen || pausedGen === gen) return;
         await mk.play();
       },
-      play: () => mk.play(),
-      pause: () => mk.pause(),
+      play() {
+        pausedGen = -1;
+        return mk.play();
+      },
+      pause() {
+        pausedGen = loadGen;
+        return mk.pause();
+      },
       async stop() {
         currentId = null;
         await mk.stop();

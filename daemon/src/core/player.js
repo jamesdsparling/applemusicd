@@ -83,19 +83,24 @@ class Player extends EventEmitter {
       },
       { force: true },
     );
-    try {
-      await this.engine.load(item);
-    } catch (e) {
-      this.onEngineError({ item_id: item.id, message: e.message ?? String(e) });
-    }
+    this.engine
+      .load(item)
+      .catch((e) => this.onEngineError({ item_id: item.id, message: e.message ?? String(e) }));
   }
 
   stopAt(currentId) {
     return this.update({ state: "stopped", currentId, positionMs: 0, durationMs: null }, { force: true });
   }
 
-  async addUris({ uris, position }) {
-    const entries = await this.resolver.resolve(uris);
+  resolve({ uris }) {
+    return this.resolver.resolve(uris);
+  }
+
+  async addUris(params) {
+    return this.insert(await this.resolve(params), params);
+  }
+
+  insert(entries, { position }) {
     const ids = this.queue.add(entries, position);
     this.queueChanged();
     return { ids, version: this.queue.version };
@@ -228,7 +233,7 @@ class Player extends EventEmitter {
   advance(opts) {
     const idx = this.queue.indexOf(this.currentId);
     const item = this.queue.at(idx + 1);
-    if (item) this.startItem(item, opts).catch((e) => this.log("advance failed", e));
+    if (item) this.startItem(item, opts);
     else this.stopAt(null);
   }
 

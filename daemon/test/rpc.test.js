@@ -76,10 +76,10 @@ class Client {
   }
 }
 
-async function setup(t) {
+async function setup(t, { resolver = fakeResolver } = {}) {
   const socketPath = tmpSocket();
   const engine = new FakeEngine();
-  const player = new Player({ engine, resolver: fakeResolver });
+  const player = new Player({ engine, resolver });
   const handle = await startServer({ player, socketPath });
   const clients = [];
   const connect = async () => {
@@ -227,4 +227,29 @@ test("responses precede notifications caused by later requests", async (t) => {
   await done;
   const seq = c.raw.map((m) => ("id" in m ? `r${m.id}` : `n${m.params.version}`));
   assert.deepEqual(seq, ["n1", "r11", "n2", "r12", "n3", "r13"]);
+});
+
+test("a slow catalog lookup does not block other requests", async (t) => {
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const slowResolver = {
+    async resolve(uris) {
+      await gate;
+      return fakeResolver.resolve(uris);
+    },
+  };
+  const { connect } = await setup(t, { resolver: slowResolver });
+  const c = await connect();
+  const adding = c.call("queue.add", { uris: ["am:song:1"] });
+  assert.equal((await c.call("player.set_volume", { volume: 7 })).volume, 7);
+  assert.equal((await c.call("queue.get")).items.length, 0);
+  release();
+  assert.deepEqual((await adding).ids, [1]);
+});
+
+test("resolve failures are reported without touching the queue", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  await assert.rejects(c.call("queue.add", { uris: ["am:song:0"] }), { code: schema.errors.not_found });
+  assert.equal((await c.call("queue.get")).version, 0);
 });

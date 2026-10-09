@@ -220,3 +220,37 @@ test("time events update position without notifying", async () => {
   assert.equal(ctx.player.status().position_ms, 42_000);
   assert.equal(ctx.events.length, before);
 });
+
+test("pause during loading stays paused", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await ctx.player.play();
+  await ctx.player.pause();
+  await flush();
+  assert.equal(ctx.player.status().state, "paused");
+  await ctx.player.play();
+  assert.equal(ctx.player.status().state, "playing");
+});
+
+test("play returns before the engine finishes loading", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  let finishLoad;
+  ctx.engine.load = () => new Promise((r) => (finishLoad = r));
+  const s = await ctx.player.play();
+  assert.equal(s.state, "loading");
+  assert.equal(typeof finishLoad, "function");
+});
+
+test("rejected load counts as a playback error", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  ctx.engine.load = async (item) => {
+    if (item.catalog_id === "1") throw new Error("not available");
+  };
+  await ctx.player.play();
+  await flush();
+  const s = ctx.player.status();
+  assert.equal(s.current_id, 2);
+  assert.equal(s.error, "not available");
+});

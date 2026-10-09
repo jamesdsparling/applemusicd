@@ -16,7 +16,7 @@ function handlers(player) {
       return {};
     },
     "queue.get": () => player.queue.snapshot(),
-    "queue.add": (p) => player.addUris(p),
+    "queue.add": { prepare: (p) => player.resolve(p), run: (p, _conn, entries) => player.insert(entries, p) },
     "queue.remove": (p) => player.remove(p),
     "queue.move": (p) => player.move(p),
     "queue.clear": () => player.clear(),
@@ -91,13 +91,21 @@ async function startServer({ player, socketPath, log = () => {} }) {
     const params = msg.params ?? {};
     const v = validators.methods[msg.method].params;
     if (!v(params)) return fail(new RpcError(codes.invalid_params, validators.describe(v)));
-    serialize(async () => {
+    const { prepare, run } = typeof handler === "function" ? { run: handler } : handler;
+    (async () => {
       try {
-        reply({ result: await handler(params, conn) });
+        const prepared = prepare ? await prepare(params) : undefined;
+        await serialize(async () => {
+          try {
+            reply({ result: await run(params, conn, prepared) });
+          } catch (e) {
+            fail(e);
+          }
+        });
       } catch (e) {
         fail(e);
       }
-    });
+    })();
   }
 
   const server = net.createServer((socket) => {
