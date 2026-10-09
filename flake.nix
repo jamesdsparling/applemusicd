@@ -58,6 +58,7 @@
           rust-analyzer
           pkg-config
           blueprint-compiler
+          glib
         ];
         buildInputs = with pkgs; [
           gtk4

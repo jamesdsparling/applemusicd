@@ -10,6 +10,7 @@ use crate::library_split::LibrarySplit;
 use crate::player_bar::PlayerBar;
 use crate::queue_page::QueuePage;
 use crate::search_page::SearchPage;
+use crate::settings::settings;
 
 mod imp {
     use super::*;
@@ -35,6 +36,7 @@ mod imp {
         pub main_stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub search_page: TemplateChild<SearchPage>,
+        pub settings: std::cell::OnceCell<gtk::gio::Settings>,
     }
 
     #[glib::object_subclass]
@@ -95,7 +97,13 @@ mod imp {
     }
 
     impl WidgetImpl for Window {}
-    impl WindowImpl for Window {}
+
+    impl WindowImpl for Window {
+        fn close_request(&self) -> glib::Propagation {
+            self.obj().save_state();
+            self.parent_close_request()
+        }
+    }
     impl ApplicationWindowImpl for Window {}
     impl AdwApplicationWindowImpl for Window {}
 }
@@ -112,7 +120,33 @@ impl Window {
         glib::Object::builder().property("application", app).build()
     }
 
+    fn restore_state(&self) {
+        let s = settings();
+        self.set_default_size(s.int("window-width"), s.int("window-height"));
+        if s.boolean("window-maximized") {
+            self.maximize();
+        }
+        self.imp()
+            .stack
+            .set_visible_child_name(&s.string("last-view"));
+        let _ = self.imp().settings.set(s);
+    }
+
+    fn save_state(&self) {
+        let Some(s) = self.imp().settings.get() else {
+            return;
+        };
+        let (w, h) = self.default_size();
+        let _ = s.set_int("window-width", w);
+        let _ = s.set_int("window-height", h);
+        let _ = s.set_boolean("window-maximized", self.is_maximized());
+        if let Some(view) = self.imp().stack.visible_child_name() {
+            let _ = s.set_string("last-view", &view);
+        }
+    }
+
     fn setup(&self) {
+        self.restore_state();
         let player = Application::default().player();
         player
             .bind_property(

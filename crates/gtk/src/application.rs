@@ -246,7 +246,11 @@ impl Application {
                 };
                 a.player_command(move |c| async move { c.set_volume(v as u8).await })
             }),
-            ("quit", &["<Ctrl>q"], |a| a.quit()),
+            ("quit", &["<Ctrl>q"], |a| {
+                for w in a.windows() {
+                    w.close();
+                }
+            }),
         ];
         self.set_accels_for_action("win.search", &["<Ctrl>f"]);
         for (i, view) in ["albums", "artists", "playlists", "queue"]

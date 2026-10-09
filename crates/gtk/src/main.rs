@@ -16,6 +16,7 @@ mod player_bar;
 mod playlist_view;
 mod queue_page;
 mod search_page;
+mod settings;
 mod song_list;
 mod song_row;
 mod status_stack;

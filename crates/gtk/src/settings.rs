@@ -1,0 +1,19 @@
+use gtk::gio;
+
+use crate::APP_ID;
+
+pub fn settings() -> gio::Settings {
+    let installed = gio::SettingsSchemaSource::default().and_then(|s| s.lookup(APP_ID, true));
+    let schema = installed.unwrap_or_else(|| {
+        let dir = concat!(env!("OUT_DIR"), "/schemas");
+        gio::SettingsSchemaSource::from_directory(
+            dir,
+            gio::SettingsSchemaSource::default().as_ref(),
+            false,
+        )
+        .ok()
+        .and_then(|s| s.lookup(APP_ID, false))
+        .expect("settings schema is compiled at build time")
+    });
+    gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
+}
