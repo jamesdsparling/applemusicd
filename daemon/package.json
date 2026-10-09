@@ -5,7 +5,6 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "smoke": "electron smoke/main.js",
     "test": "node --test \"test/**/*.test.js\"",
     "postinstall": "node node_modules/electron/install.js"
   },
