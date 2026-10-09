@@ -236,37 +236,58 @@ class LibrarySync extends EventEmitter {
     return true;
   }
 
-  run(label, fn) {
-    if (this.running) return this.running;
+  schedule(kinds, quick) {
+    if (!this.running) return this.launch(new Set(kinds), quick);
+    const q = (this.queued ??= { kinds: new Set(), quick: false, waiters: [] });
+    for (const kind of kinds) q.kinds.add(kind);
+    q.quick ||= quick;
+    return new Promise((resolve) => q.waiters.push(resolve));
+  }
+
+  launch(kinds, quick) {
     this.running = (async () => {
       this.setState("syncing");
       try {
-        const changed = await fn();
+        const changed = await this.pass(kinds, quick);
         this.setState("idle");
         if (changed.length) this.emit("changed", { kinds: changed });
         return changed;
       } catch (e) {
         const signedOut = e.code === codes.not_authorized;
-        this.log(`library ${label} failed:`, e.message);
+        this.log(`library ${kinds.size ? "sync" : "check"} failed:`, e.message);
         this.setState(signedOut ? "signed_out" : "error", signedOut ? null : e.message);
         return [];
       } finally {
         this.running = null;
         this.progress = null;
+        const q = this.queued;
+        this.queued = null;
+        if (q) this.launch(q.kinds, q.quick).then((changed) => q.waiters.forEach((w) => w(changed)));
       }
     })();
     return this.running;
   }
 
-  full(kinds = KINDS) {
-    return this.run("sync", async () => {
-      const changed = [];
-      for (const kind of kinds) if (await this.syncKind(kind)) changed.push(kind);
-      this.db.setMeta("synced_at", this.now());
+  async pass(kinds, quick) {
+    const changed = [];
+    for (const kind of KINDS) {
+      if (kinds.has(kind)) {
+        if (await this.syncKind(kind)) changed.push(kind);
+      } else if (quick && (await this.stale(kind)) && (await this.syncKind(kind))) changed.push(kind);
+    }
+    if (quick)
+      for (const kind of ["albums", "songs", "artists"])
+        if (!changed.includes(kind) && (await this.favourites(kind))) changed.push(kind);
+    this.db.setMeta("synced_at", this.now());
+    if (kinds.size) {
       this.db.setMeta("full_at", this.now());
       this.log("library synced", JSON.stringify(this.status().counts), changed.length ? `changed ${changed}` : "unchanged");
-      return changed;
-    });
+    }
+    return changed;
+  }
+
+  full(kinds = KINDS) {
+    return this.schedule(kinds, false);
   }
 
   async stale(kind) {
@@ -299,14 +320,7 @@ class LibrarySync extends EventEmitter {
   }
 
   quick() {
-    return this.run("check", async () => {
-      const changed = [];
-      for (const kind of KINDS) if ((await this.stale(kind)) && (await this.syncKind(kind))) changed.push(kind);
-      for (const kind of ["albums", "songs", "artists"])
-        if (!changed.includes(kind) && (await this.favourites(kind))) changed.push(kind);
-      this.db.setMeta("synced_at", this.now());
-      return changed;
-    });
+    return this.schedule([], true);
   }
 
   tick() {

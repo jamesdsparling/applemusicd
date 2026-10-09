@@ -127,3 +127,33 @@ test("items repeated across pages while the library shifts are stored once", asy
   assert.equal(sync.status().state, "idle");
   assert.equal(db.count("songs"), 90);
 });
+
+function gated(sync, match) {
+  const inner = sync.get;
+  let open;
+  const gate = new Promise((r) => (open = r));
+  let reached;
+  const arrived = new Promise((r) => (reached = r));
+  sync.get = async (p, q) => {
+    const body = await inner(p, q);
+    if (match(p, q)) {
+      reached();
+      await gate;
+    }
+    return body;
+  };
+  return { open, arrived, restore: () => (sync.get = inner) };
+}
+
+test("a sync requested while another runs is queued, not dropped", async () => {
+  const { db, sync } = setup();
+  const g = gated(sync, (p) => p === "/v1/me/library/albums");
+  const first = sync.full(["albums"]);
+  await g.arrived;
+  const second = sync.full(["songs"]);
+  g.restore();
+  g.open();
+  assert.deepEqual(await first, ["albums"]);
+  assert.deepEqual(await second, ["songs"]);
+  assert.equal(db.count("songs"), 90);
+});
