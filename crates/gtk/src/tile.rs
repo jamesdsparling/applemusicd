@@ -22,6 +22,8 @@ mod imp {
         pub size: Cell<i32>,
         pub menu: std::cell::RefCell<Option<gtk::gio::MenuModel>>,
         pub star: gtk::Image,
+        pub title_row: gtk::Box,
+        pub title_clamp: adw::Clamp,
     }
 
     #[glib::object_subclass]
@@ -40,27 +42,26 @@ mod imp {
             obj.set_halign(gtk::Align::Center);
             obj.set_valign(gtk::Align::Start);
             let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            self.cover.set_margin_bottom(6);
             content.append(&self.cover);
             self.star.set_icon_name(Some("starred-symbolic"));
-            self.star.set_pixel_size(16);
+            self.star.set_pixel_size(12);
             self.star.set_tooltip_text(Some("Favourite"));
             self.star.add_css_class("favourite-mark");
-            self.star.add_css_class("tile-star");
-            self.star.set_halign(gtk::Align::End);
-            self.star.set_valign(gtk::Align::End);
+            self.star.set_valign(gtk::Align::Center);
             self.star.set_visible(false);
-            let overlay = gtk::Overlay::new();
-            content.remove(&self.cover);
-            overlay.set_child(Some(&self.cover));
-            overlay.add_overlay(&self.star);
-            overlay.set_margin_bottom(6);
-            content.prepend(&overlay);
             for (label, class) in [(&self.title, "tile-title"), (&self.subtitle, "dim-label")] {
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 label.set_lines(1);
                 label.add_css_class(class);
-                content.append(label);
             }
+            self.title_row.set_spacing(6);
+            self.title.set_hexpand(false);
+            self.title_row.append(&self.title);
+            self.title_row.append(&self.star);
+            self.title_clamp.set_child(Some(&self.title_row));
+            content.append(&self.title_clamp);
+            content.append(&self.subtitle);
             obj.set_child(Some(&content));
             crate::context::attach(&*obj, |w, _, _| {
                 w.downcast_ref::<super::Tile>()?.imp().menu.borrow().clone()
@@ -84,17 +85,19 @@ impl Tile {
         let imp = tile.imp();
         imp.size.set(size);
         imp.cover.set_size(size);
+        imp.title_clamp.set_maximum_size(size);
+        imp.title_clamp.set_tightening_threshold(size);
+        imp.title_clamp.set_width_request(size);
         if circular {
             imp.cover.add_css_class("circular");
-            imp.title.set_justify(gtk::Justification::Center);
+            imp.title_row.set_halign(gtk::Align::Center);
         } else {
+            imp.title_row.set_halign(gtk::Align::Start);
             imp.title.set_xalign(0.0);
             imp.subtitle.set_xalign(0.0);
         }
-        for label in [&imp.title, &imp.subtitle] {
-            label.set_max_width_chars(1);
-            label.set_width_request(size);
-        }
+        imp.subtitle.set_max_width_chars(1);
+        imp.subtitle.set_width_request(size);
         tile
     }
 
