@@ -151,6 +151,14 @@ glib::wrapper! {
                     gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
+pub fn section_accels() -> impl Iterator<Item = (&'static str, &'static str, String)> {
+    SECTIONS
+        .iter()
+        .filter(|s| s.1 != "search")
+        .enumerate()
+        .map(|(i, s)| (s.1, s.2, format!("<Alt>{}", i + 1)))
+}
+
 fn sidebar_row(name: &str, title: &str, icon: &str) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     content.append(&gtk::Image::from_icon_name(icon));

@@ -57,11 +57,8 @@ impl Application {
             }),
         ];
         self.set_accels_for_action("nav.search", &["<Ctrl>f"]);
-        for (i, view) in ["albums", "artists", "playlists", "songs", "queue"]
-            .iter()
-            .enumerate()
-        {
-            self.set_accels_for_action(&format!("nav.view::{view}"), &[&format!("<Alt>{}", i + 1)]);
+        for (view, _, accel) in crate::window::section_accels() {
+            self.set_accels_for_action(&format!("nav.view::{view}"), &[&accel]);
         }
         for (name, accels, dialog) in [
             (

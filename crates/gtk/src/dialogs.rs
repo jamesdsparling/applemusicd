@@ -24,17 +24,6 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Toggle Mute", "<Ctrl>m"),
         ],
     ),
-    (
-        "Navigation",
-        &[
-            ("Go to Albums", "<Alt>1"),
-            ("Go to Artists", "<Alt>2"),
-            ("Go to Playlists", "<Alt>3"),
-            ("Go to Songs", "<Alt>4"),
-            ("Go to Queue", "<Alt>5"),
-            ("Go Back", "<Alt>Left"),
-        ],
-    ),
 ];
 
 pub fn shortcuts() -> adw::Dialog {
@@ -46,6 +35,12 @@ pub fn shortcuts() -> adw::Dialog {
         }
         dialog.add(section);
     }
+    let section = adw::ShortcutsSection::new(Some("Navigation"));
+    for (_, title, accel) in crate::window::section_accels() {
+        section.add(adw::ShortcutsItem::new(&format!("Go to {title}"), &accel));
+    }
+    section.add(adw::ShortcutsItem::new("Go Back", "<Alt>Left"));
+    dialog.add(section);
     dialog.upcast()
 }
 
