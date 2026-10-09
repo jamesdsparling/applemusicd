@@ -160,6 +160,8 @@ template $AmWindow: Adw.ApplicationWindow {
                     }
 
                     content: Gtk.Stack sections {
+                      hhomogeneous: false;
+                      vhomogeneous: false;
                       transition-type: crossfade;
 
                       Gtk.StackPage {
