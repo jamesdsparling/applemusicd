@@ -1,16 +1,49 @@
+use std::cell::OnceCell;
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{CompositeTemplate, glib};
+use gtk::{CompositeTemplate, gio, glib};
 
 use crate::album_page::AlbumPage;
-use crate::albums_view::AlbumsView;
 use crate::application::Application;
 use crate::artist_page::artist_page;
+use crate::library_grid::LibraryGrid;
 use crate::library_split::LibrarySplit;
 use crate::player_bar::PlayerBar;
 use crate::queue_page::QueuePage;
 use crate::search_page::SearchPage;
 use crate::settings::settings;
+use crate::songs_view::SongsView;
+
+pub const SECTIONS: &[(&str, &str, &str, &str)] = &[
+    ("Apple Music", "search", "Search", "system-search-symbolic"),
+    (
+        "Library",
+        "recent",
+        "Recently Added",
+        "document-open-recent-symbolic",
+    ),
+    ("Library", "artists", "Artists", "avatar-default-symbolic"),
+    (
+        "Library",
+        "albums",
+        "Albums",
+        "media-optical-cd-audio-symbolic",
+    ),
+    ("Library", "songs", "Songs", "audio-x-generic-symbolic"),
+    (
+        "Library",
+        "playlists",
+        "Playlists",
+        "view-list-bullet-symbolic",
+    ),
+    (
+        "Playing",
+        "queue",
+        "Queue",
+        "media-playlist-consecutive-symbolic",
+    ),
+];
 
 mod imp {
     use super::*;
@@ -23,20 +56,22 @@ mod imp {
         #[template_child]
         pub connection_stack: TemplateChild<gtk::Stack>,
         #[template_child]
+        pub split: TemplateChild<adw::NavigationSplitView>,
+        #[template_child]
+        pub sidebar: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub content_page: TemplateChild<adw::NavigationPage>,
+        #[template_child]
         pub navigation_view: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub stack: TemplateChild<adw::ViewStack>,
+        pub header_controls: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub player_bar: TemplateChild<PlayerBar>,
-        #[template_child]
-        pub search_bar: TemplateChild<gtk::SearchBar>,
-        #[template_child]
-        pub search_entry: TemplateChild<gtk::SearchEntry>,
-        #[template_child]
-        pub main_stack: TemplateChild<gtk::Stack>,
+        pub sections: TemplateChild<gtk::Stack>,
         #[template_child]
         pub search_page: TemplateChild<SearchPage>,
-        pub settings: std::cell::OnceCell<gtk::gio::Settings>,
+        #[template_child]
+        pub player_bar: TemplateChild<PlayerBar>,
+        pub settings: OnceCell<gio::Settings>,
     }
 
     #[glib::object_subclass]
@@ -49,35 +84,33 @@ mod imp {
             PlayerBar::ensure_type();
             QueuePage::ensure_type();
             SearchPage::ensure_type();
-            AlbumsView::ensure_type();
+            LibraryGrid::ensure_type();
             LibrarySplit::ensure_type();
+            SongsView::ensure_type();
             klass.install_action("win.view", Some(glib::VariantTy::STRING), |win, _, view| {
                 if let Some(view) = view.and_then(String::from_variant) {
-                    let imp = win.imp();
-                    imp.search_bar.set_search_mode(false);
-                    imp.navigation_view.pop_to_tag("main");
-                    imp.stack.set_visible_child_name(&view);
+                    win.select_section(&view);
                 }
             });
             klass.install_action("win.search", None, |win, _, _| {
-                let bar = &win.imp().search_bar;
-                bar.set_search_mode(!bar.is_search_mode());
+                win.select_section("search");
+                win.imp().search_page.entry().grab_focus();
             });
             klass.install_action(
                 "win.show-album",
                 Some(glib::VariantTy::STRING),
-                |win, _, id| {
-                    if let Some(id) = id.and_then(String::from_variant) {
-                        win.push_unique(AlbumPage::new(&id).upcast());
+                |win, _, uri| {
+                    if let Some(uri) = uri.and_then(String::from_variant) {
+                        win.push_unique(AlbumPage::new(&uri).upcast());
                     }
                 },
             );
             klass.install_action(
                 "win.show-artist",
                 Some(glib::VariantTy::STRING),
-                |win, _, id| {
-                    if let Some(id) = id.and_then(String::from_variant) {
-                        win.push_unique(artist_page(&id));
+                |win, _, uri| {
+                    if let Some(uri) = uri.and_then(String::from_variant) {
+                        win.push_unique(artist_page(&uri));
                     }
                 },
             );
@@ -104,6 +137,7 @@ mod imp {
             self.parent_close_request()
         }
     }
+
     impl ApplicationWindowImpl for Window {}
     impl AdwApplicationWindowImpl for Window {}
 }
@@ -115,45 +149,85 @@ glib::wrapper! {
                     gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
+fn sidebar_row(name: &str, title: &str, icon: &str) -> gtk::ListBoxRow {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    content.append(&gtk::Image::from_icon_name(icon));
+    let label = gtk::Label::new(Some(title));
+    label.set_xalign(0.0);
+    content.append(&label);
+    let row = gtk::ListBoxRow::new();
+    row.set_child(Some(&content));
+    row.set_widget_name(name);
+    row
+}
+
+fn group_of(row: &gtk::ListBoxRow) -> &'static str {
+    let name = row.widget_name();
+    SECTIONS
+        .iter()
+        .find(|s| s.1 == name.as_str())
+        .map_or("", |s| s.0)
+}
+
 impl Window {
     pub fn new(app: &Application) -> Self {
         glib::Object::builder().property("application", app).build()
     }
 
-    fn restore_state(&self) {
-        let s = settings();
-        self.set_default_size(s.int("window-width"), s.int("window-height"));
-        if s.boolean("window-maximized") {
-            self.maximize();
-        }
-        self.imp()
-            .stack
-            .set_visible_child_name(&s.string("last-view"));
-        let _ = self.imp().settings.set(s);
-    }
-
-    fn save_state(&self) {
-        let Some(s) = self.imp().settings.get() else {
-            return;
-        };
-        let (w, h) = self.default_size();
-        let _ = s.set_int("window-width", w);
-        let _ = s.set_int("window-height", h);
-        let _ = s.set_boolean("window-maximized", self.is_maximized());
-        if let Some(view) = self.imp().stack.visible_child_name() {
-            let _ = s.set_string("last-view", &view);
-        }
-    }
-
     fn setup(&self) {
-        self.restore_state();
+        let imp = self.imp();
+        let s = settings();
+        for key in [
+            "album-sort",
+            "album-favourites",
+            "song-sort",
+            "song-favourites",
+        ] {
+            self.add_action(&s.create_action(key));
+        }
+        let _ = imp.settings.set(s);
+
+        for (_, name, title, icon) in SECTIONS {
+            imp.sidebar.append(&sidebar_row(name, title, icon));
+        }
+        imp.sidebar.set_header_func(|row, before| {
+            let group = group_of(row);
+            if before.is_some_and(|b| group_of(b) == group) {
+                row.set_header(None::<&gtk::Widget>);
+                return;
+            }
+            let label = gtk::Label::new(Some(group));
+            label.set_xalign(0.0);
+            label.add_css_class("heading");
+            label.add_css_class("dim-label");
+            label.add_css_class("sidebar-heading");
+            row.set_header(Some(&label));
+        });
+        let this = self.downgrade();
+        imp.sidebar.connect_row_selected(move |_, row| {
+            if let (Some(this), Some(row)) = (this.upgrade(), row) {
+                this.show_section(&row.widget_name());
+            }
+        });
+        let this = self.downgrade();
+        imp.sidebar.connect_row_activated(move |_, _| {
+            if let Some(this) = this.upgrade() {
+                this.imp().split.set_show_content(true);
+            }
+        });
+
+        let entry = imp.search_page.entry();
+        entry.set_key_capture_widget(Some(self));
+        let this = self.downgrade();
+        entry.connect_search_started(move |_| {
+            if let Some(this) = this.upgrade() {
+                this.select_section("search");
+            }
+        });
+
         let player = Application::default().player();
         player
-            .bind_property(
-                "connected",
-                &*self.imp().connection_stack,
-                "visible-child-name",
-            )
+            .bind_property("connected", &*imp.connection_stack, "visible-child-name")
             .transform_to(|_, connected: bool| {
                 Some(if connected {
                     "connected"
@@ -164,41 +238,85 @@ impl Window {
             .sync_create()
             .build();
         player
-            .bind_property("has-track", &*self.imp().player_bar, "visible")
+            .bind_property("has-track", &*imp.player_bar, "visible")
             .sync_create()
             .build();
 
+        self.restore_state();
+    }
+
+    pub fn select_section(&self, name: &str) {
         let imp = self.imp();
-        imp.search_bar.set_key_capture_widget(Some(self));
-        imp.search_bar.connect_entry(&*imp.search_entry);
-        let this = self.downgrade();
-        imp.search_bar
-            .connect_search_mode_enabled_notify(move |bar| {
-                let Some(this) = this.upgrade() else { return };
-                let imp = this.imp();
-                if bar.is_search_mode() {
-                    imp.main_stack.set_visible_child_name("search");
-                    imp.search_entry.grab_focus();
-                } else {
-                    imp.main_stack.set_visible_child_name("browse");
-                }
-            });
-        let this = self.downgrade();
-        imp.search_entry.connect_search_changed(move |entry| {
-            if let Some(this) = this.upgrade() {
-                this.imp().search_page.search(&entry.text());
+        let mut row = imp.sidebar.first_child();
+        while let Some(r) = row {
+            if let Ok(r) = r.clone().downcast::<gtk::ListBoxRow>()
+                && r.widget_name() == name
+            {
+                imp.sidebar.select_row(Some(&r));
+                break;
             }
+            row = r.next_sibling();
+        }
+        self.show_section(name);
+        imp.split.set_show_content(true);
+    }
+
+    fn show_section(&self, name: &str) {
+        let imp = self.imp();
+        let Some((_, name, title, _)) = SECTIONS.iter().find(|s| s.1 == name) else {
+            return;
+        };
+        imp.navigation_view.pop_to_tag("root");
+        imp.sections.set_visible_child_name(name);
+        imp.content_page.set_title(title);
+        imp.header_controls.set_visible_child_name(match *name {
+            "albums" | "songs" => name,
+            _ => "none",
         });
+        if *name == "search" {
+            imp.search_page.entry().grab_focus();
+        }
+    }
+
+    fn restore_state(&self) {
+        let s = self.imp().settings.get().unwrap();
+        self.set_default_size(s.int("window-width"), s.int("window-height"));
+        if s.boolean("window-maximized") {
+            self.maximize();
+        }
+        let last = s.string("last-view");
+        let last = if SECTIONS.iter().any(|x| x.1 == last.as_str()) {
+            last.to_string()
+        } else {
+            "albums".into()
+        };
+        self.select_section(&last);
+        self.imp().split.set_show_content(true);
+    }
+
+    fn save_state(&self) {
+        let Some(s) = self.imp().settings.get() else {
+            return;
+        };
+        let (w, h) = self.default_size();
+        let _ = s.set_int("window-width", w);
+        let _ = s.set_int("window-height", h);
+        let _ = s.set_boolean("window-maximized", self.is_maximized());
+        if let Some(view) = self.imp().sections.visible_child_name() {
+            let _ = s.set_string("last-view", &view);
+        }
     }
 
     fn push_unique(&self, page: adw::NavigationPage) {
-        let nav = &self.imp().navigation_view;
+        let imp = self.imp();
+        let nav = &imp.navigation_view;
         if let Some(tag) = page.tag()
             && nav.visible_page().and_then(|p| p.tag()) == Some(tag)
         {
             return;
         }
         nav.push(&page);
+        imp.split.set_show_content(true);
     }
 
     pub fn toast(&self, message: &str) {

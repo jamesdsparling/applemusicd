@@ -1,6 +1,7 @@
 use gtk::prelude::*;
 
-use crate::library::Status;
+use crate::application::Application;
+use crate::paged::Status;
 
 pub struct StatusStack {
     pub stack: gtk::Stack,
@@ -14,15 +15,26 @@ fn status_page(icon: &str, title: &str, description: &str) -> adw::StatusPage {
         .build()
 }
 
+fn spinner() -> adw::Spinner {
+    let spinner = adw::Spinner::new();
+    spinner.set_size_request(32, 32);
+    spinner.set_halign(gtk::Align::Center);
+    spinner.set_valign(gtk::Align::Center);
+    spinner
+}
+
 impl StatusStack {
     pub fn new(content: &impl IsA<gtk::Widget>, icon: &str, empty_title: &str) -> Self {
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-        let spinner = adw::Spinner::new();
-        spinner.set_size_request(32, 32);
-        spinner.set_halign(gtk::Align::Center);
-        spinner.set_valign(gtk::Align::Center);
-        stack.add_named(&spinner, Some("loading"));
+        stack.add_named(&spinner(), Some("loading"));
+        let syncing = status_page(
+            "emblem-synchronizing-symbolic",
+            "Syncing Your Library",
+            "Your library is being copied from Apple Music. This takes a minute the first time.",
+        );
+        syncing.set_child(Some(&spinner()));
+        stack.add_named(&syncing, Some("syncing"));
         stack.add_named(
             &status_page(
                 "dialog-password-symbolic",
@@ -45,12 +57,16 @@ impl StatusStack {
     }
 
     pub fn set(&self, status: Status) {
-        self.stack.set_visible_child_name(match status {
+        let library = Application::default().library();
+        let name = match status {
             Status::Loading => "loading",
             Status::Ready => "content",
+            Status::Empty if library.state() == "syncing" && !library.synced() => "syncing",
+            Status::Empty if library.state() == "signed-out" => "signed-out",
             Status::Empty => "empty",
             Status::SignedOut => "signed-out",
             Status::Failed => "failed",
-        });
+        };
+        self.stack.set_visible_child_name(name);
     }
 }

@@ -17,3 +17,13 @@ pub fn settings() -> gio::Settings {
     });
     gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
 }
+
+pub fn library_sort(name: &str) -> applemusicd_client::proto::LibrarySort {
+    use applemusicd_client::proto::LibrarySort;
+    match name {
+        "artist" => LibrarySort::Artist,
+        "added_newest" => LibrarySort::AddedNewest,
+        "added_oldest" => LibrarySort::AddedOldest,
+        _ => LibrarySort::Title,
+    }
+}

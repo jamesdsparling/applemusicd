@@ -9,8 +9,8 @@ use gtk::glib;
 use crate::application::Application;
 use crate::artist_page::ArtistView;
 use crate::cover::Cover;
-use crate::library::{Loader, Status};
 use crate::model::Item;
+use crate::paged::PagedModel;
 use crate::playlist_view::PlaylistView;
 use crate::status_stack::StatusStack;
 
@@ -46,7 +46,7 @@ mod imp {
         #[property(get, set = Self::set_collapsed)]
         pub collapsed: Cell<bool>,
         pub kind: Cell<Kind>,
-        pub loader: Loader,
+        pub model: PagedModel,
         pub status: OnceCell<StatusStack>,
         pub split: OnceCell<adw::OverlaySplitView>,
         pub artist_view: OnceCell<ArtistView>,
@@ -89,7 +89,9 @@ mod imp {
     impl WidgetImpl for LibrarySplit {
         fn map(&self) {
             self.parent_map();
-            self.obj().load(false);
+            if !self.model.is_loaded() {
+                self.obj().reload();
+            }
         }
     }
 
@@ -110,7 +112,7 @@ impl LibrarySplit {
     fn setup(&self) {
         let imp = self.imp();
         let kind = imp.kind.get();
-        let store = imp.loader.store.clone();
+        let store = imp.model.clone();
 
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(move |_, item| {
@@ -215,42 +217,52 @@ impl LibrarySplit {
         let _ = imp.status.set(status);
 
         let this = self.downgrade();
-        Application::default()
-            .player()
-            .connect_connected_notify(move |p| {
-                let Some(this) = this.upgrade() else { return };
-                this.imp().loader.invalidate();
-                if p.connected() && this.is_mapped() {
-                    this.load(true);
-                }
-            });
-    }
-
-    fn load(&self, force: bool) {
-        let this = self.downgrade();
-        let status = move |s: Status| {
+        let model = imp.model.clone();
+        model.connect_status(move |s| {
             if let Some(this) = this.upgrade() {
                 this.imp().status.get().unwrap().set(s);
             }
+        });
+        let this = self.downgrade();
+        let reload = move |_: &crate::model::Library| {
+            if let Some(this) = this.upgrade() {
+                this.reload();
+            }
         };
-        let loader = &self.imp().loader;
+        let library = Application::default().library();
+        match kind {
+            Kind::Artists => library.connect_artists_notify(reload),
+            Kind::Playlists => library.connect_playlists_notify(reload),
+        };
+    }
+
+    fn reload(&self) {
+        let model = &self.imp().model;
         match self.imp().kind.get() {
-            Kind::Artists => {
-                let fetch = |c: Client, p: PageParams| async move { c.library_artists(p).await };
-                if force {
-                    loader.reload(fetch, artist_item, status);
-                } else {
-                    loader.ensure_started(fetch, artist_item, status);
-                }
-            }
-            Kind::Playlists => {
-                let fetch = |c: Client, p: PageParams| async move { c.library_playlists(p).await };
-                if force {
-                    loader.reload(fetch, playlist_item, status);
-                } else {
-                    loader.ensure_started(fetch, playlist_item, status);
-                }
-            }
+            Kind::Artists => model.set_fetch(|c: Client, offset, limit| async move {
+                let page = c
+                    .library_artists(PageParams {
+                        offset: Some(offset),
+                        limit: Some(limit),
+                    })
+                    .await?;
+                Ok((
+                    page.items.iter().map(artist_item).collect::<Vec<_>>(),
+                    page.total.unwrap_or(0),
+                ))
+            }),
+            Kind::Playlists => model.set_fetch(|c: Client, offset, limit| async move {
+                let page = c
+                    .library_playlists(PageParams {
+                        offset: Some(offset),
+                        limit: Some(limit),
+                    })
+                    .await?;
+                Ok((
+                    page.items.iter().map(playlist_item).collect::<Vec<_>>(),
+                    page.total.unwrap_or(0),
+                ))
+            }),
         }
     }
 }

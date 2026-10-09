@@ -2,18 +2,17 @@ using Gtk 4.0;
 using Adw 1;
 
 template $AmWindow: Adw.ApplicationWindow {
-  default-width: 1000;
-  default-height: 720;
+  default-width: 1100;
+  default-height: 760;
   width-request: 360;
   height-request: 294;
   title: _("Music");
 
   Adw.Breakpoint {
-    condition ("max-width: 640sp")
+    condition ("max-width: 700sp")
 
     setters {
-      switcher.visible: false;
-      switcher_bar.reveal: true;
+      split.collapsed: true;
       player_bar.compact: true;
       artists_split.collapsed: true;
       playlists_split.collapsed: true;
@@ -43,25 +42,16 @@ template $AmWindow: Adw.ApplicationWindow {
         name: "connected";
 
         child: Adw.ToolbarView {
-          content: Adw.NavigationView navigation_view {
-            Adw.NavigationPage {
+          content: Adw.NavigationSplitView split {
+            min-sidebar-width: 200;
+            max-sidebar-width: 260;
+
+            sidebar: Adw.NavigationPage {
               title: _("Music");
-              tag: "main";
 
               child: Adw.ToolbarView {
                 [top]
                 Adw.HeaderBar {
-                  title-widget: Adw.ViewSwitcher switcher {
-                    stack: stack;
-                    policy: wide;
-                  };
-
-                  [start]
-                  Gtk.ToggleButton search_button {
-                    icon-name: "system-search-symbolic";
-                    tooltip-text: _("Search");
-                  }
-
                   [end]
                   Gtk.MenuButton {
                     icon-name: "open-menu-symbolic";
@@ -71,79 +61,141 @@ template $AmWindow: Adw.ApplicationWindow {
                   }
                 }
 
-                [top]
-                Gtk.SearchBar search_bar {
-                  search-mode-enabled: bind search_button.active bidirectional;
+                content: Gtk.ScrolledWindow {
+                  hscrollbar-policy: never;
 
-                  child: Adw.Clamp {
-                    maximum-size: 500;
-
-                    child: Gtk.SearchEntry search_entry {
-                      hexpand: true;
-                      search-delay: 300;
-                      placeholder-text: _("Search Apple Music");
-                    };
+                  child: Gtk.ListBox sidebar {
+                    styles [
+                      "navigation-sidebar",
+                    ]
                   };
-                }
+                };
+              };
+            };
 
-                content: Gtk.Stack main_stack {
-                  transition-type: crossfade;
+            content: Adw.NavigationPage content_page {
+              title: _("Albums");
 
-                  Gtk.StackPage {
-                    name: "browse";
+              child: Adw.NavigationView navigation_view {
+                Adw.NavigationPage root_page {
+                  tag: "root";
+                  title: bind content_page.title;
 
-                    child: Adw.ViewStack stack {
-                      Adw.ViewStackPage {
-                        name: "albums";
-                        title: _("Albums");
-                        icon-name: "media-optical-cd-audio-symbolic";
+                  child: Adw.ToolbarView {
+                    [top]
+                    Adw.HeaderBar {
+                      [end]
+                      Gtk.Stack header_controls {
+                        hhomogeneous: false;
 
-                        child: $AmAlbumsView {};
+                        Gtk.StackPage {
+                          name: "none";
+                          child: Adw.Bin {};
+                        }
+
+                        Gtk.StackPage {
+                          name: "albums";
+
+                          child: Gtk.Box {
+                            spacing: 6;
+
+                            Gtk.ToggleButton {
+                              icon-name: "starred-symbolic";
+                              tooltip-text: _("Only Favourites");
+                              action-name: "win.album-favourites";
+                            }
+
+                            Gtk.MenuButton {
+                              icon-name: "view-sort-descending-symbolic";
+                              tooltip-text: _("Sort");
+                              menu-model: album_sort_menu;
+                            }
+                          };
+                        }
+
+                        Gtk.StackPage {
+                          name: "songs";
+
+                          child: Gtk.Box {
+                            spacing: 6;
+
+                            Gtk.ToggleButton {
+                              icon-name: "starred-symbolic";
+                              tooltip-text: _("Only Favourites");
+                              action-name: "win.song-favourites";
+                            }
+
+                            Gtk.MenuButton {
+                              icon-name: "view-sort-descending-symbolic";
+                              tooltip-text: _("Sort");
+                              menu-model: song_sort_menu;
+                            }
+                          };
+                        }
+                      }
+                    }
+
+                    content: Gtk.Stack sections {
+                      transition-type: crossfade;
+
+                      Gtk.StackPage {
+                        name: "search";
+                        title: _("Search");
+                        child: $AmSearchPage search_page {};
                       }
 
-                      Adw.ViewStackPage {
+                      Gtk.StackPage {
+                        name: "recent";
+                        title: _("Recently Added");
+
+                        child: $AmLibraryGrid {
+                          recent: true;
+                        };
+                      }
+
+                      Gtk.StackPage {
                         name: "artists";
                         title: _("Artists");
-                        icon-name: "avatar-default-symbolic";
 
                         child: $AmLibrarySplit artists_split {
                           kind: "artists";
                         };
                       }
 
-                      Adw.ViewStackPage {
+                      Gtk.StackPage {
+                        name: "albums";
+                        title: _("Albums");
+
+                        child: $AmLibraryGrid {
+                          recent: false;
+                        };
+                      }
+
+                      Gtk.StackPage {
+                        name: "songs";
+                        title: _("Songs");
+                        child: $AmSongsView {};
+                      }
+
+                      Gtk.StackPage {
                         name: "playlists";
                         title: _("Playlists");
-                        icon-name: "view-list-bullet-symbolic";
 
                         child: $AmLibrarySplit playlists_split {
                           kind: "playlists";
                         };
                       }
 
-                      Adw.ViewStackPage {
+                      Gtk.StackPage {
                         name: "queue";
                         title: _("Queue");
-                        icon-name: "media-playlist-consecutive-symbolic";
-
                         child: $AmQueuePage {};
                       }
                     };
-                  }
-
-                  Gtk.StackPage {
-                    name: "search";
-
-                    child: $AmSearchPage search_page {};
-                  }
-                };
-
-                [bottom]
-                Adw.ViewSwitcherBar switcher_bar {
-                  stack: stack;
+                  };
                 }
               };
-            }
+            };
           };
 
           [bottom]
@@ -156,6 +208,11 @@ template $AmWindow: Adw.ApplicationWindow {
 
 menu primary_menu {
   section {
+    item {
+      label: _("_Sync Library Now");
+      action: "app.library-sync";
+    }
+
     item {
       label: _("_Clear Queue");
       action: "app.queue-clear";
@@ -171,6 +228,62 @@ menu primary_menu {
     item {
       label: _("_About Music");
       action: "app.about";
+    }
+  }
+}
+
+menu album_sort_menu {
+  section {
+    item {
+      label: _("Title");
+      action: "win.album-sort";
+      target: "title";
+    }
+
+    item {
+      label: _("Artist");
+      action: "win.album-sort";
+      target: "artist";
+    }
+
+    item {
+      label: _("Recently Added");
+      action: "win.album-sort";
+      target: "added_newest";
+    }
+
+    item {
+      label: _("Oldest Added");
+      action: "win.album-sort";
+      target: "added_oldest";
+    }
+  }
+}
+
+menu song_sort_menu {
+  section {
+    item {
+      label: _("Title");
+      action: "win.song-sort";
+      target: "title";
+    }
+
+    item {
+      label: _("Artist");
+      action: "win.song-sort";
+      target: "artist";
+    }
+
+    item {
+      label: _("Recently Added");
+      action: "win.song-sort";
+      target: "added_newest";
+    }
+
+    item {
+      label: _("Oldest Added");
+      action: "win.song-sort";
+      target: "added_oldest";
     }
   }
 }

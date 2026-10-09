@@ -15,7 +15,43 @@
     </key>
     <key name="last-view" type="s">
       <default>"albums"</default>
-      <summary>Last library tab shown</summary>
+      <summary>Last section shown</summary>
+    </key>
+    <key name="album-sort" type="s">
+      <choices>
+        <choice value="title"/>
+        <choice value="artist"/>
+        <choice value="added_newest"/>
+        <choice value="added_oldest"/>
+      </choices>
+      <default>"title"</default>
+      <summary>Album sort order</summary>
+    </key>
+    <key name="album-favourites" type="b">
+      <default>false</default>
+      <summary>Only show favourite albums</summary>
+    </key>
+    <key name="song-sort" type="s">
+      <choices>
+        <choice value="title"/>
+        <choice value="artist"/>
+        <choice value="added_newest"/>
+        <choice value="added_oldest"/>
+      </choices>
+      <default>"title"</default>
+      <summary>Song sort order</summary>
+    </key>
+    <key name="song-favourites" type="b">
+      <default>false</default>
+      <summary>Only show favourite songs</summary>
+    </key>
+    <key name="search-scope" type="s">
+      <choices>
+        <choice value="catalog"/>
+        <choice value="library"/>
+      </choices>
+      <default>"catalog"</default>
+      <summary>Where search looks</summary>
     </key>
   </schema>
 </schemalist>

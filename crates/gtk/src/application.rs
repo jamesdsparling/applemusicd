@@ -9,7 +9,7 @@ use gtk::prelude::*;
 
 use crate::APP_ID;
 use crate::coalesce::Coalesce;
-use crate::model::{Player, Queue};
+use crate::model::{Library, Player, Queue};
 use crate::window::Window;
 
 mod imp {
@@ -20,6 +20,7 @@ mod imp {
         pub session: OnceCell<Session>,
         pub player: Player,
         pub queue: Queue,
+        pub library: Library,
         pub queue_refresh: OnceCell<Coalesce<()>>,
     }
 
@@ -87,6 +88,10 @@ impl Application {
         self.imp().queue.clone()
     }
 
+    pub fn library(&self) -> Library {
+        self.imp().library.clone()
+    }
+
     pub fn session(&self) -> Session {
         self.imp().session.get().expect("session started").clone()
     }
@@ -95,7 +100,10 @@ impl Application {
         let socket = std::env::var_os("APPLEMUSICD_SOCKET")
             .map(Into::into)
             .unwrap_or_else(default_socket_path);
-        let (session, driver) = Session::new(socket, &[Topic::Player, Topic::Queue, Topic::Mixer]);
+        let (session, driver) = Session::new(
+            socket,
+            &[Topic::Player, Topic::Queue, Topic::Mixer, Topic::Library],
+        );
         let mut events = session.events();
         let _ = self.imp().session.set(session);
         glib::spawn_future_local(driver);
@@ -121,6 +129,21 @@ impl Application {
                 self.player_command(|c| async move { c.status().await });
                 self.queue().reset();
                 self.refresh_queue();
+                self.spawn(
+                    {
+                        let c = self.session().client();
+                        async move {
+                            match c {
+                                Some(c) => c.library_status().await,
+                                None => Err(Error::Disconnected),
+                            }
+                        }
+                    },
+                    |app, s| {
+                        app.library().set_status(&s);
+                        app.library().bump_all();
+                    },
+                );
             }
             Event::Disconnected => {
                 player.set_connected(false);
@@ -128,7 +151,7 @@ impl Application {
             }
             Event::Player(s) => player.apply(*s),
             Event::Mixer(m) => player.set_volume(m.volume.into()),
-            Event::Library(_) => {}
+            Event::Library(c) => self.library().apply(&c),
             Event::Queue(v) => {
                 if self.queue().version() != Some(v.version) {
                     self.refresh_queue();

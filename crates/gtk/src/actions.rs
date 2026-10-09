@@ -57,7 +57,7 @@ impl Application {
             }),
         ];
         self.set_accels_for_action("win.search", &["<Ctrl>f"]);
-        for (i, view) in ["albums", "artists", "playlists", "queue"]
+        for (i, view) in ["albums", "artists", "playlists", "songs", "queue"]
             .iter()
             .enumerate()
         {
@@ -123,6 +123,23 @@ impl Application {
                 .build();
             self.add_action(&action);
         }
+
+        let sync = gio::SimpleAction::new("library-sync", None);
+        let app = self.downgrade();
+        sync.connect_activate(move |_, _| {
+            if let Some(app) = app.upgrade()
+                && let Some(c) = app.session().client()
+            {
+                app.spawn(async move { c.library_sync().await }, |app, _| {
+                    app.toast("Syncing your library")
+                });
+            }
+        });
+        player
+            .bind_property("connected", &sync, "enabled")
+            .sync_create()
+            .build();
+        self.add_action(&sync);
 
         let clear = gio::SimpleAction::new("queue-clear", None);
         let app = self.downgrade();

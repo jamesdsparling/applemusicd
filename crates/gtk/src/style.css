@@ -66,3 +66,8 @@ flowbox.album-header > flowboxchild,
 flowbox.album-header > flowboxchild:hover {
   background: none;
 }
+
+.sidebar-heading {
+  margin: 12px 12px 3px 12px;
+  font-size: 0.85em;
+}

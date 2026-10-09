@@ -1,0 +1,96 @@
+use std::cell::{Cell, RefCell};
+
+use applemusicd_client::proto::{LibraryChanged, LibraryStatus, SyncState};
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+mod imp {
+    use super::*;
+
+    #[derive(glib::Properties, Default)]
+    #[properties(wrapper_type = super::Library)]
+    pub struct Library {
+        #[property(get)]
+        pub state: RefCell<String>,
+        #[property(get)]
+        pub synced: Cell<bool>,
+        #[property(get)]
+        pub songs: Cell<u64>,
+        #[property(get)]
+        pub albums: Cell<u64>,
+        #[property(get)]
+        pub artists: Cell<u64>,
+        #[property(get)]
+        pub playlists: Cell<u64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Library {
+        const NAME: &'static str = "AmLibrary";
+        type Type = super::Library;
+    }
+
+    #[glib::derived_properties]
+    impl ObjectImpl for Library {}
+}
+
+glib::wrapper! {
+    pub struct Library(ObjectSubclass<imp::Library>);
+}
+
+impl Default for Library {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+pub fn state_name(s: SyncState) -> &'static str {
+    match s {
+        SyncState::Idle => "idle",
+        SyncState::Syncing => "syncing",
+        SyncState::SignedOut => "signed-out",
+        SyncState::Error => "error",
+    }
+}
+
+impl Library {
+    pub fn set_status(&self, s: &LibraryStatus) {
+        let imp = self.imp();
+        let state = state_name(s.state).to_string();
+        if *imp.state.borrow() != state {
+            imp.state.replace(state);
+            self.notify_state();
+        }
+        let synced = s.synced_at.is_some();
+        if imp.synced.replace(synced) != synced {
+            self.notify_synced();
+        }
+    }
+
+    pub fn apply(&self, c: &LibraryChanged) {
+        self.set_status(&c.status);
+        for kind in &c.kinds {
+            self.bump(kind);
+        }
+    }
+
+    pub fn bump(&self, kind: &str) {
+        let imp = self.imp();
+        let cell = match kind {
+            "songs" => &imp.songs,
+            "albums" => &imp.albums,
+            "artists" => &imp.artists,
+            "playlists" => &imp.playlists,
+            _ => return,
+        };
+        cell.set(cell.get() + 1);
+        self.notify(kind);
+    }
+
+    pub fn bump_all(&self) {
+        for kind in ["songs", "albums", "artists", "playlists"] {
+            self.bump(kind);
+        }
+    }
+}
