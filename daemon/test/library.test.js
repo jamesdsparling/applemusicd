@@ -46,7 +46,7 @@ test("library songs keep library ids and fall back to library uris", () => {
 
 test("library albums carry favourite and date added", async () => {
   const { library, calls } = setup({
-    "/v1/me/library/albums": {
+    "/v1/me/library/albums/l.1": {
       data: [
         {
           id: "l.1",
@@ -54,16 +54,14 @@ test("library albums carry favourite and date added", async () => {
           relationships: { catalog: { data: [{ id: "617154241" }] } },
         },
       ],
-      next: "/more",
-      meta: { total: 40 },
     },
+    "/v1/me/library/albums/l.1/tracks": { data: [] },
   });
-  const page = await library.albums({ offset: 0, limit: 1 });
+  const { album } = await library.album({ id: "l.1" });
   assert.deepEqual(
-    page.items.map((a) => [a.uri, a.catalog_id, a.favourite, a.date_added]),
-    [["am:library-album:l.1", "617154241", true, "2026-01-01T00:00:00Z"]],
+    [album.uri, album.catalog_id, album.favourite, album.date_added],
+    ["am:library-album:l.1", "617154241", true, "2026-01-01T00:00:00Z"],
   );
-  assert.equal(page.next, 1);
   assert.equal(calls[0][1].extend, "inFavorites,dateAdded");
 });
 
@@ -101,6 +99,6 @@ test("playlists collect pages of tracks", async () => {
 
 test("auth failures are not_authorized, others upstream", async () => {
   const unauth = Object.assign(new Error("not signed in to Apple Music"), { status: 401 });
-  await assert.rejects(setup({ "/v1/me/library/albums": unauth }).library.albums({}), { code: codes.not_authorized });
-  await assert.rejects(setup({ "/v1/me/library/artists": new Error("boom") }).library.artists({}), { code: codes.upstream });
+  await assert.rejects(setup({ "/v1/me/library/albums/l.1": unauth }).library.album({ id: "l.1" }), { code: codes.not_authorized });
+  await assert.rejects(setup({ "/v1/me/library/artists/r.1": new Error("boom") }).library.artist({ id: "r.1" }), { code: codes.upstream });
 });

@@ -2,20 +2,11 @@ const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist } = require(".
 const { RpcError, codes, notFound } = require("../core/errors");
 const { pool, trackOrder } = require("../core/util");
 
-const DEFAULT_LIMIT = 50;
 const PAGE = 100;
 const PLAYLIST_MAX_TRACKS = 2000;
 const PARALLEL = 4;
 const SONG_INCLUDE = { include: "albums,artists", extend: "inFavorites" };
 const ALBUM_INCLUDE = { include: "catalog,artists", extend: "inFavorites,dateAdded" };
-
-function page(body, { offset, limit }, map) {
-  return {
-    items: (body?.data ?? []).map(map).filter(Boolean),
-    next: body?.next ? offset + limit : null,
-    total: body?.meta?.total ?? null,
-  };
-}
 
 class PageLibrary {
   constructor({ engine }) {
@@ -54,23 +45,6 @@ class PageLibrary {
       }
     }
     return pages.flatMap((body) => (body?.data ?? []).map(map).filter(Boolean));
-  }
-
-  async list(path, { offset = 0, limit = DEFAULT_LIMIT }, map, query) {
-    const body = await this.get(path, { offset, limit, ...query });
-    return page(body, { offset, limit }, map);
-  }
-
-  albums(p) {
-    return this.list("/v1/me/library/albums", p, libraryAlbum, ALBUM_INCLUDE);
-  }
-
-  artists(p) {
-    return this.list("/v1/me/library/artists", p, libraryArtist, { include: "catalog" });
-  }
-
-  playlists(p) {
-    return this.list("/v1/me/library/playlists", p, libraryPlaylist, {});
   }
 
   async album({ id }) {
