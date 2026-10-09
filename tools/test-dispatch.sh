@@ -108,5 +108,12 @@ FAKE_FAIL=issue-7 dispatch --max 5 --allow-playback
 grep -q '^status: blocked' issues/0007-*.md || fail "a failed launch blocks the issue"
 grep -q 'could not start a worker: Workspace not trusted' issues/0007-*.md || fail "a failed launch is recorded"
 [ -z "$(session 8)" ] || fail "an issue related to one attempted in the same pass waits"
+issue new chore "Only" --area build --priority low >/dev/null
+issue new chore "Not this" --area build --priority highest >/dev/null
+git add -A && git commit -qm only
+o=$(ls issues/*-only.md | sed 's|issues/0*||; s|-.*||')
+dispatch --max 5 --only "$o"
+[ -n "$(session "$o")" ] || fail "--only starts the named issue"
+[ -z "$(session "$((o + 1))")" ] || fail "--only leaves other issues alone"
 issue check || fail "check"
 echo DISPATCH-TEST-OK

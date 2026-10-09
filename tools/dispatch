@@ -134,13 +134,13 @@ def retry_merges(workers, all_issues):
                 log(f"#{issue_id}: merge retry failed: {(out.stdout + out.stderr).strip()[-300:]}")
 
 
-def candidates(all_issues, workers, allow_playback):
+def candidates(all_issues, workers, allow_playback, only=None):
     busy = {i for i, m in all_issues.items() if m["status"] in IN_FLIGHT or m.get("branch") and m["status"] == "open"}
     busy |= {int(k) for k in workers}
     order = {p: n for n, p in enumerate(PRIORITIES)}
     ready = []
     for issue_id, meta in all_issues.items():
-        if meta["status"] != "open" or str(issue_id) in workers:
+        if meta["status"] != "open" or str(issue_id) in workers or (only and issue_id not in only):
             continue
         if meta.get("auto") == "no" or (meta.get("needs") == "playback" and not allow_playback):
             continue
@@ -186,7 +186,7 @@ def tick(args):
         return
     all_issues = issues()
     taken = {int(k) for k in workers}
-    for issue_id in candidates(all_issues, workers, args.allow_playback):
+    for issue_id in candidates(all_issues, workers, args.allow_playback, args.only):
         if len(workers) >= args.max:
             break
         if launches_today() >= args.cap:
@@ -219,6 +219,9 @@ def cmd_run(args):
             tick(args)
         except Exception as e:
             log(f"pass failed: {e}")
+        if args.only and not load(WORKERS, {}) and all(issues().get(i, {}).get("status") in ("done", "wontfix", "review", "blocked") for i in args.only):
+            log(f"nothing left to do in {' '.join(f'#{i}' for i in args.only)}")
+            return
         if STOP.exists() and not load(WORKERS, {}):
             log("stopped and no workers left")
             return
@@ -256,7 +259,7 @@ def cmd_status(args):
     for status, rows in waiting.items():
         for m in rows:
             print(f"  {status:<8} #{m['id']} {m['title']}")
-    nxt = candidates(all_issues, workers, args.allow_playback)[:5]
+    nxt = candidates(all_issues, workers, args.allow_playback, args.only)[:5]
     print("next:", " ".join(f"#{i}" for i in nxt) or "nothing ready")
 
 
@@ -272,6 +275,7 @@ def main():
         s.add_argument("--model")
         s.add_argument("--effort")
         s.add_argument("--once", action="store_true")
+        s.add_argument("--only", type=int, nargs="+", help="work only on these issues")
         s.set_defaults(fn=fn)
     args = p.parse_args()
     args.fn(args)
