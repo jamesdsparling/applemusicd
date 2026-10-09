@@ -7,52 +7,59 @@ template $AmSongRow: Gtk.Box {
   margin-start: 6;
   margin-end: 6;
 
-  Gtk.Image favourite_icon {
-    icon-name: "starred-symbolic";
-    tooltip-text: _("Favourite");
-    pixel-size: 12;
-    valign: center;
-    opacity: 0;
+  Gtk.Box {
+    spacing: 6;
 
-    styles [
-      "favourite-mark",
-    ]
-  }
-
-  Gtk.Overlay {
-    valign: center;
-
-    Gtk.Stack leading {
-      Gtk.StackPage {
-        name: "number";
-
-        child: Gtk.Label number_label {
-          width-chars: 3;
-
-          styles [
-            "dim-label",
-            "numeric",
-          ]
-        };
-      }
-
-      Gtk.StackPage {
-        name: "cover";
-
-        child: $AmCover cover {
-          size: 40;
-        };
-      }
-    }
-
-    [overlay]
-    Gtk.Image playing_icon {
-      icon-name: "media-playback-start-symbolic";
-      visible: false;
+    Gtk.Image favourite_icon {
+      icon-name: "starred-symbolic";
+      tooltip-text: _("Favourite");
+      pixel-size: 12;
+      valign: center;
+      opacity: 0;
 
       styles [
-        "playing-indicator",
+        "favourite-mark",
       ]
+    }
+
+    Gtk.Overlay {
+      valign: center;
+
+      Gtk.Stack leading {
+        hhomogeneous: false;
+
+        Gtk.StackPage {
+          name: "number";
+
+          child: Gtk.Label number_label {
+            width-request: 26;
+            xalign: 1;
+
+            styles [
+              "dim-label",
+              "numeric",
+            ]
+          };
+        }
+
+        Gtk.StackPage {
+          name: "cover";
+
+          child: $AmCover cover {
+            size: 40;
+          };
+        }
+      }
+
+      [overlay]
+      Gtk.Image playing_icon {
+        icon-name: "media-playback-start-symbolic";
+        visible: false;
+
+        styles [
+          "playing-indicator",
+        ]
+      }
     }
   }
 
@@ -78,7 +85,6 @@ template $AmSongRow: Gtk.Box {
           "explicit-badge",
         ]
       }
-
     }
 
     Gtk.Label subtitle_label {
