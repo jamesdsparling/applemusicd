@@ -35,6 +35,7 @@ class MusicKitEngine extends EventEmitter {
     this.now = now;
     this.schedule = schedule;
     this.giveUps = 0;
+    this.retryAt = -Infinity;
     this.window = null;
     this.seq = 0;
     this.pending = new Map();
@@ -194,7 +195,7 @@ class MusicKitEngine extends EventEmitter {
     if (this.quitting) return;
     const now = this.now();
     this.crashes = this.crashes.filter((t) => now - t < CRASH_WINDOW_MS);
-    if (!this.crashes.length) this.giveUps = 0;
+    if (now - this.retryAt > CRASH_WINDOW_MS) this.giveUps = 0;
     this.crashes.push(now);
     this.log("engine page failed:", reason);
     if (this.crashes.length > MAX_CRASHES) {
@@ -204,8 +205,9 @@ class MusicKitEngine extends EventEmitter {
       this.emit("reset", { reason });
       const wait = Math.min(RETRY_BASE_MS * 2 ** this.giveUps++, RETRY_MAX_MS);
       this.crashes = [];
+      this.retryAt = now + wait;
       this.log(`retrying the engine page in ${wait / 1000} s`);
-      this.schedule(() => this.reload(`retry after ${reason}`).catch((e) => this.log("engine reload failed:", e.message)), wait);
+      this.schedule(() => !this.quitting && this.reload(`retry after ${reason}`).catch((e) => this.log("engine reload failed:", e.message)), wait);
       return;
     }
     this.reload(`page ${reason}`).catch((e) => this.log("engine reload failed:", e.message));
