@@ -82,11 +82,11 @@ impl Default for Player {
 }
 
 macro_rules! update {
-    ($self:ident, $field:ident, $value:expr) => {{
+    ($self:ident, $field:ident, $notify:ident, $value:expr) => {{
         let value = $value;
         let imp = $self.imp();
         if imp.$field.replace(value.clone()) != value {
-            $self.notify(&stringify!($field).replace('_', "-"));
+            $self.$notify();
         }
     }};
 }
@@ -115,7 +115,7 @@ pub fn now_ms() -> u64 {
 
 impl Player {
     pub fn set_connected(&self, connected: bool) {
-        update!(self, connected, connected);
+        update!(self, connected, notify_connected, connected);
         if !connected {
             self.stop_tick();
             self.imp().status.replace(None);
@@ -123,7 +123,7 @@ impl Player {
     }
 
     pub fn set_incompatible(&self, protocol: u32) {
-        update!(self, incompatible, protocol);
+        update!(self, incompatible, notify_incompatible, protocol);
     }
 
     pub fn status(&self) -> Option<PlayerStatus> {
@@ -141,51 +141,98 @@ impl Player {
             return;
         }
         let item = s.current.as_ref().map(|i| &i.song);
-        update!(self, playing, s.state == PlaybackState::Playing);
-        update!(self, loading, s.state == PlaybackState::Loading);
-        update!(self, active, s.state != PlaybackState::Stopped);
-        update!(self, has_track, item.is_some());
-        update!(self, current_id, s.current_id.unwrap_or(0));
+        update!(
+            self,
+            playing,
+            notify_playing,
+            s.state == PlaybackState::Playing
+        );
+        update!(
+            self,
+            loading,
+            notify_loading,
+            s.state == PlaybackState::Loading
+        );
+        update!(
+            self,
+            active,
+            notify_active,
+            s.state != PlaybackState::Stopped
+        );
+        update!(self, has_track, notify_has_track, item.is_some());
+        update!(
+            self,
+            current_id,
+            notify_current_id,
+            s.current_id.unwrap_or(0)
+        );
         update!(
             self,
             title,
+            notify_title,
             item.map(|i| i.title.clone()).unwrap_or_default()
         );
-        update!(self, uri, item.map(|i| i.uri.clone()).unwrap_or_default());
+        update!(
+            self,
+            uri,
+            notify_uri,
+            item.map(|i| i.uri.clone()).unwrap_or_default()
+        );
         update!(
             self,
             favourite,
+            notify_favourite,
             item.and_then(|i| i.favourite).unwrap_or(false)
         );
         update!(
             self,
             in_library,
+            notify_in_library,
             item.and_then(|i| i.in_library).unwrap_or(false)
         );
         update!(
             self,
             in_library_known,
+            notify_in_library_known,
             item.is_some_and(|i| i.in_library.is_some())
         );
         update!(
             self,
             artist,
+            notify_artist,
             item.map(|i| i.artist.clone()).unwrap_or_default()
         );
         update!(
             self,
             album,
+            notify_album,
             item.and_then(|i| i.album.clone()).unwrap_or_default()
         );
         update!(
             self,
             artwork_url,
+            notify_artwork_url,
             item.and_then(|i| i.artwork_url.clone()).unwrap_or_default()
         );
-        update!(self, duration_ms, s.duration_ms.unwrap_or(0));
-        update!(self, error, s.error.clone().unwrap_or_default());
-        update!(self, repeat, repeat_name(s.repeat).to_string());
-        update!(self, shuffle, s.shuffle);
+        update!(
+            self,
+            duration_ms,
+            notify_duration_ms,
+            s.duration_ms.unwrap_or(0)
+        );
+        update!(
+            self,
+            error,
+            notify_error,
+            s.error.clone().unwrap_or_default()
+        );
+        update!(
+            self,
+            repeat,
+            notify_repeat,
+            repeat_name(s.repeat).to_string()
+        );
+        update!(self, shuffle, notify_shuffle, s.shuffle);
         self.set_volume(s.volume.into());
         let ticking = s.rate > 0.0;
         self.imp().status.replace(Some(s));
@@ -201,7 +248,7 @@ impl Player {
         if volume > 0 {
             self.imp().unmuted_volume.set(volume);
         }
-        update!(self, volume, volume);
+        update!(self, volume, notify_volume, volume);
     }
 
     pub fn unmuted_volume(&self) -> u32 {
@@ -218,7 +265,7 @@ impl Player {
             .borrow()
             .as_ref()
             .map_or(0, |s| s.position_at(now_ms()));
-        update!(self, position_ms, pos);
+        update!(self, position_ms, notify_position_ms, pos);
     }
 
     fn start_tick(&self) {

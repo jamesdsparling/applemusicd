@@ -2,7 +2,15 @@ use gtk::gio;
 
 use crate::APP_ID;
 
+thread_local! {
+    static SETTINGS: gio::Settings = load();
+}
+
 pub fn settings() -> gio::Settings {
+    SETTINGS.with(Clone::clone)
+}
+
+fn load() -> gio::Settings {
     let installed = gio::SettingsSchemaSource::default().and_then(|s| s.lookup(APP_ID, true));
     let schema = installed.unwrap_or_else(|| {
         let dir = concat!(env!("OUT_DIR"), "/schemas");
