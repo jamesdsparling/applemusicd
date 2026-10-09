@@ -1,0 +1,67 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $AmWindow: Adw.ApplicationWindow {
+  default-width: 1000;
+  default-height: 720;
+  width-request: 360;
+  height-request: 294;
+  title: _("Music");
+
+  content: Adw.ToastOverlay toast_overlay {
+    child: Gtk.Stack connection_stack {
+      transition-type: crossfade;
+
+      Gtk.StackPage {
+        name: "disconnected";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {}
+
+          content: Adw.StatusPage {
+            icon-name: "network-offline-symbolic";
+            title: _("Daemon Not Running");
+            description: _("Start applemusicd. This window reconnects automatically.");
+          };
+        };
+      }
+
+      Gtk.StackPage {
+        name: "connected";
+
+        child: Adw.ToolbarView {
+          content: Adw.NavigationView navigation_view {
+            Adw.NavigationPage {
+              title: _("Music");
+              tag: "main";
+
+              child: Adw.ToolbarView {
+                [top]
+                Adw.HeaderBar {
+                  title-widget: Adw.ViewSwitcher {
+                    stack: stack;
+                    policy: wide;
+                  };
+                }
+
+                content: Adw.ViewStack stack {
+                  Adw.ViewStackPage {
+                    name: "queue";
+                    title: _("Queue");
+                    icon-name: "view-list-symbolic";
+
+                    child: Adw.StatusPage {
+                      icon-name: "view-list-symbolic";
+                      title: _("Queue Is Empty");
+                    };
+                  }
+                };
+              };
+            }
+          };
+        };
+      }
+    };
+  };
+}

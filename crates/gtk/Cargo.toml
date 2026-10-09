@@ -1,0 +1,10 @@
+[package]
+name = "applemusic-gtk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+applemusicd-client.workspace = true
+gtk.workspace = true
+adw.workspace = true

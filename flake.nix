@@ -56,6 +56,13 @@
           clippy
           rustfmt
           rust-analyzer
+          pkg-config
+          blueprint-compiler
+        ];
+        buildInputs = with pkgs; [
+          gtk4
+          libadwaita
+          libsoup_3
         ];
         RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
         NIX_LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath electronLibs;
