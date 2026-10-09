@@ -15,7 +15,7 @@ if [ "$AM_APP_ID" != dev.applemusicd.Player ]; then
   envs+=(GSETTINGS_BACKEND=memory)
 fi
 if [ "${FAKE:-0}" = 1 ]; then
-  envs+=("$(tools/fake-daemon.sh "${TMPDIR:-/tmp}/applemusicd-fake-$AM_APP_ID.sock" | tail -1)")
+  envs+=("$(tools/fake-daemon.sh "$am_tmp/applemusicd-fake-$AM_APP_ID.sock" | tail -1)")
 fi
 wrap=()
 [ "${LOWEND:-0}" = 1 ] && wrap=(systemd-run --user --scope -q -p CPUQuota=25% taskset -c 0)

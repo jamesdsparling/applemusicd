@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/../daemon"
+. "$(dirname "$0")/instance.sh"
+am_main_only dev-daemon.sh
+cd "$am_root/daemon"
 log="${TMPDIR:-/tmp}/applemusicd-dev.log"
 runtime="${XDG_RUNTIME_DIR:-/tmp/applemusicd-$(id -u)}"
 pid=$(pgrep -f 'electron/dist/electron \.$' | head -1 || true)

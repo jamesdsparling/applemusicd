@@ -5,6 +5,8 @@ pid=$(am_pid)
 [ -n "$pid" ] || { echo "app not running; start it with AMGTK_FRAMES=1 run-gui.sh" >&2; exit 1; }
 ticks() { awk '{print $14+$15}' "/proc/$pid/stat"; }
 height=${HEIGHT:-720}
+am_lock measure
+echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
 for w in ${WIDTHS:-900 1100 600 1100 600 1100}; do
   lines=$(wc -l <"$AM_LOG")
   a=$(ticks)

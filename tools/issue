@@ -338,6 +338,9 @@ def cmd_claim(args):
         git("worktree", "add", "-q", str(tree), branch, cwd=MAIN)
     else:
         git("worktree", "add", "-q", "-b", branch, str(tree), "master", cwd=MAIN)
+    setup = MAIN / "tools" / "worktree-setup.sh"
+    if setup.exists():
+        subprocess.run([setup, tree], check=True, stdout=sys.stderr)
     print(tree)
 
 

@@ -5,7 +5,9 @@ shift
 . "$(dirname "$0")/sway/env.sh"
 pid=$(am_pid)
 [ -n "$pid" ] || { echo "app not running" >&2; exit 1; }
-out="${TMPDIR:-/tmp}/applemusic-perf"
+out="$am_tmp/applemusic-perf$am_sfx"
+am_lock measure
+echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
 mkdir -p "$out"
 nix shell nixpkgs#perf -c perf record -q -F "${FREQ:-4000}" -g --call-graph dwarf,16384 -p "$pid" -o "$out/perf.data" -- sleep "$secs" 2>/dev/null &
 rec=$!
