@@ -1,45 +1,12 @@
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+mod common;
+
+use std::time::Duration;
+
+use common::{Daemon, timeout};
 
 use applemusicd_client::proto::{PlaybackState, SeekParams, Topic, error_codes};
 use applemusicd_client::{Client, Error, Event, connect};
 use futures_lite::future;
-
-struct Daemon {
-    child: Child,
-    socket: PathBuf,
-}
-
-impl Daemon {
-    fn start(name: &str) -> Daemon {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let dir = std::env::temp_dir().join(format!("amd-rs-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let socket = dir.join("socket");
-        let child = Command::new("node")
-            .arg(root.join("daemon/src/fake-main.js"))
-            .args(["--socket"])
-            .arg(&socket)
-            .args(["--tick-ms", "20"])
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("node must be on PATH (run inside `nix develop`)");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !socket.exists() {
-            assert!(Instant::now() < deadline, "fake daemon did not start");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        Daemon { child, socket }
-    }
-}
-
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
 
 fn run<T>(daemon: &Daemon, f: impl AsyncFnOnce(Client) -> T) -> T {
     future::block_on(async {
@@ -126,11 +93,9 @@ fn events_follow_playback_to_the_end() {
         .unwrap();
         let mut seen = Vec::new();
         loop {
-            let ev = future::or(async { events.recv().await.ok() }, async {
-                sleep(Duration::from_secs(5)).await;
-                None
-            })
-            .await;
+            let ev = timeout(Duration::from_secs(5), events.recv())
+                .await
+                .and_then(Result::ok);
             let Some(ev) = ev else {
                 panic!("timed out; saw {seen:?}")
             };
@@ -149,15 +114,6 @@ fn events_follow_playback_to_the_end() {
     });
 }
 
-async fn sleep(d: Duration) {
-    let (tx, rx) = async_channel::bounded::<()>(1);
-    std::thread::spawn(move || {
-        std::thread::sleep(d);
-        let _ = tx.send_blocking(());
-    });
-    let _ = rx.recv().await;
-}
-
 #[test]
 fn calls_fail_after_daemon_exits() {
     let mut d = Daemon::start("exit");
@@ -165,13 +121,10 @@ fn calls_fail_after_daemon_exits() {
         let (client, conn) = connect(&d.socket).await.unwrap();
         let driver = std::thread::spawn(move || future::block_on(conn));
         client.ping().await.unwrap();
-        let _ = d.child.kill();
-        let _ = d.child.wait();
+        d.kill();
         let _ = driver.join();
-        assert!(matches!(
-            client.ping().await,
-            Err(Error::Disconnected | Error::Io(_))
-        ));
+        assert!(client.is_closed());
+        assert!(matches!(client.ping().await, Err(Error::Disconnected)));
     });
 }
 

@@ -228,6 +228,7 @@ async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
                 Event::Player(s) => ("player.changed", serde_json::to_value(s)),
                 Event::Queue(v) => ("queue.changed", serde_json::to_value(v)),
                 Event::Mixer(m) => ("mixer.changed", serde_json::to_value(m)),
+                Event::Connected | Event::Disconnected => continue,
             };
             let params = params.expect("serializable");
             println!(
@@ -240,6 +241,7 @@ async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
             Event::Player(_) => show_status(c, false).await?,
             Event::Queue(v) => println!("queue changed (version {})", v.version),
             Event::Mixer(m) => println!("volume {}%", m.volume),
+            Event::Connected | Event::Disconnected => {}
         }
     }
     Err(Failure::Client(Error::Disconnected))

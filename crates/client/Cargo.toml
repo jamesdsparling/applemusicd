@@ -9,11 +9,14 @@ applemusicd-proto.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 async-net.workspace = true
+async-io.workspace = true
 async-channel.workspace = true
 async-broadcast.workspace = true
 async-lock.workspace = true
 futures-lite.workspace = true
 
 [dev-dependencies]
+async-io.workspace = true
 async-channel.workspace = true
 futures-lite.workspace = true
+async-broadcast.workspace = true

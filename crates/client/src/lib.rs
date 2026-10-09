@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
@@ -13,8 +13,11 @@ use futures_lite::io::BufReader;
 use futures_lite::{AsyncBufReadExt, AsyncWriteExt};
 use serde_json::Value;
 
+mod session;
+
 pub use applemusicd_proto as proto;
 pub use async_broadcast::RecvError;
+pub use session::{Session, SessionDriver};
 
 #[derive(Debug)]
 pub enum Error {
@@ -45,7 +48,9 @@ impl From<std::io::Error> for Error {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    Player(PlayerStatus),
+    Connected,
+    Disconnected,
+    Player(Box<PlayerStatus>),
     Queue(QueueVersion),
     Mixer(MixerState),
 }
@@ -53,7 +58,7 @@ pub enum Event {
 impl Event {
     fn from_incoming(msg: &Incoming) -> Option<Result<Self, serde_json::Error>> {
         if let Some(p) = msg.notification::<notifications::PlayerChanged>() {
-            return Some(p.map(Event::Player));
+            return Some(p.map(|s| Event::Player(Box::new(s))));
         }
         if let Some(p) = msg.notification::<notifications::QueueChanged>() {
             return Some(p.map(Event::Queue));
@@ -71,6 +76,7 @@ struct Shared {
     writer: async_lock::Mutex<UnixStream>,
     pending: Mutex<HashMap<u64, Reply>>,
     next_id: AtomicU64,
+    closed: AtomicBool,
 }
 
 const EVENT_BUFFER: usize = 256;
@@ -112,6 +118,7 @@ pub async fn connect(path: impl AsRef<Path>) -> Result<(Client, Connection), Err
         writer: async_lock::Mutex::new(stream.clone()),
         pending: Mutex::new(HashMap::new()),
         next_id: AtomicU64::new(1),
+        closed: AtomicBool::new(false),
     });
     let (mut event_tx, event_rx) = async_broadcast::broadcast(EVENT_BUFFER);
     event_tx.set_overflow(true);
@@ -120,6 +127,7 @@ pub async fn connect(path: impl AsRef<Path>) -> Result<(Client, Connection), Err
     let reader_shared = shared.clone();
     let fut = Box::pin(async move {
         let result = read_loop(stream, &reader_shared, &event_tx).await;
+        reader_shared.closed.store(true, Ordering::SeqCst);
         reader_shared.pending.lock().unwrap().clear();
         event_tx.close();
         result
@@ -177,6 +185,10 @@ impl Client {
         line.push(b'\n');
         let (tx, rx) = async_channel::bounded(1);
         self.shared.pending.lock().unwrap().insert(id, tx);
+        if self.is_closed() {
+            self.shared.pending.lock().unwrap().remove(&id);
+            return Err(Error::Disconnected);
+        }
         {
             let mut w = self.shared.writer.lock().await;
             if let Err(e) = w.write_all(&line).await {
@@ -189,6 +201,10 @@ impl Client {
             Ok(Err(e)) => Err(Error::Rpc(e)),
             Err(_) => Err(Error::Disconnected),
         }
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.shared.closed.load(Ordering::SeqCst)
     }
 
     pub fn events(&self) -> async_broadcast::Receiver<Event> {

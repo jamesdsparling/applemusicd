@@ -70,6 +70,7 @@ dependencies = [
  "applemusicd-proto",
  "async-broadcast",
  "async-channel",
+ "async-io",
  "async-lock",
  "async-net",
  "futures-lite",
