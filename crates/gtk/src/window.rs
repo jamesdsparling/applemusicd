@@ -277,6 +277,7 @@ impl Window {
             .build();
 
         self.export_navigation();
+        crate::debug::install(self);
         self.restore_state();
     }
 

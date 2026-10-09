@@ -6,6 +6,7 @@ mod artwork;
 mod coalesce;
 mod context;
 mod cover;
+mod debug;
 mod dialogs;
 mod diff;
 mod format;
