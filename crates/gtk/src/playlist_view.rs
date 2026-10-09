@@ -126,7 +126,7 @@ impl PlaylistView {
                     row
                 }
             };
-            let menu = menus::catalog_song(&song, true);
+            let menu = menus::song_menu(&song, true);
             row.bind(
                 &song,
                 &song_list::subtitle(&song, true),

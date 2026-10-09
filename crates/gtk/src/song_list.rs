@@ -29,7 +29,7 @@ pub fn build(songs: &[Song], opts: Options) -> gtk::ListBox {
         row.bind(
             song,
             &subtitle(song, opts.show_album),
-            Some(menus::catalog_song(song, opts.show_album).upcast_ref()),
+            Some(menus::song_menu(song, opts.show_album).upcast_ref()),
         );
         let list_row = gtk::ListBoxRow::new();
         list_row.set_child(Some(&row));

@@ -47,7 +47,7 @@ pub fn favourite_item(uri: &str, favourite: bool) -> gio::MenuItem {
     item(label, "app.favourite", &(uri, !favourite).to_variant())
 }
 
-pub fn catalog_song(song: &Song, show_album: bool) -> gio::Menu {
+pub fn song_menu(song: &Song, show_album: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_section(None, &enqueue_section(&[song.uri()]));
     let fav = gio::Menu::new();
