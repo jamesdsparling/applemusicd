@@ -221,7 +221,10 @@ class LibrarySync extends EventEmitter {
     const src = SOURCES[kind];
     this.progress = kind;
     const items = await this.fetchAll(kind);
-    const rows = items.map((item, i) => src.map(item, i)).filter(Boolean);
+    const seen = new Set();
+    const rows = items
+      .map((item, i) => src.map(item, i))
+      .filter((row) => row && !seen.has(row.library_id) && seen.add(row.library_id));
     for (const row of rows) {
       const pinned = this.pinnedValue(row.library_id);
       if (pinned !== undefined) row.favourite = pinned;

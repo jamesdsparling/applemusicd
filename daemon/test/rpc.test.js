@@ -408,6 +408,13 @@ test("artist favourites, adding to and removing from the library, and a live cur
   await library.sync.full(["songs"]);
   assert.equal((await c.call("library.songs", { sort: "added_newest", limit: 1 })).items[0].uri, "am:song:777");
 
+  await c.call("library.set_in_library", { uri: "am:song:888", in_library: true });
+  await c.call("library.set_in_library", { uri: "am:song:888", in_library: false });
+  assert.deepEqual(apple.state.requests.at(-1), ["DELETE /v1/me/library/songs/i.add888", {}]);
+  assert.equal(apple.state.songs.some((s) => s.id === "i.add888"), false);
+  await c.call("library.set_in_library", { uri: "am:song:999", in_library: false });
+  assert.notEqual(apple.state.requests.at(-1)[0], "DELETE /v1/me/library/songs/i.add999");
+
   await c.call("library.set_in_library", { uri: "am:library-album:l.5", in_library: false });
   assert.deepEqual(apple.state.requests.at(-1), ["DELETE /v1/me/library/albums/l.5", {}]);
   assert.equal((await c.call("library.albums", { limit: 100 })).items.some((a) => a.library_id === "l.5"), false);

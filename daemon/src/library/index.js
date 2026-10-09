@@ -8,6 +8,9 @@ const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album
 const LIBRARY_KINDS = new Set(["song", "library-song", "album", "library-album"]);
 const PENDING_MS = 5 * 60_000;
 const RESYNC_DELAY_MS = 5_000;
+const LOOKUP_TRIES = 4;
+const LOOKUP_WAIT_MS = 1_500;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class MirrorLibrary extends EventEmitter {
   constructor({ db = new LibraryDb(), live, write, log = () => {}, now = Date.now, delay, resyncDelay = RESYNC_DELAY_MS }) {
@@ -18,6 +21,7 @@ class MirrorLibrary extends EventEmitter {
     this.log = log;
     this.now = now;
     this.resyncDelay = resyncDelay;
+    this.wait = delay ?? sleep;
     this.pending = new Map();
     this.sync = new LibrarySync({ db, get: (path, query) => live.get(path, query), log, now, delay });
     this.sync.on("changed", (e) => this.emit("changed", { ...e, status: this.sync.status() }));
@@ -193,8 +197,22 @@ class MirrorLibrary extends EventEmitter {
     return { uri, favourite };
   }
 
+  async recentLibraryIds(type, catalogId) {
+    const query = { sort: "-dateAdded", limit: 25, ...(type === "albums" ? { include: "catalog" } : {}) };
+    const catalogOf = (i) => (type === "songs" ? i.attributes?.playParams?.catalogId : i.relationships?.catalog?.data?.[0]?.id);
+    for (let attempt = 0; attempt < LOOKUP_TRIES; attempt++) {
+      const body = await this.live.get(`/v1/me/library/${type}`, query);
+      const ids = (body?.data ?? []).filter((i) => catalogOf(i) === catalogId).map((i) => i.id);
+      if (ids.length) return ids;
+      if (this.pendingInLibrary(catalogId) !== true) return [];
+      await this.wait(LOOKUP_WAIT_MS);
+    }
+    throw new RpcError(codes.upstream, "Apple Music has not finished adding it yet; try again in a moment");
+  }
+
   async setInLibrary({ uri, in_library }) {
     const t = this.target(uri, LIBRARY_KINDS);
+    if (!in_library && !t.libraryIds.length && t.catalogId) t.libraryIds = await this.recentLibraryIds(t.type, t.catalogId);
     if (in_library) {
       if (!t.catalogId) return { uri, in_library: t.libraryIds.length > 0 };
       await this.send("POST", "/v1/me/library", { [`ids[${t.type}]`]: t.catalogId }, "add to the library");

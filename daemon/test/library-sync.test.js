@@ -112,3 +112,18 @@ test("recent local favourite changes survive a sync that still reports the old s
   assert.deepEqual(await sync.quick(), ["albums"]);
   assert.equal(db.album("l.1").album.favourite, apple.state.albums[0].attributes.inFavorites);
 });
+
+test("items repeated across pages while the library shifts are stored once", async () => {
+  const { apple, db, sync } = setup();
+  const realGet = apple.get;
+  apple.get = async (path, query) => {
+    const body = await realGet(path, query);
+    if (path === "/v1/me/library/songs" && query.offset === 0) body.data = [...body.data, body.data[0]];
+    return body;
+  };
+  const live = new PageLibrary({ engine: { api: apple.get } });
+  sync.get = (p, q) => live.get(p, q);
+  await sync.full(["songs"]);
+  assert.equal(sync.status().state, "idle");
+  assert.equal(db.count("songs"), 90);
+});
