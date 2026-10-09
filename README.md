@@ -1,0 +1,38 @@
+# applemusicd
+
+A proof-of-concept Apple Music player for Linux, split into a daemon and its clients:
+
+- `daemon/` — **applemusicd**, an Electron (castlabs, Widevine) process that plays through MusicKit JS in a
+  hidden page, keeps a SQLite copy of your library, and serves a JSON-RPC 2.0 API on
+  `$XDG_RUNTIME_DIR/applemusicd/socket`.
+- `crates/amctl` — command-line client.
+- `crates/gtk` — **applemusic-gtk**, a GTK4/libadwaita app with a Library / Apple Music sidebar.
+- `crates/proto` — the protocol types; `schema/protocol.json` is generated from them.
+- `crates/client` — async client library (runtime agnostic) used by both front ends.
+
+It needs an Apple Music subscription. It currently borrows Cider's developer token; set `DEV_TOKEN` to use your own.
+
+## Running from the source tree
+
+```sh
+nix develop
+(cd daemon && npm install && npm start)     # first run opens an Apple sign-in window
+cargo run -p applemusic-gtk                  # in another shell
+cargo run -p amctl -- search daft punk
+```
+
+State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run from the tree.
+
+## Nix packages
+
+- `nix build .#applemusicd` — the daemon, with `share/systemd/user/applemusicd.service`. State goes to
+  `$APPLEMUSICD_STATE_DIR`, defaulting to `$XDG_DATA_HOME/applemusicd`.
+- `nix build .#applemusic-gtk` — the GTK app and `amctl`.
+- `nix flake check` — builds both and runs the Rust, daemon and formatting checks.
+
+## Development notes
+
+- `APPLEMUSICD_DEBUG_PORT=9333` exposes DevTools on localhost for the playback page.
+- `docs/apple-music-api.md` records what the Apple Music API actually does for the library, favourites
+  and sync.
+- After changing protocol types, regenerate the schema with `UPDATE_SCHEMA=1 cargo test -p applemusicd-proto`.
