@@ -1,7 +1,7 @@
 const { EventEmitter } = require("node:events");
 const { createHash } = require("node:crypto");
 const { codes } = require("../core/errors");
-const { sleep, pool } = require("../core/util");
+const { sleep, listAll } = require("../core/util");
 const { songRecord, albumRecord, artistRecord, playlistRecord } = require("../apple/library-map");
 
 const PAGE = 100;
@@ -130,25 +130,10 @@ class LibrarySync extends EventEmitter {
 
   async fetchAll(kind) {
     const { path, query, table } = SOURCES[kind];
-    const first = await this.page(path, query, 0, this.db.count(table) > 0);
-    const total = first?.meta?.total ?? null;
-    const pages = [first];
-    if (total == null) {
-      let body = first;
-      for (let offset = PAGE; body?.next; offset += PAGE) {
-        body = await this.page(path, query, offset, false);
-        pages.push(body);
-      }
-    } else {
-      const offsets = [];
-      for (let o = PAGE; o < total; o += PAGE) offsets.push(o);
-      const rest = await pool(
-        offsets.map((o) => () => this.page(path, query, o, true)),
-        this.concurrency,
-      );
-      pages.push(...rest);
-    }
-    const items = pages.flatMap((p) => p?.data ?? []);
+    const { items, total } = await listAll(
+      (offset, counted) => this.page(path, query, offset, offset === 0 ? this.db.count(table) > 0 : counted),
+      { size: PAGE, concurrency: this.concurrency },
+    );
     if (total != null && total - items.length >= PAGE) throw new Error(`${kind}: got ${items.length} of ${total}`);
     if (total != null && total > 0 && items.length === 0) throw new Error(`${kind}: empty listing`);
     return items;
@@ -239,12 +224,11 @@ class LibrarySync extends EventEmitter {
 
   async favourites(kind) {
     const src = SOURCES[kind];
-    const ids = new Set();
-    for (let offset = 0; ; offset += PAGE) {
-      const body = await this.get(src.path, { "filter[inFavorites]": "true", offset, limit: PAGE });
-      for (const item of body?.data ?? []) ids.add(item.id);
-      if (!body?.next) break;
-    }
+    const { items } = await listAll((offset) => this.get(src.path, { "filter[inFavorites]": "true", offset, limit: PAGE }), {
+      size: PAGE,
+      concurrency: this.concurrency,
+    });
+    const ids = new Set(items.map((item) => item.id));
     const local = this.db.favouriteIds(src.table);
     const settled = (id) => this.pinnedValue(id) === undefined;
     const added = [...ids].filter((id) => !local.has(id) && settled(id));

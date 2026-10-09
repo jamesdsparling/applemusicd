@@ -1,10 +1,9 @@
 const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist } = require("./library-map");
 const { RpcError, codes, notFound } = require("../core/errors");
-const { pool, trackOrder } = require("../core/util");
+const { listAll, trackOrder } = require("../core/util");
 
 const PAGE = 100;
 const PLAYLIST_MAX_TRACKS = 2000;
-const PARALLEL = 4;
 const SONG_INCLUDE = { include: "albums,artists", extend: "inFavorites" };
 const ALBUM_INCLUDE = { include: "catalog,artists", extend: "inFavorites,dateAdded" };
 
@@ -25,26 +24,14 @@ class PageLibrary {
   }
 
   async walk(path, query, map, max = Infinity) {
-    let first;
-    try {
-      first = await this.get(path, { ...query, offset: 0, limit: PAGE });
-    } catch (e) {
-      if (e.code === codes.not_found) return [];
-      throw e;
-    }
-    const pages = [first];
-    const total = first?.meta?.total;
-    if (total != null) {
-      const offsets = [];
-      for (let o = PAGE; o < Math.min(total, max); o += PAGE) offsets.push(o);
-      pages.push(...(await pool(offsets.map((offset) => () => this.get(path, { ...query, offset, limit: PAGE })), PARALLEL)));
-    } else {
-      for (let offset = PAGE, body = first; body?.next && offset < max; offset += PAGE) {
-        body = await this.get(path, { ...query, offset, limit: PAGE });
-        pages.push(body);
-      }
-    }
-    return pages.flatMap((body) => (body?.data ?? []).map(map).filter(Boolean));
+    const first = () =>
+      this.get(path, { ...query, offset: 0, limit: PAGE }).catch((e) => {
+        if (e.code === codes.not_found) return null;
+        throw e;
+      });
+    const fetchPage = (offset) => (offset === 0 ? first() : this.get(path, { ...query, offset, limit: PAGE }));
+    const { items } = await listAll(fetchPage, { size: PAGE, max });
+    return items.map(map).filter(Boolean);
   }
 
   async album({ id }) {

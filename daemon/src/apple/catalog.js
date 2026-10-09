@@ -2,7 +2,7 @@ const { appleHeaders } = require("./headers");
 const { uriOf } = require("../core/uri");
 const { Lru } = require("../core/lru");
 const { RpcError, codes, notFound } = require("../core/errors");
-const { sleep, trackOrder } = require("../core/util");
+const { sleep, listAll, trackOrder } = require("../core/util");
 
 const API = "https://api.music.apple.com/v1";
 const BATCH = 100;
@@ -192,14 +192,11 @@ class CatalogResolver {
     const body = await this.request(`/artists/${encodeURIComponent(id)}`);
     const artist = body?.data?.[0];
     if (!artist) throw notFound(`no catalog artist ${id}`);
-    const albums = [];
-    for (let offset = 0; offset < ARTIST_ALBUMS_MAX; offset += ARTIST_ALBUMS_PAGE) {
-      const page = await this.request(
-        `/artists/${encodeURIComponent(id)}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}`,
-      );
-      albums.push(...(page?.data ?? []).map(albumInfo));
-      if (!page?.next) break;
-    }
+    const { items } = await listAll(
+      (offset) => this.request(`/artists/${encodeURIComponent(id)}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}`),
+      { size: ARTIST_ALBUMS_PAGE, max: ARTIST_ALBUMS_MAX },
+    );
+    const albums = items.map(albumInfo);
     albums.sort((a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""));
     return { artist: artistInfo(artist), albums };
   }
