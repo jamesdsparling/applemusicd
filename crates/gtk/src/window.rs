@@ -49,6 +49,14 @@ mod imp {
             SearchPage::ensure_type();
             AlbumsView::ensure_type();
             LibrarySplit::ensure_type();
+            klass.install_action("win.view", Some(glib::VariantTy::STRING), |win, _, view| {
+                if let Some(view) = view.and_then(String::from_variant) {
+                    let imp = win.imp();
+                    imp.search_bar.set_search_mode(false);
+                    imp.navigation_view.pop_to_tag("main");
+                    imp.stack.set_visible_child_name(&view);
+                }
+            });
             klass.install_action("win.search", None, |win, _, _| {
                 let bar = &win.imp().search_bar;
                 bar.set_search_mode(!bar.is_search_mode());

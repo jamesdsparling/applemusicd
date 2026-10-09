@@ -5,6 +5,7 @@ mod artist_page;
 mod artwork;
 mod coalesce;
 mod cover;
+mod dialogs;
 mod diff;
 mod format;
 mod library;

@@ -1,9 +1,9 @@
 use std::cell::OnceCell;
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::Album;
 use gtk::glib;
-use adw::prelude::*;
 
 use crate::application::Application;
 use crate::library::{Loader, Status};

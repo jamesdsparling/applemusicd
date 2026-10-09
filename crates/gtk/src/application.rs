@@ -9,6 +9,7 @@ use gtk::{gio, glib};
 
 use crate::APP_ID;
 use crate::coalesce::Coalesce;
+use crate::dialogs;
 use crate::model::{Player, Queue, next_repeat};
 use crate::window::Window;
 
@@ -248,6 +249,30 @@ impl Application {
             ("quit", &["<Ctrl>q"], |a| a.quit()),
         ];
         self.set_accels_for_action("win.search", &["<Ctrl>f"]);
+        for (i, view) in ["albums", "artists", "playlists", "queue"]
+            .iter()
+            .enumerate()
+        {
+            self.set_accels_for_action(&format!("win.view::{view}"), &[&format!("<Alt>{}", i + 1)]);
+        }
+        for (name, accels, dialog) in [
+            (
+                "shortcuts",
+                &["<Ctrl>question"][..],
+                dialogs::shortcuts as fn() -> adw::Dialog,
+            ),
+            ("about", &[][..], dialogs::about as fn() -> adw::Dialog),
+        ] {
+            let action = gio::SimpleAction::new(name, None);
+            let app = self.downgrade();
+            action.connect_activate(move |_, _| {
+                if let Some(app) = app.upgrade() {
+                    adw::prelude::AdwDialogExt::present(&dialog(), app.active_window().as_ref());
+                }
+            });
+            self.add_action(&action);
+            self.set_accels_for_action(&format!("app.{name}"), accels);
+        }
         for (name, accels, activate) in actions {
             let action = gio::SimpleAction::new(name, None);
             let app = self.downgrade();
