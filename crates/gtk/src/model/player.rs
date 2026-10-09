@@ -217,6 +217,41 @@ impl Player {
 mod tests {
     use super::*;
 
+    fn status(updated_at: u64, state: PlaybackState, volume: u8) -> PlayerStatus {
+        PlayerStatus {
+            state,
+            current_id: Some(1),
+            position_ms: 1000,
+            duration_ms: Some(5000),
+            updated_at,
+            rate: 0.0,
+            volume,
+            error: None,
+            current: None,
+            repeat: RepeatMode::All,
+            shuffle: true,
+        }
+    }
+
+    #[test]
+    fn applies_status_and_ignores_stale_updates() {
+        let p = Player::default();
+        p.apply(status(10, PlaybackState::Paused, 40));
+        assert!(p.active());
+        assert!(!p.playing());
+        assert_eq!(p.volume(), 40);
+        assert_eq!(p.position_ms(), 1000);
+        assert_eq!(p.repeat(), "all");
+        assert!(p.shuffle());
+        p.apply(status(5, PlaybackState::Stopped, 10));
+        assert!(p.active());
+        assert_eq!(p.volume(), 40);
+        p.set_volume(0);
+        assert_eq!(p.unmuted_volume(), 40);
+        p.set_connected(false);
+        assert!(p.status().is_none());
+    }
+
     #[test]
     fn repeat_cycles_off_all_one() {
         assert_eq!(next_repeat("off"), RepeatMode::All);

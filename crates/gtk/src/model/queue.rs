@@ -137,3 +137,75 @@ impl Queue {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use applemusicd_client::proto::{QueueItem, QueueState, Song as ProtoSong};
+
+    use super::*;
+
+    fn item(id: u64) -> QueueItem {
+        QueueItem {
+            id,
+            song: ProtoSong {
+                uri: format!("am:song:{id}"),
+                catalog_id: Some(id.to_string()),
+                library_id: None,
+                title: format!("Song {id}"),
+                artist: "A".into(),
+                album: None,
+                album_uri: None,
+                artist_uri: None,
+                duration_ms: None,
+                artwork_url: None,
+                explicit: false,
+                track_number: None,
+                disc_number: None,
+                favourite: None,
+            },
+        }
+    }
+
+    fn state(version: u64, ids: &[u64]) -> QueueState {
+        QueueState {
+            version,
+            items: ids.iter().copied().map(item).collect(),
+        }
+    }
+
+    fn ids(q: &Queue) -> Vec<u64> {
+        q.songs().map(|s| s.id()).collect()
+    }
+
+    #[test]
+    fn applies_newer_versions_and_keeps_song_objects() {
+        let q = Queue::default();
+        assert!(q.empty());
+        q.apply(state(1, &[1, 2, 3]));
+        let second = q.store().item(1).unwrap();
+        q.apply(state(2, &[1, 4, 2, 3]));
+        assert_eq!(ids(&q), [1, 4, 2, 3]);
+        assert_eq!(q.store().item(2).unwrap(), second);
+        q.apply(state(1, &[9]));
+        assert_eq!(ids(&q), [1, 4, 2, 3]);
+        q.reset();
+        assert!(q.empty());
+        q.apply(state(1, &[7]));
+        assert_eq!(ids(&q), [7]);
+    }
+
+    #[test]
+    fn tracks_current_and_upcoming() {
+        let q = Queue::default();
+        q.apply(state(1, &[1, 2]));
+        assert!(q.has_upcoming());
+        q.set_current_id(1);
+        assert!(q.has_upcoming());
+        assert!(q.store().item(0).and_downcast::<Song>().unwrap().current());
+        q.set_current_id(2);
+        assert!(!q.has_upcoming());
+        assert!(!q.store().item(0).and_downcast::<Song>().unwrap().current());
+        q.apply(state(2, &[1, 2, 3]));
+        assert!(q.has_upcoming());
+    }
+}

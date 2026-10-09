@@ -94,3 +94,36 @@ impl Library {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use applemusicd_client::proto::LibraryCounts;
+
+    use super::*;
+
+    #[test]
+    fn bumps_changed_collections_and_tracks_state() {
+        let l = Library::default();
+        let status = LibraryStatus {
+            state: SyncState::Syncing,
+            synced_at: None,
+            error: None,
+            counts: LibraryCounts::default(),
+        };
+        l.apply(&LibraryChanged {
+            kinds: vec!["albums".into(), "songs".into()],
+            status: status.clone(),
+        });
+        assert_eq!((l.albums(), l.songs(), l.artists()), (1, 1, 0));
+        assert_eq!(l.state(), "syncing");
+        assert!(!l.synced());
+        l.set_status(&LibraryStatus {
+            state: SyncState::Idle,
+            synced_at: Some("2026-10-09T00:00:00Z".into()),
+            ..status
+        });
+        assert!(l.synced());
+        l.bump_all();
+        assert_eq!(l.playlists(), 1);
+    }
+}
