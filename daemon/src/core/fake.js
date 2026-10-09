@@ -1,55 +1,64 @@
 const { EventEmitter } = require("node:events");
-const { parseUri, songUri, albumUri } = require("./uri");
+const { uriOf } = require("./uri");
 const { notFound } = require("./errors");
 
 const ALBUM_TRACKS = 3;
 
 const fakeSong = (id, album = null) => ({
-  uri: songUri(id),
+  uri: uriOf("song", id),
   catalog_id: id,
+  library_id: null,
   title: `Song ${id}`,
   artist: "Fake Artist",
   album: album ? `Fake Album ${album}` : "Fake Album",
-  album_id: album,
+  album_uri: uriOf("album", album),
+  artist_uri: uriOf("artist", "1"),
   duration_ms: 180000,
   artwork_url: null,
   explicit: id.endsWith("3"),
   track_number: album ? Number(id.slice(-2)) : null,
   disc_number: album ? 1 : null,
+  favourite: null,
 });
 
-const fakeAlbum = (id) => ({
-  uri: albumUri(id),
-  id,
+const fakeAlbum = (id, library = false) => ({
+  uri: library ? uriOf("library-album", `l.${id}`) : uriOf("album", id),
+  catalog_id: id,
+  library_id: library ? `l.${id}` : null,
   title: `Fake Album ${id}`,
   artist: "Fake Artist",
-  artist_id: "1",
+  artist_uri: library ? uriOf("library-artist", "r.1") : uriOf("artist", "1"),
   artwork_url: null,
   release_date: `20${String(id).padStart(2, "0").slice(-2)}-01-01`,
   track_count: ALBUM_TRACKS,
   explicit: false,
+  favourite: library ? Number(id) % 3 === 0 : null,
+  date_added: library ? `2026-01-${String(id).padStart(2, "0")}T00:00:00Z` : null,
+});
+
+const fakeArtist = (id, library = false) => ({
+  uri: library ? uriOf("library-artist", `r.${id}`) : uriOf("artist", id),
+  catalog_id: id,
+  library_id: library ? `r.${id}` : null,
+  name: library ? `Fake Artist ${id}` : "Fake Artist",
+  artwork_url: null,
 });
 
 const albumTracks = (id) =>
   Array.from({ length: ALBUM_TRACKS }, (_, i) => fakeSong(`${id}${String(i + 1).padStart(2, "0")}`, id));
 
-const toEntry = (s) => ({
-  uri: s.uri,
-  catalog_id: s.catalog_id,
-  title: s.title,
-  artist: s.artist,
-  album: s.album,
-  duration_ms: s.duration_ms,
-  artwork_url: s.artwork_url,
-  explicit: s.explicit,
+const libraryTrack = (song) => ({
+  ...song,
+  library_id: `i.${song.catalog_id}`,
+  album_uri: song.album_uri?.replace("am:album:", "am:library-album:l."),
+  artist_uri: uriOf("library-artist", "r.1"),
 });
 
-const fakeResolver = {
-  async resolve(uris) {
-    return uris.flatMap((uri) => {
-      const { kind, id } = parseUri(uri);
+const fakeCatalog = {
+  async expand(parsed) {
+    return parsed.map(({ kind, id }) => {
       if (id === "0") throw notFound(`no catalog ${kind} ${id}`);
-      return kind === "album" ? albumTracks(id).map(toEntry) : [{ ...toEntry(fakeSong(id)), uri }];
+      return kind === "album" ? albumTracks(id) : [fakeSong(id)];
     });
   },
 
@@ -59,8 +68,8 @@ const fakeResolver = {
     const ids = Array.from({ length: n }, (_, i) => String(i + 1));
     return {
       songs: ids.map((id) => ({ ...fakeSong(id), title: `${term} ${id}` })),
-      albums: ids.slice(0, 3).map(fakeAlbum),
-      artists: [{ id: "1", name: "Fake Artist", artwork_url: null }],
+      albums: ids.slice(0, 3).map((id) => fakeAlbum(id)),
+      artists: [fakeArtist("1")],
     };
   },
 
@@ -71,7 +80,7 @@ const fakeResolver = {
 
   async artist({ id }) {
     if (id === "0") throw notFound(`no catalog artist ${id}`);
-    return { artist: { id, name: "Fake Artist", artwork_url: null }, albums: ["3", "2", "1"].map(fakeAlbum) };
+    return { artist: fakeArtist(id), albums: ["3", "2", "1"].map((a) => fakeAlbum(a)) };
   },
 };
 
@@ -81,17 +90,15 @@ const fakeLibrary = {
     return { items, next: offset + limit < all.length ? offset + limit : null, total: all.length };
   },
   async albums(p) {
-    return this.page(Array.from({ length: 30 }, (_, i) => fakeAlbum(String(i + 1))), p);
+    return this.page(Array.from({ length: 30 }, (_, i) => fakeAlbum(String(i + 1), true)), p);
   },
   async artists(p) {
-    return this.page(
-      Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), name: `Fake Artist ${i + 1}`, artwork_url: null })),
-      p,
-    );
+    return this.page(Array.from({ length: 12 }, (_, i) => fakeArtist(String(i + 1), true)), p);
   },
   async playlists(p) {
     return this.page(
       Array.from({ length: 4 }, (_, i) => ({
+        uri: uriOf("library-playlist", `p.${i + 1}`),
         id: `p.${i + 1}`,
         name: `Fake Playlist ${i + 1}`,
         description: i === 0 ? "The first one" : null,
@@ -100,13 +107,35 @@ const fakeLibrary = {
       p,
     );
   },
+  async album({ id }) {
+    const n = /^l\.(\d+)$/.exec(id)?.[1];
+    if (!n || n === "0") throw notFound(`no library album ${id}`);
+    return { album: fakeAlbum(n, true), tracks: albumTracks(n).slice(0, 2).map(libraryTrack) };
+  },
+  async artist({ id }) {
+    const n = /^r\.(\d+)$/.exec(id)?.[1];
+    if (!n) throw notFound(`no library artist ${id}`);
+    return { artist: fakeArtist(n, true), albums: ["2", "1"].map((a) => fakeAlbum(a, true)) };
+  },
   async playlist({ id }) {
     const n = /^p\.(\d+)$/.exec(id)?.[1];
     if (!n || Number(n) > 4) throw notFound(`no library playlist ${id}`);
     return {
-      playlist: { id, name: `Fake Playlist ${n}`, description: null, artwork_url: null },
-      tracks: Array.from({ length: 5 }, (_, i) => fakeSong(`${n}${i}`)),
+      playlist: { uri: uriOf("library-playlist", id), id, name: `Fake Playlist ${n}`, description: null, artwork_url: null },
+      tracks: Array.from({ length: 5 }, (_, i) => libraryTrack(fakeSong(`${n}${i}`))),
     };
+  },
+  async expand(parsed) {
+    const out = [];
+    for (const { kind, id } of parsed) {
+      if (kind === "library-album") out.push((await this.album({ id })).tracks);
+      else {
+        if (!/^i\.\d+$/.test(id)) throw notFound(`not in the library: ${id}`);
+        const song = libraryTrack(fakeSong(id.slice(2)));
+        out.push([{ ...song, uri: uriOf("library-song", id), catalog_id: null }]);
+      }
+    }
+    return out;
   },
 };
 
@@ -204,4 +233,6 @@ class FakeEngine extends EventEmitter {
   }
 }
 
-module.exports = { FakeEngine, fakeResolver, fakeLibrary };
+const fakeResolver = require("./resolve").combinedResolver({ catalog: fakeCatalog, library: fakeLibrary });
+
+module.exports = { FakeEngine, fakeResolver, fakeLibrary, fakeCatalog };

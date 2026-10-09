@@ -21,13 +21,15 @@ function handlers(player, library) {
     "queue.move": (p) => player.move(p),
     "queue.clear": () => player.clear(),
     "queue.set": { prepare: (p) => player.resolve(p), run: (p, _conn, entries) => player.replace(entries, p) },
-    "catalog.search": { prepare: (p) => player.resolver.search(p), run: (_p, _conn, r) => r },
-    "catalog.album": { prepare: (p) => player.resolver.album(p), run: (_p, _conn, r) => r },
-    "catalog.artist": { prepare: (p) => player.resolver.artist(p), run: (_p, _conn, r) => r },
-    "library.albums": { prepare: (p) => library.albums(p), run: (_p, _conn, r) => r },
-    "library.artists": { prepare: (p) => library.artists(p), run: (_p, _conn, r) => r },
-    "library.playlists": { prepare: (p) => library.playlists(p), run: (_p, _conn, r) => r },
-    "library.playlist": { prepare: (p) => library.playlist(p), run: (_p, _conn, r) => r },
+    "catalog.search": { read: (p) => player.resolver.search(p) },
+    "catalog.album": { read: (p) => player.resolver.album(p) },
+    "catalog.artist": { read: (p) => player.resolver.artist(p) },
+    "library.albums": { read: (p) => library.albums(p) },
+    "library.artists": { read: (p) => library.artists(p) },
+    "library.playlists": { read: (p) => library.playlists(p) },
+    "library.album": { read: (p) => library.album(p) },
+    "library.artist": { read: (p) => library.artist(p) },
+    "library.playlist": { read: (p) => library.playlist(p) },
     "player.status": () => player.status(),
     "player.play": (p) => player.play(p),
     "player.pause": () => player.pause(),
@@ -100,6 +102,10 @@ async function startServer({ player, library, socketPath, log = () => {} }) {
     const params = msg.params ?? {};
     const v = validators.methods[msg.method].params;
     if (!v(params)) return fail(new RpcError(codes.invalid_params, validators.describe(v)));
+    if (handler.read) {
+      handler.read(params).then((result) => reply({ result }), fail);
+      return;
+    }
     const { prepare, run } = typeof handler === "function" ? { run: handler } : handler;
     (async () => {
       try {

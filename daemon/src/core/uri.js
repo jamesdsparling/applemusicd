@@ -1,20 +1,16 @@
 const { notFound } = require("./errors");
 
-const URI = /^am:(song|album):(\d+)$/;
+const KINDS = ["song", "library-song", "album", "library-album", "artist", "library-artist", "library-playlist"];
+const URI = /^am:([a-z-]+):([A-Za-z0-9._-]+)$/;
+const PLAYABLE = new Set(["song", "library-song", "album", "library-album"]);
 
-function parseUri(uri) {
+function parseUri(uri, allowed = PLAYABLE) {
   const m = URI.exec(uri);
-  if (!m) throw notFound(`unsupported uri ${JSON.stringify(uri)}; expected am:song:<id> or am:album:<id>`);
-  return { kind: m[1], id: m[2] };
+  if (!m || !KINDS.includes(m[1]) || !allowed.has(m[1]))
+    throw notFound(`unsupported uri ${JSON.stringify(uri)}; expected one of ${[...allowed].map((k) => `am:${k}:<id>`).join(", ")}`);
+  return { kind: m[1], id: m[2], library: m[1].startsWith("library-") };
 }
 
-function parseSongUri(uri) {
-  const { kind, id } = parseUri(uri);
-  if (kind !== "song") throw notFound(`expected a song uri, got ${JSON.stringify(uri)}`);
-  return id;
-}
+const uriOf = (kind, id) => (id == null ? null : `am:${kind}:${id}`);
 
-const songUri = (id) => `am:song:${id}`;
-const albumUri = (id) => `am:album:${id}`;
-
-module.exports = { parseUri, parseSongUri, songUri, albumUri };
+module.exports = { parseUri, uriOf, PLAYABLE };

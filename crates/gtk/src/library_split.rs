@@ -22,13 +22,13 @@ pub enum Kind {
 }
 
 fn artist_item(a: &Artist) -> Item {
-    Item::new(&a.id, "", &a.name, "", a.artwork_url.as_deref())
+    Item::new(&a.uri, &a.uri, &a.name, "", a.artwork_url.as_deref())
 }
 
 fn playlist_item(p: &Playlist) -> Item {
     Item::new(
         &p.id,
-        "",
+        &p.uri,
         &p.name,
         p.description.as_deref().unwrap_or_default(),
         p.artwork_url.as_deref(),
@@ -196,7 +196,7 @@ impl LibrarySplit {
             };
             let imp = this.imp();
             if let Some(v) = imp.artist_view.get() {
-                v.load(&item.id());
+                v.load(&item.uri());
             }
             if let Some(v) = imp.playlist_view.get() {
                 v.load(&item.id());

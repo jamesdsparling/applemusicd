@@ -39,6 +39,13 @@ class Queue {
     return this.bump();
   }
 
+  reorder(items) {
+    const ids = new Set(this.items.map((i) => i.id));
+    if (items.length !== ids.size || !items.every((i) => ids.has(i.id))) throw new Error("reorder must keep the same items");
+    this.items = [...items];
+    return this.bump();
+  }
+
   replace(entries) {
     this.items = entries.map((e) => ({ ...e, id: this.nextId++ }));
     return this.bump();

@@ -1,55 +1,11 @@
-const { albumInfo, artistInfo } = require("./catalog");
-const { songUri } = require("../core/uri");
+const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist, trackOrder } = require("./library-map");
 const { RpcError, codes, notFound } = require("../core/errors");
 
 const DEFAULT_LIMIT = 50;
-const PLAYLIST_PAGE = 100;
+const PAGE = 100;
 const PLAYLIST_MAX_TRACKS = 2000;
-
-const catalogOf = (item) => item.relationships?.catalog?.data?.[0];
-
-function libraryAlbum(item) {
-  const catalog = catalogOf(item);
-  if (!catalog) return null;
-  const info = albumInfo(catalog);
-  return { ...info, artwork_url: info.artwork_url ?? item.attributes?.artwork?.url ?? null };
-}
-
-function libraryArtist(item) {
-  const catalog = catalogOf(item);
-  if (!catalog) return null;
-  const info = artistInfo(catalog);
-  return { ...info, name: item.attributes?.name ?? info.name };
-}
-
-function playlistInfo(item) {
-  const a = item.attributes ?? {};
-  return {
-    id: item.id,
-    name: a.name ?? item.id,
-    description: a.description?.standard ?? a.description?.short ?? null,
-    artwork_url: a.artwork?.url ?? null,
-  };
-}
-
-function librarySong(item) {
-  const a = item.attributes ?? {};
-  const catalogId = a.playParams?.catalogId ?? catalogOf(item)?.id;
-  if (!catalogId) return null;
-  return {
-    uri: songUri(catalogId),
-    catalog_id: catalogId,
-    title: a.name ?? catalogId,
-    artist: a.artistName ?? "",
-    album: a.albumName ?? null,
-    album_id: null,
-    duration_ms: a.durationInMillis ?? null,
-    artwork_url: a.artwork?.url ?? null,
-    explicit: a.contentRating === "explicit",
-    track_number: a.trackNumber ?? null,
-    disc_number: a.discNumber ?? null,
-  };
-}
+const SONG_INCLUDE = { include: "albums,artists,catalog", extend: "inFavorites" };
+const ALBUM_INCLUDE = { include: "catalog,artists", extend: "inFavorites,dateAdded" };
 
 function page(body, { offset, limit }, map) {
   return {
@@ -75,44 +31,88 @@ class PageLibrary {
     }
   }
 
-  async list(path, { offset = 0, limit = DEFAULT_LIMIT }, map, include = "catalog") {
-    const body = await this.get(path, { offset, limit, ...(include ? { include } : {}) });
+  async walk(path, query, map, max = Infinity) {
+    const out = [];
+    for (let offset = 0; offset < max; offset += PAGE) {
+      let body;
+      try {
+        body = await this.get(path, { ...query, offset, limit: PAGE });
+      } catch (e) {
+        if (e.code === codes.not_found && offset === 0) break;
+        throw e;
+      }
+      out.push(...(body?.data ?? []).map(map).filter(Boolean));
+      if (!body?.next) break;
+    }
+    return out;
+  }
+
+  async list(path, { offset = 0, limit = DEFAULT_LIMIT }, map, query) {
+    const body = await this.get(path, { offset, limit, ...query });
     return page(body, { offset, limit }, map);
   }
 
   albums(p) {
-    return this.list("/v1/me/library/albums", p, libraryAlbum);
+    return this.list("/v1/me/library/albums", p, libraryAlbum, ALBUM_INCLUDE);
   }
 
   artists(p) {
-    return this.list("/v1/me/library/artists", p, libraryArtist);
+    return this.list("/v1/me/library/artists", p, libraryArtist, { include: "catalog" });
   }
 
   playlists(p) {
-    return this.list("/v1/me/library/playlists", p, playlistInfo, null);
+    return this.list("/v1/me/library/playlists", p, libraryPlaylist, {});
+  }
+
+  async album({ id }) {
+    const body = await this.get(`/v1/me/library/albums/${encodeURIComponent(id)}`, ALBUM_INCLUDE);
+    const item = body?.data?.[0];
+    if (!item) throw notFound(`no library album ${id}`);
+    const tracks = await this.walk(`/v1/me/library/albums/${encodeURIComponent(id)}/tracks`, SONG_INCLUDE, librarySong);
+    return { album: libraryAlbum(item), tracks: tracks.sort(trackOrder) };
+  }
+
+  async artist({ id }) {
+    const body = await this.get(`/v1/me/library/artists/${encodeURIComponent(id)}`, { include: "catalog" });
+    const item = body?.data?.[0];
+    if (!item) throw notFound(`no library artist ${id}`);
+    const albums = await this.walk(`/v1/me/library/artists/${encodeURIComponent(id)}/albums`, ALBUM_INCLUDE, libraryAlbum);
+    albums.sort((a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""));
+    return { artist: libraryArtist(item), albums };
   }
 
   async playlist({ id }) {
     const meta = await this.get(`/v1/me/library/playlists/${encodeURIComponent(id)}`);
     const item = meta?.data?.[0];
     if (!item) throw notFound(`no library playlist ${id}`);
-    const tracks = [];
-    for (let offset = 0; offset < PLAYLIST_MAX_TRACKS; offset += PLAYLIST_PAGE) {
-      let body;
-      try {
-        body = await this.get(`/v1/me/library/playlists/${encodeURIComponent(id)}/tracks`, {
-          offset,
-          limit: PLAYLIST_PAGE,
-        });
-      } catch (e) {
-        if (e.code === codes.not_found && offset === 0) break;
-        throw e;
+    const tracks = await this.walk(
+      `/v1/me/library/playlists/${encodeURIComponent(id)}/tracks`,
+      SONG_INCLUDE,
+      librarySong,
+      PLAYLIST_MAX_TRACKS,
+    );
+    return { playlist: libraryPlaylist(item), tracks };
+  }
+
+  async expand(parsed) {
+    const songIds = [...new Set(parsed.filter((p) => p.kind === "library-song").map((p) => p.id))];
+    const songs = new Map();
+    for (let i = 0; i < songIds.length; i += PAGE) {
+      const body = await this.get("/v1/me/library/songs", { ids: songIds.slice(i, i + PAGE).join(","), ...SONG_INCLUDE });
+      for (const item of body?.data ?? []) {
+        const s = librarySong(item);
+        if (s) songs.set(item.id, s);
       }
-      tracks.push(...(body?.data ?? []).map(librarySong).filter(Boolean));
-      if (!body?.next) break;
     }
-    return { playlist: playlistInfo(item), tracks };
+    const unknown = songIds.filter((id) => !songs.has(id));
+    if (unknown.length) throw notFound(`not in the library: ${unknown.join(", ")}`);
+    const out = [];
+    for (const { kind, id } of parsed) {
+      if (kind === "library-album") out.push((await this.album({ id })).tracks);
+      else out.push([songs.get(id)]);
+    }
+    return out;
   }
 }
 
-module.exports = { PageLibrary, libraryAlbum, libraryArtist, librarySong, playlistInfo };
+module.exports = { PageLibrary };

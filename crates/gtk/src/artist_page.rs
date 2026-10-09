@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::ArtistDetail;
+use applemusicd_client::proto::uri::{Kind, Uri};
 use gtk::{CompositeTemplate, glib};
 
 use crate::album_page::year;
@@ -67,19 +68,25 @@ impl Default for ArtistView {
 }
 
 impl ArtistView {
-    pub fn load(&self, id: &str) {
+    pub fn load(&self, uri: &str) {
         let imp = self.imp();
         let generation = imp.generation.get() + 1;
         imp.generation.set(generation);
         imp.stack.set_visible_child_name("loading");
+        let Some(uri) = Uri::parse(uri) else {
+            self.show_error("Not an artist");
+            return;
+        };
         let Some(client) = Application::default().session().client() else {
             self.show_error("Not connected to applemusicd");
             return;
         };
-        let id = id.to_string();
         let this = self.downgrade();
         glib::spawn_future_local(async move {
-            let result = client.artist(id).await;
+            let result = match uri.kind {
+                Kind::LibraryArtist => client.library_artist(uri.id).await,
+                _ => client.artist(uri.id).await,
+            };
             let Some(this) = this.upgrade() else { return };
             if this.imp().generation.get() != generation {
                 return;
@@ -113,16 +120,16 @@ impl ArtistView {
     }
 }
 
-pub fn artist_page(id: &str) -> adw::NavigationPage {
+pub fn artist_page(uri: &str) -> adw::NavigationPage {
     let view = ArtistView::default();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     toolbar.set_content(Some(&view));
     let page = adw::NavigationPage::new(&toolbar, "Artist");
-    page.set_tag(Some(&format!("artist:{id}")));
+    page.set_tag(Some(uri));
     view.bind_property("title", &page, "title")
         .transform_to(|_, t: String| (!t.is_empty()).then_some(t))
         .build();
-    view.load(id);
+    view.load(uri);
     page
 }

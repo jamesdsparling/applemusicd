@@ -3,6 +3,7 @@ use gtk::prelude::*;
 use gtk::{CompositeTemplate, gdk, gio, glib};
 
 use crate::application::Application;
+use crate::menus;
 use crate::model::Song;
 use crate::song_row::{Leading, SongRow};
 
@@ -57,16 +58,21 @@ fn subtitle(song: &Song) -> String {
     }
 }
 
-fn row_menu(id: u64) -> gio::Menu {
+fn row_menu(song: &Song) -> gio::Menu {
     let menu = gio::Menu::new();
-    let target = id.to_variant();
+    let target = song.id().to_variant();
     let item = gio::MenuItem::new(Some("Play"), None);
     item.set_action_and_target_value(Some("app.queue-play"), Some(&target));
     menu.append_item(&item);
     let item = gio::MenuItem::new(Some("Remove From Queue"), None);
     item.set_action_and_target_value(Some("app.queue-remove"), Some(&target));
     menu.append_item(&item);
-    menu
+    let menu_with_nav = gio::Menu::new();
+    menu_with_nav.append_section(None, &menu);
+    if let Some(nav) = menus::navigation_section(song, true) {
+        menu_with_nav.append_section(None, &nav);
+    }
+    menu_with_nav
 }
 
 impl QueuePage {
@@ -92,11 +98,7 @@ impl QueuePage {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let song = item.item().and_downcast::<Song>().unwrap();
             let row = item.child().and_downcast::<SongRow>().unwrap();
-            row.bind(
-                &song,
-                &subtitle(&song),
-                Some(row_menu(song.id()).upcast_ref()),
-            );
+            row.bind(&song, &subtitle(&song), Some(row_menu(&song).upcast_ref()));
         });
         factory.connect_unbind(|_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();

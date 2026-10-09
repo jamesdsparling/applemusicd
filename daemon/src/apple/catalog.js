@@ -1,64 +1,68 @@
 const { appleHeaders } = require("./headers");
-const { parseUri, songUri, albumUri } = require("../core/uri");
+const { uriOf } = require("../core/uri");
+const { Lru } = require("../core/lru");
 const { RpcError, codes, notFound } = require("../core/errors");
 
 const API = "https://api.music.apple.com/v1";
 const BATCH = 100;
 const ARTIST_ALBUMS_PAGE = 100;
+const ARTIST_ALBUMS_MAX = 1000;
+const SONG_CACHE = 5000;
+const ALBUM_CACHE = 300;
 
-function songInfo(song) {
-  const a = song.attributes ?? {};
-  return {
-    uri: songUri(song.id),
-    catalog_id: song.id,
-    title: a.name ?? song.id,
-    artist: a.artistName ?? "",
-    album: a.albumName ?? null,
-    album_id: song.relationships?.albums?.data?.[0]?.id ?? albumIdFromUrl(a.url),
-    duration_ms: a.durationInMillis ?? null,
-    artwork_url: a.artwork?.url ?? null,
-    explicit: a.contentRating === "explicit",
-    track_number: a.trackNumber ?? null,
-    disc_number: a.discNumber ?? null,
-  };
-}
+const firstId = (resource, rel) => resource.relationships?.[rel]?.data?.[0]?.id ?? null;
 
 function albumIdFromUrl(url) {
   const m = /\/album\/[^/]+\/(\d+)/.exec(url ?? "");
   return m ? m[1] : null;
 }
 
+function songInfo(song, { albumId = null, artistId = null } = {}) {
+  const a = song.attributes ?? {};
+  return {
+    uri: uriOf("song", song.id),
+    catalog_id: song.id,
+    library_id: null,
+    title: a.name ?? song.id,
+    artist: a.artistName ?? "",
+    album: a.albumName ?? null,
+    album_uri: uriOf("album", firstId(song, "albums") ?? albumId ?? albumIdFromUrl(a.url)),
+    artist_uri: uriOf("artist", firstId(song, "artists") ?? artistId),
+    duration_ms: a.durationInMillis ?? null,
+    artwork_url: a.artwork?.url ?? null,
+    explicit: a.contentRating === "explicit",
+    track_number: a.trackNumber ?? null,
+    disc_number: a.discNumber ?? null,
+    favourite: typeof a.inFavorites === "boolean" ? a.inFavorites : null,
+  };
+}
+
 function albumInfo(album) {
   const a = album.attributes ?? {};
   return {
-    uri: albumUri(album.id),
-    id: album.id,
+    uri: uriOf("album", album.id),
+    catalog_id: album.id,
+    library_id: null,
     title: a.name ?? album.id,
     artist: a.artistName ?? "",
-    artist_id: album.relationships?.artists?.data?.[0]?.id ?? null,
+    artist_uri: uriOf("artist", firstId(album, "artists")),
     artwork_url: a.artwork?.url ?? null,
     release_date: a.releaseDate ?? null,
     track_count: a.trackCount ?? null,
     explicit: a.contentRating === "explicit",
+    favourite: typeof a.inFavorites === "boolean" ? a.inFavorites : null,
+    date_added: null,
   };
 }
 
 function artistInfo(artist) {
   const a = artist.attributes ?? {};
-  return { id: artist.id, name: a.name ?? artist.id, artwork_url: a.artwork?.url ?? null };
-}
-
-function toEntry(uri, song) {
-  const s = songInfo(song);
   return {
-    uri,
-    catalog_id: s.catalog_id,
-    title: s.title,
-    artist: s.artist,
-    album: s.album,
-    duration_ms: s.duration_ms,
-    artwork_url: s.artwork_url,
-    explicit: s.explicit,
+    uri: uriOf("artist", artist.id),
+    catalog_id: artist.id,
+    library_id: null,
+    name: a.name ?? artist.id,
+    artwork_url: a.artwork?.url ?? null,
   };
 }
 
@@ -74,12 +78,12 @@ class CatalogResolver {
     this.storefront = storefront;
     this.fetch = fetch;
     this.log = log;
-    this.cache = new Map();
-    this.albums = new Map();
+    this.songs = new Lru(SONG_CACHE);
+    this.albums = new Lru(ALBUM_CACHE);
   }
 
   async request(path) {
-    const url = `${API}/catalog/${await this.storefront()}${path}`;
+    const url = path.startsWith("/v1/") ? `https://api.music.apple.com${path}` : `${API}/catalog/${await this.storefront()}${path}`;
     for (let attempt = 0; ; attempt++) {
       const token = await this.tokens.get();
       let res;
@@ -105,67 +109,81 @@ class CatalogResolver {
   async fetchSongs(ids) {
     for (let i = 0; i < ids.length; i += BATCH) {
       const chunk = ids.slice(i, i + BATCH);
-      const body = await this.request(`/songs?ids=${chunk.join(",")}`);
-      for (const song of body?.data ?? []) this.cache.set(song.id, song);
+      const body = await this.request(`/songs?ids=${chunk.join(",")}&include=albums,artists`);
+      for (const song of body?.data ?? []) this.songs.set(song.id, songInfo(song));
     }
   }
 
   async fetchAlbum(id) {
-    if (this.albums.has(id)) return this.albums.get(id);
-    const body = await this.request(`/albums/${id}?include=tracks,artists`);
+    const cached = this.albums.get(id);
+    if (cached) return cached;
+    const body = await this.request(`/albums/${encodeURIComponent(id)}?include=tracks,artists&include[songs]=artists`);
     const album = body?.data?.[0];
     if (!album) throw notFound(`no catalog album ${id}`);
-    const tracks = (album.relationships?.tracks?.data ?? []).filter(playable).sort(trackOrder);
-    for (const t of tracks) this.cache.set(t.id, t);
-    const entry = { album, tracks };
+    const info = albumInfo(album);
+    const artistId = firstId(album, "artists");
+    const tracks = (album.relationships?.tracks?.data ?? [])
+      .filter(playable)
+      .sort(trackOrder)
+      .map((t) => songInfo(t, { albumId: id, artistId }));
+    for (const t of tracks) this.songs.set(t.catalog_id, t);
+    const entry = { album: info, tracks };
     this.albums.set(id, entry);
     return entry;
   }
 
-  async resolve(uris) {
-    const parsed = uris.map(parseUri);
-    const albums = new Map();
-    for (const { kind, id } of parsed) if (kind === "album" && !albums.has(id)) albums.set(id, await this.fetchAlbum(id));
-    const songIds = parsed.filter((p) => p.kind === "song").map((p) => p.id);
-    const missing = [...new Set(songIds.filter((id) => !this.cache.has(id)))];
+  async expand(parsed) {
+    const songIds = [...new Set(parsed.filter((p) => p.kind === "song").map((p) => p.id))];
+    const missing = songIds.filter((id) => !this.songs.has(id));
     if (missing.length) await this.fetchSongs(missing);
-    const unknown = [...new Set(songIds.filter((id) => !this.cache.has(id)))];
+    const unknown = songIds.filter((id) => !this.songs.has(id));
     if (unknown.length) throw notFound(`not in the catalog: ${unknown.join(", ")}`);
-    return parsed.flatMap(({ kind, id }, i) =>
-      kind === "album"
-        ? albums.get(id).tracks.map((t) => toEntry(songUri(t.id), t))
-        : [toEntry(uris[i], this.cache.get(id))],
-    );
+    const out = [];
+    for (const { kind, id } of parsed) {
+      if (kind === "album") out.push((await this.fetchAlbum(id)).tracks);
+      else out.push([this.songs.get(id)]);
+    }
+    return out;
   }
 
   async search({ term, limit = 10 }) {
-    const q = new URLSearchParams({ term, types: "songs,albums,artists", limit: String(limit) });
+    const q = new URLSearchParams({
+      term,
+      types: "songs,albums,artists",
+      limit: String(limit),
+      "include[songs]": "artists,albums",
+      "include[albums]": "artists",
+    });
     const body = await this.request(`/search?${q}`);
     const r = body?.results ?? {};
-    for (const s of r.songs?.data ?? []) this.cache.set(s.id, s);
+    const songs = (r.songs?.data ?? []).filter(playable).map((s) => songInfo(s));
+    for (const s of songs) this.songs.set(s.catalog_id, s);
     return {
-      songs: (r.songs?.data ?? []).filter(playable).map(songInfo),
+      songs,
       albums: (r.albums?.data ?? []).map(albumInfo),
       artists: (r.artists?.data ?? []).map(artistInfo),
     };
   }
 
   async album({ id }) {
-    const { album, tracks } = await this.fetchAlbum(id);
-    return { album: albumInfo(album), tracks: tracks.map(songInfo).map((s) => ({ ...s, album_id: id })) };
+    return this.fetchAlbum(id);
   }
 
   async artist({ id }) {
-    const [body, albums] = await Promise.all([
-      this.request(`/artists/${id}`),
-      this.request(`/artists/${id}/albums?limit=${ARTIST_ALBUMS_PAGE}`),
-    ]);
+    const body = await this.request(`/artists/${encodeURIComponent(id)}`);
     const artist = body?.data?.[0];
     if (!artist) throw notFound(`no catalog artist ${id}`);
-    const list = (albums?.data ?? []).map(albumInfo);
-    list.sort((a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""));
-    return { artist: artistInfo(artist), albums: list };
+    const albums = [];
+    for (let offset = 0; offset < ARTIST_ALBUMS_MAX; offset += ARTIST_ALBUMS_PAGE) {
+      const page = await this.request(
+        `/artists/${encodeURIComponent(id)}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}`,
+      );
+      albums.push(...(page?.data ?? []).map(albumInfo));
+      if (!page?.next) break;
+    }
+    albums.sort((a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""));
+    return { artist: artistInfo(artist), albums };
   }
 }
 
-module.exports = { CatalogResolver, toEntry, songInfo, albumInfo, artistInfo };
+module.exports = { CatalogResolver, songInfo, albumInfo, artistInfo };

@@ -53,7 +53,13 @@ glib::wrapper! {
 }
 
 pub fn album_item(a: &Album) -> Item {
-    Item::new(&a.id, &a.uri, &a.title, &a.artist, a.artwork_url.as_deref())
+    Item::new(
+        &a.uri,
+        &a.uri,
+        &a.title,
+        &a.artist,
+        a.artwork_url.as_deref(),
+    )
 }
 
 impl AlbumsView {
@@ -85,7 +91,7 @@ impl AlbumsView {
         grid.add_css_class("album-grid");
         grid.connect_activate(move |grid, position| {
             if let Some(album) = store.item(position).and_downcast::<Item>() {
-                let _ = grid.activate_action("win.show-album", Some(&album.id().to_variant()));
+                let _ = grid.activate_action("win.show-album", Some(&album.uri().to_variant()));
             }
         });
         let scroller = gtk::ScrolledWindow::builder()

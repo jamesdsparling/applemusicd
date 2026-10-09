@@ -126,7 +126,7 @@ impl Player {
         {
             return;
         }
-        let item = s.current.as_ref();
+        let item = s.current.as_ref().map(|i| &i.song);
         update!(self, playing, s.state == PlaybackState::Playing);
         update!(self, loading, s.state == PlaybackState::Loading);
         update!(self, active, s.state != PlaybackState::Stopped);

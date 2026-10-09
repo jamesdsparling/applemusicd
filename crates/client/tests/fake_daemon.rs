@@ -36,7 +36,7 @@ fn full_api_round_trip() {
             .unwrap();
         assert_eq!(added.ids, vec![1, 2, 3]);
         let q = c.queue().await.unwrap();
-        assert_eq!(q.items[1].title, "Song 2");
+        assert_eq!(q.items[1].song.title, "Song 2");
 
         let s = c.play(None).await.unwrap();
         assert_eq!(s.current_id, Some(1));
@@ -157,15 +157,20 @@ fn catalog_and_queue_set() {
     run(&d, async |c| {
         let r = c.search("abba".into(), Some(2)).await.unwrap();
         assert_eq!(r.songs[1].title, "abba 2");
-        let album = c.album(r.albums[0].id.clone()).await.unwrap();
+        let album = c
+            .album(r.albums[0].catalog_id.clone().unwrap())
+            .await
+            .unwrap();
         assert_eq!(album.tracks.len(), 3);
         let artist = c.artist("1".into()).await.unwrap();
-        assert_eq!(artist.albums[0].id, "3");
+        assert_eq!(artist.albums[0].uri, "am:album:3");
         let s = c
             .set_queue(vec![album.album.uri.clone()], Some(1))
             .await
             .unwrap();
-        assert_eq!(s.current.unwrap().uri, album.tracks[1].uri);
+        assert_eq!(s.current.unwrap().song.uri, album.tracks[1].uri);
+        let lib = c.library_album("l.4".into()).await.unwrap();
+        assert_eq!(lib.album.library_id.as_deref(), Some("l.4"));
         match c.album("0".into()).await {
             Err(Error::Rpc(e)) => assert_eq!(e.code, error_codes::NOT_FOUND),
             other => panic!("{other:?}"),

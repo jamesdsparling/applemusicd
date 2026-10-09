@@ -314,3 +314,18 @@ test("library methods page through schema-valid results", async (t) => {
   await assert.rejects(c.call("library.playlist", { id: "p.99" }), { code: schema.errors.not_found });
   await assert.rejects(c.call("library.albums", { limit: 101 }), { code: schema.errors.invalid_params });
 });
+
+test("library detail methods and library uris in the queue", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  const album = await c.call("library.album", { id: "l.4" });
+  assert.equal(album.album.uri, "am:library-album:l.4");
+  assert.equal(album.tracks.length, 2);
+  const artist = await c.call("library.artist", { id: "r.1" });
+  assert.equal(artist.albums[0].uri, "am:library-album:l.2");
+  await c.call("queue.add", { uris: ["am:library-song:i.42", "am:library-album:l.4"] });
+  const q = await c.call("queue.get");
+  assert.deepEqual(q.items.map((i) => i.uri), ["am:library-song:i.42", "am:song:401", "am:song:402"]);
+  assert.equal(q.items[0].library_id, "i.42");
+  await assert.rejects(c.call("queue.add", { uris: ["am:artist:1"] }), { code: schema.errors.not_found });
+});

@@ -95,7 +95,7 @@ pub fn search(r: &SearchResults) -> String {
         out += &format!("{}  {} – {}\n", a.uri, a.artist, a.title);
     }
     for a in &r.artists {
-        out += &format!("artist {}  {}\n", a.id, a.name);
+        out += &format!("{}  {}\n", a.uri, a.name);
     }
     if out.is_empty() {
         out = "no results\n".into();
@@ -104,7 +104,7 @@ pub fn search(r: &SearchResults) -> String {
 }
 
 pub fn item_line(item: &QueueItem) -> String {
-    format!("{} – {}", item.artist, item.title)
+    format!("{} – {}", item.song.artist, item.song.title)
 }
 
 fn state_symbol(state: PlaybackState) -> &'static str {
@@ -169,7 +169,7 @@ pub fn queue(q: &QueueState, current: Option<ItemId>) -> String {
     let mut out = String::new();
     for item in &q.items {
         let mark = if Some(item.id) == current { "▶" } else { " " };
-        let dur = item.duration_ms.map(time).unwrap_or_default();
+        let dur = item.song.duration_ms.map(time).unwrap_or_default();
         out.push_str(&format!(
             "{mark} {:>width$}  {}  {dur}\n",
             item.id,

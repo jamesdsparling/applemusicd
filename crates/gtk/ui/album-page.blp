@@ -50,6 +50,11 @@ template $AmAlbumPage: Adw.NavigationPage {
 
               Gtk.FlowBox header {
                 selection-mode: none;
+
+                styles [
+                  "album-header",
+                ]
+
                 max-children-per-line: 2;
                 min-children-per-line: 1;
                 column-spacing: 24;

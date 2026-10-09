@@ -137,7 +137,7 @@ class Player extends EventEmitter {
     const item = this.queue.at(play_index);
     if (this.shuffle && item) {
       this.unshuffled = this.queue.items.map((i) => i.id);
-      this.queue.items = [item, ...this.shuffled(this.queue.items.filter((i) => i !== item))];
+      this.queue.reorder([item, ...this.shuffled(this.queue.items.filter((i) => i !== item))]);
     }
     this.queueChanged();
     if (item) await this.startItem(item);
@@ -236,21 +236,20 @@ class Player extends EventEmitter {
     if (on) {
       this.unshuffled = items.map((i) => i.id);
       const idx = this.queue.indexOf(this.currentId);
-      this.queue.items = [...items.slice(0, idx + 1), ...this.shuffled(items.slice(idx + 1))];
+      this.queue.reorder([...items.slice(0, idx + 1), ...this.shuffled(items.slice(idx + 1))]);
     } else {
       const rank = new Map(this.unshuffled.map((id, i) => [id, i]));
       const order = (i) => rank.get(i.id) ?? Infinity;
-      this.queue.items = items
-        .map((item, i) => [item, i])
-        .sort(([a, ai], [b, bi]) => order(a) - order(b) || ai - bi)
-        .map(([item]) => item);
+      this.queue.reorder(
+        items
+          .map((item, i) => [item, i])
+          .sort(([a, ai], [b, bi]) => order(a) - order(b) || ai - bi)
+          .map(([item]) => item),
+      );
       this.unshuffled = [];
     }
     this.shuffle = on;
-    if (items.length) {
-      this.queue.bump();
-      this.queueChanged();
-    }
+    if (items.length) this.queueChanged();
   }
 
   async setMode({ repeat, shuffle }) {

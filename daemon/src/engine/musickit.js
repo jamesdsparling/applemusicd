@@ -218,7 +218,7 @@ class MusicKitEngine extends EventEmitter {
   async load(item, { startMs = 0 } = {}) {
     if (this.tokenExpiring()) await this.reload("developer token expiring", { reset: false });
     this.playing = true;
-    return this.command("load", { id: item.id, catalog_id: item.catalog_id, start_ms: startMs });
+    return this.command("load", { id: item.id, play_id: item.catalog_id ?? item.library_id, start_ms: startMs });
   }
 
   play() {

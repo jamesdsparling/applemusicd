@@ -291,6 +291,14 @@ impl Client {
         self.call::<methods::LibraryPlaylists>(page).await
     }
 
+    pub async fn library_album(&self, id: String) -> Result<AlbumDetail, Error> {
+        self.call::<methods::LibraryAlbum>(IdParams { id }).await
+    }
+
+    pub async fn library_artist(&self, id: String) -> Result<ArtistDetail, Error> {
+        self.call::<methods::LibraryArtist>(IdParams { id }).await
+    }
+
     pub async fn library_playlist(&self, id: String) -> Result<PlaylistDetail, Error> {
         self.call::<methods::LibraryPlaylist>(IdParams { id }).await
     }

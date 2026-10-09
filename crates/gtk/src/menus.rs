@@ -19,16 +19,29 @@ pub fn enqueue_section(uris: &[String]) -> gio::Menu {
     menu
 }
 
-pub fn catalog_song(song: &Song, show_album: bool) -> gio::Menu {
-    let menu = gio::Menu::new();
-    menu.append_section(None, &enqueue_section(&[song.uri()]));
-    if show_album && !song.album_id().is_empty() {
-        let nav = gio::Menu::new();
+pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
+    let nav = gio::Menu::new();
+    if show_album && !song.album_uri().is_empty() {
         nav.append_item(&item(
             "Go to Album",
             "win.show-album",
-            &song.album_id().to_variant(),
+            &song.album_uri().to_variant(),
         ));
+    }
+    if !song.artist_uri().is_empty() {
+        nav.append_item(&item(
+            "Go to Artist",
+            "win.show-artist",
+            &song.artist_uri().to_variant(),
+        ));
+    }
+    (nav.n_items() > 0).then_some(nav)
+}
+
+pub fn catalog_song(song: &Song, show_album: bool) -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append_section(None, &enqueue_section(&[song.uri()]));
+    if let Some(nav) = navigation_section(song, show_album) {
         menu.append_section(None, &nav);
     }
     menu

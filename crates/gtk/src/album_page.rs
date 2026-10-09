@@ -3,6 +3,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::AlbumDetail;
+use applemusicd_client::proto::uri::{Kind, Uri};
 use gtk::{CompositeTemplate, glib};
 
 use crate::application::{Application, error_message};
@@ -105,21 +106,28 @@ pub fn discs(songs: &[Song]) -> Vec<(u32, Vec<Song>)> {
 }
 
 impl AlbumPage {
-    pub fn new(id: &str) -> Self {
+    pub fn new(uri: &str) -> Self {
         let page: Self = glib::Object::new();
-        page.set_tag(Some(&format!("album:{id}")));
-        page.load(id.to_string());
+        page.set_tag(Some(uri));
+        page.load(uri);
         page
     }
 
-    fn load(&self, id: String) {
+    fn load(&self, uri: &str) {
+        let Some(uri) = Uri::parse(uri) else {
+            self.show_error("Not an album");
+            return;
+        };
         let Some(client) = Application::default().session().client() else {
             self.show_error("Not connected to applemusicd");
             return;
         };
         let this = self.downgrade();
         glib::spawn_future_local(async move {
-            let result = client.album(id).await;
+            let result = match uri.kind {
+                Kind::LibraryAlbum => client.library_album(uri.id).await,
+                _ => client.album(uri.id).await,
+            };
             let Some(this) = this.upgrade() else { return };
             match result {
                 Ok(detail) => this.show(detail),
@@ -142,7 +150,7 @@ impl AlbumPage {
         imp.cover
             .set_url(album.artwork_url.clone().unwrap_or_default());
         imp.artist_button.set_label(&album.artist);
-        match &album.artist_id {
+        match &album.artist_uri {
             Some(artist) => {
                 imp.artist_button.set_action_name(Some("win.show-artist"));
                 imp.artist_button

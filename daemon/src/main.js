@@ -5,6 +5,7 @@ const { installAppleHeaders } = require("./apple/headers");
 const { MusicKitEngine } = require("./engine/musickit");
 const { CatalogResolver } = require("./apple/catalog");
 const { PageLibrary } = require("./apple/library");
+const { combinedResolver } = require("./core/resolve");
 const { startDaemon, log } = require("./daemon");
 
 app.setPath("userData", path.join(__dirname, "..", ".state"));
@@ -30,8 +31,9 @@ app.whenReady().then(async () => {
     const tokens = new TokenSource({ log });
     await tokens.get();
     const engine = new MusicKitEngine({ tokens, log });
-    const resolver = new CatalogResolver({ tokens, storefront: async () => (await engine.ready).storefront ?? "us", log });
+    const catalog = new CatalogResolver({ tokens, storefront: async () => (await engine.ready).storefront ?? "us", log });
     const library = new PageLibrary({ engine });
+    const resolver = combinedResolver({ catalog, library });
     await startDaemon({ engine, resolver, library, onShutdown: () => engine.close() });
     await engine.start();
   } catch (e) {

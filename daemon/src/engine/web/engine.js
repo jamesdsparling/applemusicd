@@ -67,7 +67,7 @@
     mk.addEventListener("mediaPlaybackError", (e) => emit("error", { message: e?.message ?? e?.errorCode ?? String(e) }));
 
     const ops = {
-      load({ id, catalog_id, start_ms }) {
+      load({ id, play_id, start_ms }) {
         const gen = ++loadGen;
         const run = loadChain.then(async () => {
           if (gen !== loadGen) return;
@@ -75,7 +75,7 @@
           endedFor = null;
           switching = true;
           try {
-            await mk.setQueue({ song: catalog_id });
+            await mk.setQueue({ song: play_id });
           } finally {
             switching = false;
           }

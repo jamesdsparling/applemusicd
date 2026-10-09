@@ -75,7 +75,7 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         album.artwork_url.as_deref(),
     );
     tile.set_action_name(Some("win.show-album"));
-    tile.set_action_target_value(Some(&album.id.to_variant()));
+    tile.set_action_target_value(Some(&album.uri.to_variant()));
     tile
 }
 
@@ -88,7 +88,7 @@ fn artist_tile(artist: &Artist) -> Tile {
         artist.artwork_url.as_deref(),
     );
     tile.set_action_name(Some("win.show-artist"));
-    tile.set_action_target_value(Some(&artist.id.to_variant()));
+    tile.set_action_target_value(Some(&artist.uri.to_variant()));
     tile
 }
 

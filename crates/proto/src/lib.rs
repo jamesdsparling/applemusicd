@@ -1,5 +1,6 @@
 pub mod rpc;
 pub mod schema;
+pub mod uri;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -55,29 +56,51 @@ pub enum RepeatMode {
     All,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct QueueItem {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Song {
     #[schemars(
-        description = "Queue item id; stable for the item's lifetime and never reused, even after the item is removed."
+        description = "URI to play or queue: am:song:<catalog id>, or am:library-song:<library id> for library songs with no catalog match."
     )]
-    pub id: ItemId,
-    #[schemars(description = "The URI the item was added with, e.g. am:song:636968288.")]
     pub uri: String,
-    #[schemars(description = "Apple Music catalog id of the song.")]
-    pub catalog_id: String,
+    pub catalog_id: Option<String>,
+    #[schemars(description = "Library song id (i.…) when the song is in the user's library.")]
+    pub library_id: Option<String>,
     pub title: String,
     pub artist: String,
     pub album: Option<String>,
+    #[schemars(
+        description = "URI of the song's album page (am:album:… or am:library-album:…), when known."
+    )]
+    pub album_uri: Option<String>,
+    #[schemars(
+        description = "URI of the song's artist page (am:artist:… or am:library-artist:…), when known."
+    )]
+    pub artist_uri: Option<String>,
     #[schemars(
         description = "Track length from the catalog in milliseconds; may differ slightly from the length the player reports."
     )]
     pub duration_ms: Option<u64>,
     #[schemars(
-        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size, e.g. 600x600."
+        description = "Artwork URL; a template where {w} and {h} are the wanted pixel size, or a plain URL for uploaded songs."
     )]
     pub artwork_url: Option<String>,
     #[schemars(description = "True when the catalog marks the track explicit.")]
     pub explicit: bool,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    #[serde(default)]
+    #[schemars(description = "Whether the user favourited the song, when known.")]
+    pub favourite: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct QueueItem {
+    #[schemars(
+        description = "Queue item id; stable for the item's lifetime and never reused, even after the item is removed."
+    )]
+    pub id: ItemId,
+    #[serde(flatten)]
+    pub song: Song,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -296,36 +319,17 @@ pub struct IdParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Song {
-    #[schemars(description = "URI to pass to queue.add or queue.set.")]
-    pub uri: String,
-    pub catalog_id: String,
-    pub title: String,
-    pub artist: String,
-    pub album: Option<String>,
-    #[schemars(description = "Catalog id of the song's album, when known.")]
-    pub album_id: Option<String>,
-    pub duration_ms: Option<u64>,
-    #[schemars(
-        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
-    )]
-    pub artwork_url: Option<String>,
-    pub explicit: bool,
-    pub track_number: Option<u32>,
-    pub disc_number: Option<u32>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Album {
     #[schemars(
-        description = "URI to pass to queue.add or queue.set; expands to the album's tracks."
+        description = "Album URI: am:album:<catalog id> or am:library-album:<library id>; queueing it adds its tracks."
     )]
     pub uri: String,
-    pub id: String,
+    pub catalog_id: Option<String>,
+    pub library_id: Option<String>,
     pub title: String,
     pub artist: String,
-    #[schemars(description = "Catalog id of the album's main artist, when known.")]
-    pub artist_id: Option<String>,
+    #[schemars(description = "URI of the album's artist page, when known.")]
+    pub artist_uri: Option<String>,
     #[schemars(
         description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
     )]
@@ -336,11 +340,24 @@ pub struct Album {
     pub release_date: Option<String>,
     pub track_count: Option<u32>,
     pub explicit: bool,
+    #[serde(default)]
+    #[schemars(description = "Whether the user explicitly favourited the album, when known.")]
+    pub favourite: Option<bool>,
+    #[serde(default)]
+    #[schemars(
+        description = "When the album was added to the library (RFC 3339), for library albums."
+    )]
+    pub date_added: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Artist {
-    pub id: String,
+    #[schemars(
+        description = "Artist URI: am:artist:<catalog id> or am:library-artist:<library id>."
+    )]
+    pub uri: String,
+    pub catalog_id: Option<String>,
+    pub library_id: Option<String>,
     pub name: String,
     #[schemars(
         description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
@@ -398,6 +415,8 @@ pub struct Page<T> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Playlist {
+    #[schemars(description = "Playlist URI: am:library-playlist:<library id>.")]
+    pub uri: String,
     #[schemars(description = "Library playlist id.")]
     pub id: String,
     pub name: String,
@@ -476,6 +495,8 @@ methods! {
     LibraryAlbums = "library.albums": PageParams => Page<Album>, "Albums in the signed-in user's library, as catalog albums.";
     LibraryArtists = "library.artists": PageParams => Page<Artist>, "Artists in the signed-in user's library, as catalog artists.";
     LibraryPlaylists = "library.playlists": PageParams => Page<Playlist>, "Playlists in the signed-in user's library.";
+    LibraryAlbum = "library.album": IdParams => AlbumDetail, "A library album and the tracks of it that are in the library.";
+    LibraryArtist = "library.artist": IdParams => ArtistDetail, "A library artist and their albums in the library.";
     LibraryPlaylist = "library.playlist": IdParams => PlaylistDetail, "A library playlist and its tracks.";
     Status = "player.status": Empty => PlayerStatus, "Current player status.";
     Play = "player.play": PlayParams => PlayerStatus, "Start an item, resume when paused, or start at the cursor when stopped.";

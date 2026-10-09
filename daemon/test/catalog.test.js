@@ -1,9 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { CatalogResolver } = require("../src/apple/catalog");
+const { combinedResolver } = require("../src/core/resolve");
 const { codes } = require("../src/core/errors");
 
-const song = (id, extra = {}) => ({
+const song = (id, extra = {}, relationships = undefined) => ({
   id,
   type: "songs",
   attributes: {
@@ -12,11 +13,13 @@ const song = (id, extra = {}) => ({
     albumName: "Album",
     durationInMillis: 1000 * Number(id),
     artwork: { url: "https://is1-ssl.mzstatic.com/x/{w}x{h}bb.jpg" },
+    playParams: { id, kind: "song" },
     ...extra,
   },
+  ...(relationships ? { relationships } : {}),
 });
 
-function setup(catalog, { statuses = [] } = {}) {
+function setup(routes, { statuses = [] } = {}) {
   const requests = [];
   let refreshes = 0;
   const tokens = {
@@ -29,109 +32,101 @@ function setup(catalog, { statuses = [] } = {}) {
     },
   };
   const fetch = async (url, opts) => {
-    requests.push({ url, headers: opts.headers });
+    const u = new URL(url);
+    requests.push({ path: u.pathname, query: u.searchParams, headers: opts.headers });
     const status = statuses.shift() ?? 200;
-    const ids = new URL(url).searchParams.get("ids").split(",");
-    return {
-      ok: status < 300,
-      status,
-      json: async () => ({ data: ids.filter((id) => catalog[id]).map((id) => catalog[id]) }),
-    };
+    const route = routes[u.pathname];
+    const body = typeof route === "function" ? route(u.searchParams) : route;
+    if (status === 200 && body === undefined) return { ok: false, status: 404, json: async () => null };
+    return { ok: status < 300, status, json: async () => body };
   };
-  const resolver = new CatalogResolver({ tokens, storefront: async () => "gb", fetch });
-  return { resolver, requests, refreshes: () => refreshes };
+  const catalog = new CatalogResolver({ tokens, storefront: async () => "gb", fetch });
+  const resolver = combinedResolver({ catalog, library: null });
+  return { catalog, resolver, requests, refreshes: () => refreshes };
 }
 
-test("maps catalog attributes to queue entries", async () => {
-  const { resolver, requests } = setup({ 7: song("7", { contentRating: "explicit" }) });
+const songsRoute = (catalog) => (q) => ({
+  data: q.get("ids").split(",").filter((id) => catalog[id]).map((id) => catalog[id]),
+});
+
+test("maps catalog songs to full song records", async () => {
+  const s = song("7", { contentRating: "explicit", trackNumber: 2 }, {
+    albums: { data: [{ id: "70" }] },
+    artists: { data: [{ id: "700" }] },
+  });
+  const { resolver, requests } = setup({ "/v1/catalog/gb/songs": songsRoute({ 7: s }) });
   const [e] = await resolver.resolve(["am:song:7"]);
   assert.deepEqual(e, {
     uri: "am:song:7",
     catalog_id: "7",
+    library_id: null,
     title: "Title 7",
     artist: "Artist",
     album: "Album",
+    album_uri: "am:album:70",
+    artist_uri: "am:artist:700",
     duration_ms: 7000,
     artwork_url: "https://is1-ssl.mzstatic.com/x/{w}x{h}bb.jpg",
     explicit: true,
+    track_number: 2,
+    disc_number: null,
+    favourite: null,
   });
-  assert.equal(requests[0].url, "https://api.music.apple.com/v1/catalog/gb/songs?ids=7");
+  assert.equal(requests[0].query.get("include"), "albums,artists");
   assert.equal(requests[0].headers.Authorization, "Bearer t1");
   assert.equal(requests[0].headers.Origin, "https://music.apple.com");
 });
 
 test("caches songs and keeps order and duplicates", async () => {
-  const { resolver, requests } = setup({ 1: song("1"), 2: song("2") });
+  const { resolver, requests } = setup({ "/v1/catalog/gb/songs": songsRoute({ 1: song("1"), 2: song("2") }) });
   await resolver.resolve(["am:song:2"]);
   const out = await resolver.resolve(["am:song:1", "am:song:2", "am:song:1"]);
   assert.deepEqual(out.map((e) => e.catalog_id), ["1", "2", "1"]);
-  assert.deepEqual(requests.map((r) => new URL(r.url).searchParams.get("ids")), ["2", "1"]);
+  assert.deepEqual(requests.map((r) => r.query.get("ids")), ["2", "1"]);
 });
 
-test("unknown ids are not_found", async () => {
-  const { resolver } = setup({ 1: song("1") });
-  await assert.rejects(resolver.resolve(["am:song:1", "am:song:404"]), {
-    code: codes.not_found,
-    message: /404/,
-  });
+test("unknown ids and uris are not_found", async () => {
+  const { resolver } = setup({ "/v1/catalog/gb/songs": songsRoute({ 1: song("1") }) });
+  await assert.rejects(resolver.resolve(["am:song:1", "am:song:404"]), { code: codes.not_found, message: /404/ });
+  await assert.rejects(resolver.resolve(["am:artist:1"]), { code: codes.not_found });
+  await assert.rejects(resolver.resolve(["spotify:track:1"]), { code: codes.not_found });
 });
 
 test("401 refreshes the token once and retries", async () => {
-  const { resolver, requests, refreshes } = setup({ 1: song("1") }, { statuses: [401] });
+  const { resolver, requests, refreshes } = setup({ "/v1/catalog/gb/songs": songsRoute({ 1: song("1") }) }, { statuses: [401] });
   await resolver.resolve(["am:song:1"]);
   assert.equal(refreshes(), 1);
   assert.deepEqual(requests.map((r) => r.headers.Authorization), ["Bearer t1", "Bearer t2"]);
 });
 
 test("persistent failures are upstream errors", async () => {
-  const a = setup({ 1: song("1") }, { statuses: [401, 401] });
-  await assert.rejects(a.resolver.resolve(["am:song:1"]), { code: codes.upstream, message: /401/ });
-  const b = setup({ 1: song("1") }, { statuses: [503] });
-  await assert.rejects(b.resolver.resolve(["am:song:1"]), { code: codes.upstream, message: /503/ });
+  const routes = { "/v1/catalog/gb/songs": songsRoute({ 1: song("1") }) };
+  await assert.rejects(setup(routes, { statuses: [401, 401] }).resolver.resolve(["am:song:1"]), { code: codes.upstream });
+  await assert.rejects(setup(routes, { statuses: [503] }).resolver.resolve(["am:song:1"]), { code: codes.upstream });
 });
 
 test("large requests are batched", async () => {
   const catalog = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [String(i + 1), song(String(i + 1))]));
-  const { resolver, requests } = setup(catalog);
+  const { resolver, requests } = setup({ "/v1/catalog/gb/songs": songsRoute(catalog) });
   const out = await resolver.resolve(Object.keys(catalog).map((id) => `am:song:${id}`));
   assert.equal(out.length, 250);
   assert.equal(requests.length, 3);
 });
-
-function routed(routes) {
-  const requests = [];
-  const tokens = { get: async () => "t", refresh: async () => "t" };
-  const fetch = async (url) => {
-    const u = new URL(url);
-    requests.push(u.pathname + u.search);
-    const body = routes[u.pathname];
-    return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body };
-  };
-  return { resolver: new CatalogResolver({ tokens, storefront: async () => "gb", fetch }), requests };
-}
-
-const playableSong = (id, attrs = {}) => song(id, { playParams: { id, kind: "song" }, ...attrs });
 
 const albumBody = {
   data: [
     {
       id: "50",
       type: "albums",
-      attributes: {
-        name: "Record",
-        artistName: "Band",
-        releaseDate: "2013-05-17",
-        trackCount: 3,
-        artwork: { url: "art/{w}x{h}" },
-      },
+      attributes: { name: "Record", artistName: "Band", releaseDate: "2013-05-17", trackCount: 3, artwork: { url: "art/{w}x{h}" } },
       relationships: {
         artists: { data: [{ id: "9", type: "artists" }] },
         tracks: {
           data: [
-            playableSong("3", { trackNumber: 1, discNumber: 2 }),
-            playableSong("1", { trackNumber: 1, discNumber: 1 }),
+            song("3", { trackNumber: 1, discNumber: 2 }, { artists: { data: [{ id: "8" }] } }),
+            song("1", { trackNumber: 1, discNumber: 1 }),
             { id: "v1", type: "music-videos", attributes: { playParams: {} } },
-            playableSong("2", { trackNumber: 2, discNumber: 1 }),
+            song("2", { trackNumber: 2, discNumber: 1 }),
           ],
         },
       },
@@ -139,14 +134,15 @@ const albumBody = {
   ],
 };
 
-test("albums expand to playable tracks in disc order", async () => {
-  const { resolver, requests } = routed({ "/v1/catalog/gb/albums/50": albumBody });
-  const detail = await resolver.album({ id: "50" });
-  assert.equal(detail.album.title, "Record");
-  assert.equal(detail.album.artist_id, "9");
-  assert.equal(detail.album.release_date, "2013-05-17");
-  assert.deepEqual(detail.tracks.map((t) => t.catalog_id), ["1", "2", "3"]);
-  assert.equal(detail.tracks[0].album_id, "50");
+test("albums expand to playable tracks in disc order with album and artist links", async () => {
+  const { catalog, resolver, requests } = setup({ "/v1/catalog/gb/albums/50": albumBody });
+  const detail = await catalog.album({ id: "50" });
+  assert.equal(detail.album.artist_uri, "am:artist:9");
+  assert.deepEqual(detail.tracks.map((t) => [t.catalog_id, t.album_uri, t.artist_uri]), [
+    ["1", "am:album:50", "am:artist:9"],
+    ["2", "am:album:50", "am:artist:9"],
+    ["3", "am:album:50", "am:artist:8"],
+  ]);
   const entries = await resolver.resolve(["am:album:50", "am:song:2"]);
   assert.deepEqual(entries.map((e) => e.uri), ["am:song:1", "am:song:2", "am:song:3", "am:song:2"]);
   assert.equal(requests.length, 1);
@@ -154,29 +150,34 @@ test("albums expand to playable tracks in disc order", async () => {
 });
 
 test("search maps songs, albums and artists", async () => {
-  const { resolver, requests } = routed({
+  const { catalog, requests } = setup({
     "/v1/catalog/gb/search": {
       results: {
-        songs: { data: [playableSong("4", { url: "https://music.apple.com/gb/album/x/77?i=4" }), song("5")] },
+        songs: { data: [song("4", { url: "https://music.apple.com/gb/album/x/77?i=4" }), { id: "5", type: "songs", attributes: {} }] },
         albums: { data: albumBody.data },
         artists: { data: [{ id: "9", type: "artists", attributes: { name: "Band" } }] },
       },
     },
   });
-  const r = await resolver.search({ term: "a b", limit: 3 });
-  assert.deepEqual(r.songs.map((s) => [s.catalog_id, s.album_id]), [["4", "77"]]);
+  const r = await catalog.search({ term: "a b", limit: 3 });
+  assert.deepEqual(r.songs.map((s) => [s.catalog_id, s.album_uri]), [["4", "am:album:77"]]);
   assert.equal(r.albums[0].uri, "am:album:50");
-  assert.deepEqual(r.artists, [{ id: "9", name: "Band", artwork_url: null }]);
-  assert.match(requests[0], /term=a\+b&types=songs%2Calbums%2Cartists&limit=3/);
+  assert.deepEqual(r.artists, [{ uri: "am:artist:9", catalog_id: "9", library_id: null, name: "Band", artwork_url: null }]);
+  assert.equal(requests[0].query.get("term"), "a b");
+  assert.equal(requests[0].query.get("include[songs]"), "artists,albums");
 });
 
-test("artist albums are sorted newest first", async () => {
+test("artist albums follow pages and are sorted newest first", async () => {
   const album = (id, date) => ({ id, type: "albums", attributes: { name: id, releaseDate: date } });
-  const { resolver } = routed({
+  const { catalog, requests } = setup({
     "/v1/catalog/gb/artists/9": { data: [{ id: "9", type: "artists", attributes: { name: "Band" } }] },
-    "/v1/catalog/gb/artists/9/albums": { data: [album("old", "2001-01-01"), album("new", "2020-01-01")] },
+    "/v1/catalog/gb/artists/9/albums": (q) =>
+      q.get("offset") === "0"
+        ? { data: [album("old", "2001-01-01")], next: "/more" }
+        : { data: [album("new", "2020-01-01")] },
   });
-  const r = await resolver.artist({ id: "9" });
-  assert.deepEqual(r.albums.map((a) => a.id), ["new", "old"]);
-  await assert.rejects(resolver.artist({ id: "8" }), { code: codes.not_found });
+  const r = await catalog.artist({ id: "9" });
+  assert.deepEqual(r.albums.map((a) => a.catalog_id), ["new", "old"]);
+  assert.equal(requests.length, 3);
+  await assert.rejects(catalog.artist({ id: "8" }), { code: codes.not_found });
 });

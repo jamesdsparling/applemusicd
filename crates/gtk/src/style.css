@@ -61,3 +61,8 @@ gridview.album-grid > child {
   padding: 6px;
   border-radius: 12px;
 }
+
+flowbox.album-header > flowboxchild,
+flowbox.album-header > flowboxchild:hover {
+  background: none;
+}

@@ -55,8 +55,8 @@
         "artist": {
           "type": "string"
         },
-        "artist_id": {
-          "description": "Catalog id of the album's main artist, when known.",
+        "artist_uri": {
+          "description": "URI of the album's artist page, when known.",
           "type": [
             "string",
             "null"
@@ -69,11 +69,36 @@
             "null"
           ]
         },
+        "catalog_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "date_added": {
+          "default": null,
+          "description": "When the album was added to the library (RFC 3339), for library albums.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "explicit": {
           "type": "boolean"
         },
-        "id": {
-          "type": "string"
+        "favourite": {
+          "default": null,
+          "description": "Whether the user explicitly favourited the album, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "library_id": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "release_date": {
           "description": "Release date as YYYY-MM-DD, or just YYYY when that is all the catalog knows.",
@@ -94,13 +119,12 @@
           ]
         },
         "uri": {
-          "description": "URI to pass to queue.add or queue.set; expands to the album's tracks.",
+          "description": "Album URI: am:album:<catalog id> or am:library-album:<library id>; queueing it adds its tracks.",
           "type": "string"
         }
       },
       "required": [
         "uri",
-        "id",
         "title",
         "artist",
         "explicit"
@@ -168,15 +192,28 @@
             "null"
           ]
         },
-        "id": {
-          "type": "string"
+        "catalog_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "library_id": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "name": {
+          "type": "string"
+        },
+        "uri": {
+          "description": "Artist URI: am:artist:<catalog id> or am:library-artist:<library id>.",
           "type": "string"
         }
       },
       "required": [
-        "id",
+        "uri",
         "name"
       ],
       "type": "object"
@@ -463,9 +500,14 @@
         },
         "name": {
           "type": "string"
+        },
+        "uri": {
+          "description": "Playlist URI: am:library-playlist:<library id>.",
+          "type": "string"
         }
       },
       "required": [
+        "uri",
         "id",
         "name"
       ],
@@ -531,19 +573,43 @@
             "null"
           ]
         },
+        "album_uri": {
+          "description": "URI of the song's album page (am:album:… or am:library-album:…), when known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "artist": {
           "type": "string"
         },
+        "artist_uri": {
+          "description": "URI of the song's artist page (am:artist:… or am:library-artist:…), when known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "artwork_url": {
-          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size, e.g. 600x600.",
+          "description": "Artwork URL; a template where {w} and {h} are the wanted pixel size, or a plain URL for uploaded songs.",
           "type": [
             "string",
             "null"
           ]
         },
         "catalog_id": {
-          "description": "Apple Music catalog id of the song.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "disc_number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "duration_ms": {
           "description": "Track length from the catalog in milliseconds; may differ slightly from the length the player reports.",
@@ -558,24 +624,46 @@
           "description": "True when the catalog marks the track explicit.",
           "type": "boolean"
         },
+        "favourite": {
+          "default": null,
+          "description": "Whether the user favourited the song, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "id": {
           "description": "Queue item id; stable for the item's lifetime and never reused, even after the item is removed.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
+        "library_id": {
+          "description": "Library song id (i.…) when the song is in the user's library.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "title": {
           "type": "string"
         },
+        "track_number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "uri": {
-          "description": "The URI the item was added with, e.g. am:song:636968288.",
+          "description": "URI to play or queue: am:song:<catalog id>, or am:library-song:<library id> for library songs with no catalog match.",
           "type": "string"
         }
       },
       "required": [
         "id",
         "uri",
-        "catalog_id",
         "title",
         "artist",
         "explicit"
@@ -784,8 +872,8 @@
             "null"
           ]
         },
-        "album_id": {
-          "description": "Catalog id of the song's album, when known.",
+        "album_uri": {
+          "description": "URI of the song's album page (am:album:… or am:library-album:…), when known.",
           "type": [
             "string",
             "null"
@@ -794,15 +882,25 @@
         "artist": {
           "type": "string"
         },
+        "artist_uri": {
+          "description": "URI of the song's artist page (am:artist:… or am:library-artist:…), when known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "artwork_url": {
-          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size.",
+          "description": "Artwork URL; a template where {w} and {h} are the wanted pixel size, or a plain URL for uploaded songs.",
           "type": [
             "string",
             "null"
           ]
         },
         "catalog_id": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "disc_number": {
           "format": "uint32",
@@ -813,6 +911,7 @@
           ]
         },
         "duration_ms": {
+          "description": "Track length from the catalog in milliseconds; may differ slightly from the length the player reports.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -821,7 +920,23 @@
           ]
         },
         "explicit": {
+          "description": "True when the catalog marks the track explicit.",
           "type": "boolean"
+        },
+        "favourite": {
+          "default": null,
+          "description": "Whether the user favourited the song, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "library_id": {
+          "description": "Library song id (i.…) when the song is in the user's library.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "title": {
           "type": "string"
@@ -835,13 +950,12 @@
           ]
         },
         "uri": {
-          "description": "URI to pass to queue.add or queue.set.",
+          "description": "URI to play or queue: am:song:<catalog id>, or am:library-song:<library id> for library songs with no catalog match.",
           "type": "string"
         }
       },
       "required": [
         "uri",
-        "catalog_id",
         "title",
         "artist",
         "explicit"
@@ -949,6 +1063,15 @@
         "$ref": "#/$defs/SearchResults"
       }
     },
+    "library.album": {
+      "description": "A library album and the tracks of it that are in the library.",
+      "params": {
+        "$ref": "#/$defs/IdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AlbumDetail"
+      }
+    },
     "library.albums": {
       "description": "Albums in the signed-in user's library, as catalog albums.",
       "params": {
@@ -956,6 +1079,15 @@
       },
       "result": {
         "$ref": "#/$defs/AlbumPage"
+      }
+    },
+    "library.artist": {
+      "description": "A library artist and their albums in the library.",
+      "params": {
+        "$ref": "#/$defs/IdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ArtistDetail"
       }
     },
     "library.artists": {
