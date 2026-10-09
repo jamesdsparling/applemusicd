@@ -42,7 +42,13 @@ class Player extends EventEmitter {
       rate: this.state === "playing" ? 1 : 0,
       volume: this.volume,
       error: this.error,
+      current: this.currentItem(),
     };
+  }
+
+  currentItem() {
+    const item = this.currentId == null ? undefined : this.queue.get(this.currentId);
+    return item ? { ...item } : null;
   }
 
   isActive() {

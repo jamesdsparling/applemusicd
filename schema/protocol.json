@@ -108,6 +108,17 @@
     },
     "PlayerStatus": {
       "properties": {
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueItem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "current_id": {
           "format": "uint64",
           "minimum": 0,

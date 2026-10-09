@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use applemusicd_client::proto::{ItemId, Topic};
+use applemusicd_client::proto::{ItemId, PlayerStatus, Topic};
 use applemusicd_client::{Client, Error, Event, connect, default_socket_path};
 use clap::{Parser, Subcommand};
 use futures_lite::future;
@@ -87,23 +87,17 @@ async fn show_status(c: &Client, json: bool) -> Result<(), Failure> {
         print_json(&s);
         return Ok(());
     }
-    let q = c.queue().await?;
-    let current = q.items.iter().find(|i| Some(i.id) == s.current_id);
-    print!("{}", format::status(&s, current, now_ms()));
+    print!("{}", format::status(&s, now_ms()));
     Ok(())
 }
 
-async fn after_player_command(
-    c: &Client,
-    json: bool,
-    s: applemusicd_client::proto::PlayerStatus,
-) -> Result<(), Failure> {
+fn after_player_command(json: bool, s: PlayerStatus) -> Result<(), Failure> {
     if json {
         print_json(&s);
-        Ok(())
     } else {
-        show_status(c, false).await
+        print!("{}", format::status(&s, now_ms()));
     }
+    Ok(())
 }
 
 async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
@@ -140,37 +134,37 @@ async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
         }
         Command::Play { id } => {
             let s = c.play(id).await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Pause => {
             let s = c.pause().await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Toggle => {
             let s = c.toggle().await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Stop => {
             let s = c.stop().await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Next => {
             let s = c.next().await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Prev => {
             let s = c.previous().await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Seek { position } => {
             let params = format::parse_seek(&position).map_err(Failure::Usage)?;
             let s = c.seek(params).await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Vol { volume } => {
             let target = parse_volume(&c, &volume).await?;
             let s = c.set_volume(target).await?;
-            after_player_command(&c, json, s).await
+            after_player_command(json, s)
         }
         Command::Rm { ids } => {
             let v = c.remove(ids).await?;

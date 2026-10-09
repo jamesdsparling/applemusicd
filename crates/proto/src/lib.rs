@@ -75,6 +75,8 @@ pub struct PlayerStatus {
     #[schemars(range(max = 100))]
     pub volume: u8,
     pub error: Option<String>,
+    #[serde(default)]
+    pub current: Option<QueueItem>,
 }
 
 impl PlayerStatus {

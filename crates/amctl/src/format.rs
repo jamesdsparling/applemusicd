@@ -99,9 +99,9 @@ fn state_name(state: PlaybackState) -> &'static str {
     }
 }
 
-pub fn status(s: &PlayerStatus, current: Option<&QueueItem>, now_ms: u64) -> String {
+pub fn status(s: &PlayerStatus, now_ms: u64) -> String {
     let mut out = String::new();
-    match current {
+    match &s.current {
         Some(item) => out.push_str(&format!("{} {}\n", state_symbol(s.state), item_line(item))),
         None => out.push_str(&format!(
             "{} nothing queued at the cursor\n",

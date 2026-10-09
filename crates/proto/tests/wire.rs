@@ -97,6 +97,7 @@ fn position_interpolation() {
         rate: 1.0,
         volume: 100,
         error: None,
+        current: None,
     };
     assert_eq!(s.position_at(12_000), 3000);
     assert_eq!(s.position_at(99_000), 5000);

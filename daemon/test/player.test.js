@@ -254,3 +254,13 @@ test("rejected load counts as a playback error", async () => {
   assert.equal(s.current_id, 2);
   assert.equal(s.error, "not available");
 });
+
+test("status carries the current item", async () => {
+  const ctx = setup();
+  assert.equal(ctx.player.status().current, null);
+  await withSongs(ctx, 4, 5);
+  await ctx.player.play({ id: 2 });
+  assert.equal(ctx.player.status().current.title, "Song 5");
+  const changed = ctx.events.filter(([m]) => m === "player.changed").at(-1)[1];
+  assert.equal(changed.current.catalog_id, "5");
+});
