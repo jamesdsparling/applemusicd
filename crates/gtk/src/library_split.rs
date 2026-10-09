@@ -7,10 +7,13 @@ use gtk::glib;
 
 use crate::application::{Application, connected};
 use crate::artist_page::ArtistView;
+use crate::context::ContextBin;
 use crate::cover::Cover;
+use crate::menus;
 use crate::model::Item;
 use crate::paged::PagedModel;
 use crate::playlist_view::PlaylistView;
+use crate::settings::settings;
 use crate::status_stack::StatusStack;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -21,7 +24,7 @@ pub enum Kind {
 }
 
 fn artist_item(a: &Artist) -> Item {
-    Item::new(&a.uri, &a.uri, &a.name, "", a.artwork_url.as_deref())
+    Item::from_artist(a)
 }
 
 fn playlist_item(p: &Playlist) -> Item {
@@ -46,6 +49,7 @@ mod imp {
         pub collapsed: Cell<bool>,
         pub kind: Cell<Kind>,
         pub model: PagedModel,
+        pub settings: OnceCell<gtk::gio::Settings>,
         pub status: OnceCell<StatusStack>,
         pub split: OnceCell<adw::OverlaySplitView>,
         pub artist_view: OnceCell<ArtistView>,
@@ -127,16 +131,23 @@ impl LibrarySplit {
             label.set_ellipsize(gtk::pango::EllipsizeMode::End);
             row.append(&cover);
             row.append(&label);
-            item.set_child(Some(&row));
+            let host = ContextBin::default();
+            host.set_child(Some(&row));
+            item.set_child(Some(&host));
         });
-        factory.connect_bind(|_, item| {
+        factory.connect_bind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let data = item.item().and_downcast::<Item>().unwrap();
-            let row = item.child().unwrap();
+            let host = item.child().and_downcast::<ContextBin>().unwrap();
+            let row = host.child().unwrap();
             let cover = row.first_child().and_downcast::<Cover>().unwrap();
             let label = row.last_child().and_downcast::<gtk::Label>().unwrap();
             cover.set_url(data.artwork_url());
             label.set_label(&data.title());
+            host.set_menu(
+                (kind == Kind::Artists && !data.uri().is_empty())
+                    .then(|| menus::artist_menu(&data.uri(), data.favourite(), false).upcast()),
+            );
         });
         let selection = gtk::SingleSelection::new(Some(store));
         let list = gtk::ListView::new(Some(selection.clone()), Some(factory));
@@ -229,6 +240,16 @@ impl LibrarySplit {
                 this.reload();
             }
         };
+        if kind == Kind::Artists {
+            let this = self.downgrade();
+            let s = settings();
+            s.connect_changed(Some("artist-favourites"), move |_, _| {
+                if let Some(this) = this.upgrade() {
+                    this.reload();
+                }
+            });
+            let _ = self.imp().settings.set(s);
+        }
         let library = Application::default().library();
         match kind {
             Kind::Artists => library.connect_artists_notify(reload),
@@ -245,6 +266,7 @@ impl LibrarySplit {
                     .library_artists(LibraryQuery {
                         offset: Some(offset),
                         limit: Some(limit),
+                        favourites_only: settings().boolean("artist-favourites"),
                         ..Default::default()
                     })
                     .await?;

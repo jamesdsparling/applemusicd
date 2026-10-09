@@ -140,6 +140,17 @@ template $AmAlbumPage: Adw.NavigationPage {
                         ]
                       }
 
+                      Gtk.ToggleButton library_button {
+                        icon-name: "list-add-symbolic";
+                        tooltip-text: _("Add to Library");
+                        valign: center;
+                        visible: false;
+
+                        styles [
+                          "circular",
+                        ]
+                      }
+
                       Gtk.MenuButton menu_button {
                         icon-name: "view-more-symbolic";
                         tooltip-text: _("More");

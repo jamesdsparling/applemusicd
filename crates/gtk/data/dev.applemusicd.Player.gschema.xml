@@ -45,6 +45,10 @@
       <default>false</default>
       <summary>Only show favourite songs</summary>
     </key>
+    <key name="artist-favourites" type="b">
+      <default>false</default>
+      <summary>Only show favourite artists</summary>
+    </key>
     <key name="search-scope" type="s">
       <choices>
         <choice value="catalog"/>

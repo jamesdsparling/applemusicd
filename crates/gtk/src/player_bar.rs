@@ -44,6 +44,10 @@ mod imp {
         #[template_child]
         pub info_box: TemplateChild<gtk::Box>,
         #[template_child]
+        pub favourite_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub library_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub end_box: TemplateChild<gtk::Box>,
         #[property(get, set = Self::set_compact)]
         pub compact: Cell<bool>,
@@ -136,6 +140,50 @@ impl PlayerBar {
         sync_play(&player);
         player.connect_playing_notify(sync_play.clone());
         player.connect_loading_notify(sync_play);
+
+        let this = self.downgrade();
+        let sync_toggles = move |p: &Player| {
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            let (icon, tip) = if p.favourite() {
+                ("starred-symbolic", "Remove from Favourites")
+            } else {
+                ("non-starred-symbolic", "Favourite")
+            };
+            imp.favourite_button.set_icon_name(icon);
+            imp.favourite_button.set_tooltip_text(Some(tip));
+            if p.favourite() {
+                imp.favourite_button.add_css_class("mode-on");
+            } else {
+                imp.favourite_button.remove_css_class("mode-on");
+            }
+            let (icon, tip) = if p.in_library() {
+                ("object-select-symbolic", "Remove from Library")
+            } else {
+                ("list-add-symbolic", "Add to Library")
+            };
+            imp.library_button.set_icon_name(icon);
+            imp.library_button.set_tooltip_text(Some(tip));
+            imp.library_button.set_visible(p.in_library_known());
+        };
+        sync_toggles(&player);
+        player.connect_favourite_notify(sync_toggles.clone());
+        player.connect_in_library_notify(sync_toggles.clone());
+        player.connect_in_library_known_notify(sync_toggles);
+        imp.favourite_button.connect_clicked(|_| {
+            let app = Application::default();
+            let p = app.player();
+            if !p.uri().is_empty() {
+                app.set_favourite(p.uri(), !p.favourite(), |_| {});
+            }
+        });
+        imp.library_button.connect_clicked(|_| {
+            let app = Application::default();
+            let p = app.player();
+            if !p.uri().is_empty() {
+                app.set_in_library(p.uri(), !p.in_library(), |_| {});
+            }
+        });
 
         let this = self.downgrade();
         let sync_modes = move |p: &Player| {

@@ -37,6 +37,31 @@ template $AmPlayerBar: Adw.Bin {
           ]
         }
       }
+
+      Gtk.Box toggles {
+        spacing: 2;
+        valign: center;
+
+        Gtk.Button favourite_button {
+          icon-name: "non-starred-symbolic";
+          tooltip-text: _("Favourite");
+
+          styles [
+            "flat",
+            "circular",
+          ]
+        }
+
+        Gtk.Button library_button {
+          icon-name: "list-add-symbolic";
+          tooltip-text: _("Add to Library");
+
+          styles [
+            "flat",
+            "circular",
+          ]
+        }
+      }
     }
 
     [center]

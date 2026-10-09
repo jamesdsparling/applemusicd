@@ -77,3 +77,7 @@ flowbox.album-header > flowboxchild:hover {
   padding-right: 0;
   color: var(--accent-color);
 }
+
+togglebutton.mode-on:checked {
+  background-color: alpha(var(--accent-bg-color), 0.15);
+}

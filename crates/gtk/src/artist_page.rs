@@ -6,6 +6,7 @@ use applemusicd_client::proto::ArtistDetail;
 use applemusicd_client::proto::uri::{Kind, Uri};
 use gtk::{CompositeTemplate, glib};
 
+use crate::application::Application;
 use crate::cover::Cover;
 use crate::format::year;
 use crate::request::Request;
@@ -30,6 +31,10 @@ mod imp {
         pub albums_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
         pub catalog_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub favourite_button: TemplateChild<gtk::ToggleButton>,
+        pub uri: RefCell<String>,
+        pub syncing: std::cell::Cell<bool>,
         #[property(get)]
         pub title: RefCell<String>,
         pub request: Request,
@@ -52,7 +57,30 @@ mod imp {
     }
 
     #[glib::derived_properties]
-    impl ObjectImpl for ArtistView {}
+    impl ObjectImpl for ArtistView {
+        fn constructed(&self) {
+            self.parent_constructed();
+            crate::context::star_toggle(&self.favourite_button);
+            let obj = self.obj().downgrade();
+            self.favourite_button.connect_toggled(move |b| {
+                let Some(this) = obj.upgrade() else { return };
+                let imp = this.imp();
+                if imp.syncing.get() || imp.uri.borrow().is_empty() {
+                    return;
+                }
+                let weak = this.downgrade();
+                Application::default().set_favourite(
+                    imp.uri.borrow().clone(),
+                    b.is_active(),
+                    move |on| {
+                        if let Some(this) = weak.upgrade() {
+                            this.set_favourite_state(on);
+                        }
+                    },
+                );
+            });
+        }
+    }
     impl WidgetImpl for ArtistView {}
     impl BinImpl for ArtistView {}
 }
@@ -91,6 +119,13 @@ impl ArtistView {
         );
     }
 
+    fn set_favourite_state(&self, on: bool) {
+        let imp = self.imp();
+        imp.syncing.set(true);
+        imp.favourite_button.set_active(on);
+        imp.syncing.set(false);
+    }
+
     fn show_error(&self, message: &str) {
         let imp = self.imp();
         imp.error_page.set_description(Some(message));
@@ -102,6 +137,10 @@ impl ArtistView {
         imp.title.replace(detail.artist.name.clone());
         self.notify_title();
         imp.name_label.set_label(&detail.artist.name);
+        imp.uri.replace(detail.artist.uri.clone());
+        imp.favourite_button
+            .set_visible(detail.artist.catalog_id.is_some() || detail.artist.favourite.is_some());
+        self.set_favourite_state(detail.artist.favourite.unwrap_or(false));
         imp.cover
             .set_url(detail.artist.artwork_url.clone().unwrap_or_default());
         let catalog = detail

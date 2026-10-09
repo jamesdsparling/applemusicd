@@ -184,6 +184,7 @@ impl Window {
             "album-favourites",
             "song-sort",
             "song-favourites",
+            "artist-favourites",
         ] {
             self.add_action(&s.create_action(key));
         }
@@ -281,7 +282,7 @@ impl Window {
         imp.sections.set_visible_child_name(name);
         imp.content_page.set_title(title);
         imp.header_controls.set_visible_child_name(match *name {
-            "albums" | "songs" => name,
+            "albums" | "songs" | "artists" => name,
             _ => "none",
         });
         if *name == "search" {

@@ -19,25 +19,6 @@ pub fn enqueue_section(uris: &[String]) -> gio::Menu {
     menu
 }
 
-pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
-    let nav = gio::Menu::new();
-    if show_album && !song.album_uri().is_empty() {
-        nav.append_item(&item(
-            "Go to Album",
-            "win.show-album",
-            &song.album_uri().to_variant(),
-        ));
-    }
-    if !song.artist_uri().is_empty() {
-        nav.append_item(&item(
-            "Go to Artist",
-            "win.show-artist",
-            &song.artist_uri().to_variant(),
-        ));
-    }
-    (nav.n_items() > 0).then_some(nav)
-}
-
 pub fn favourite_item(uri: &str, favourite: bool) -> gio::MenuItem {
     let label = if favourite {
         "Remove from Favourites"
@@ -47,14 +28,134 @@ pub fn favourite_item(uri: &str, favourite: bool) -> gio::MenuItem {
     item(label, "app.favourite", &(uri, !favourite).to_variant())
 }
 
+pub fn library_item(uri: &str, in_library: bool) -> gio::MenuItem {
+    let label = if in_library {
+        "Remove from Library"
+    } else {
+        "Add to Library"
+    };
+    item(label, "app.in-library", &(uri, !in_library).to_variant())
+}
+
+fn navigation(album_uri: &str, artist_uri: &str) -> Option<gio::Menu> {
+    let nav = gio::Menu::new();
+    if !album_uri.is_empty() {
+        nav.append_item(&item(
+            "Go to Album",
+            "win.show-album",
+            &album_uri.to_variant(),
+        ));
+    }
+    if !artist_uri.is_empty() {
+        nav.append_item(&item(
+            "Go to Artist",
+            "win.show-artist",
+            &artist_uri.to_variant(),
+        ));
+    }
+    (nav.n_items() > 0).then_some(nav)
+}
+
+pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
+    let album = if show_album {
+        song.album_uri()
+    } else {
+        String::new()
+    };
+    navigation(&album, &song.artist_uri())
+}
+
 pub fn song_menu(song: &Song, show_album: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_section(None, &enqueue_section(&[song.uri()]));
-    let fav = gio::Menu::new();
-    fav.append_item(&favourite_item(&song.uri(), song.favourite()));
-    menu.append_section(None, &fav);
+    let state = gio::Menu::new();
+    state.append_item(&favourite_item(&song.uri(), song.favourite()));
+    if song.in_library_known() {
+        state.append_item(&library_item(&song.uri(), song.in_library()));
+    }
+    menu.append_section(None, &state);
     if let Some(nav) = navigation_section(song, show_album) {
         menu.append_section(None, &nav);
     }
     menu
+}
+
+pub struct AlbumMenu<'a> {
+    pub uri: &'a str,
+    pub artist_uri: &'a str,
+    pub favourite: bool,
+    pub in_library: Option<bool>,
+}
+
+pub fn album_menu(a: AlbumMenu) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let play = gio::Menu::new();
+    play.append_item(&item(
+        "Play",
+        "app.play",
+        &vec![a.uri.to_string()].to_variant(),
+    ));
+    menu.append_section(None, &play);
+    menu.append_section(None, &enqueue_section(&[a.uri.to_string()]));
+    let state = gio::Menu::new();
+    state.append_item(&favourite_item(a.uri, a.favourite));
+    if let Some(in_library) = a.in_library {
+        state.append_item(&library_item(a.uri, in_library));
+    }
+    menu.append_section(None, &state);
+    if let Some(nav) = navigation("", a.artist_uri) {
+        menu.append_section(None, &nav);
+    }
+    menu
+}
+
+pub fn artist_menu(uri: &str, favourite: bool, go_to: bool) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let state = gio::Menu::new();
+    state.append_item(&favourite_item(uri, favourite));
+    menu.append_section(None, &state);
+    if go_to && let Some(nav) = navigation("", uri) {
+        menu.append_section(None, &nav);
+    }
+    menu
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(menu: &gio::MenuModel) -> Vec<Vec<String>> {
+        (0..menu.n_items())
+            .map(|i| {
+                let section = menu.item_link(i, "section").unwrap();
+                (0..section.n_items())
+                    .map(|j| {
+                        section
+                            .item_attribute_value(j, "label", None)
+                            .and_then(|v| v.get::<String>())
+                            .unwrap_or_default()
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn album_menus_offer_play_state_and_navigation() {
+        let menu = album_menu(AlbumMenu {
+            uri: "am:library-album:l.1",
+            artist_uri: "am:library-artist:r.1",
+            favourite: true,
+            in_library: Some(true),
+        });
+        assert_eq!(
+            labels(menu.upcast_ref()),
+            [
+                vec!["Play"],
+                vec!["Play Next", "Add to Queue"],
+                vec!["Remove from Favourites", "Remove from Library"],
+                vec!["Go to Artist"],
+            ]
+        );
+    }
 }

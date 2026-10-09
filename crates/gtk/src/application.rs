@@ -218,6 +218,24 @@ impl Application {
         );
     }
 
+    pub fn set_in_library(&self, uri: String, in_library: bool, done: impl FnOnce(bool) + 'static) {
+        let Some(client) = self.session().client() else {
+            self.toast(&error_message(&Error::Disconnected));
+            return;
+        };
+        self.spawn(
+            async move { client.set_in_library(uri, in_library).await },
+            move |app, r| {
+                app.toast(if r.in_library {
+                    "Added to Library"
+                } else {
+                    "Removed from Library"
+                });
+                done(r.in_library);
+            },
+        );
+    }
+
     pub fn play_uris(&self, uris: Vec<String>, index: u32) {
         self.player_command(move |c| async move { c.set_queue(uris, Some(index)).await });
     }

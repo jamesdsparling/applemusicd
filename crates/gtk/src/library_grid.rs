@@ -15,13 +15,7 @@ use crate::tile::Tile;
 const TILE: i32 = 160;
 
 pub fn album_item(a: &Album) -> Item {
-    Item::new(
-        &a.uri,
-        &a.uri,
-        &a.title,
-        &a.artist,
-        a.artwork_url.as_deref(),
-    )
+    Item::from_album(a)
 }
 
 mod imp {
@@ -92,6 +86,7 @@ impl LibraryGrid {
                 &album.subtitle(),
                 Some(&album.artwork_url()),
             );
+            tile.set_menu(Some(album.album_menu().upcast()));
         });
         let grid = gtk::GridView::new(
             Some(gtk::NoSelection::new(Some(model.clone()))),
@@ -109,6 +104,20 @@ impl LibraryGrid {
             {
                 let _ = grid.activate_action("win.show-album", Some(&album.uri().to_variant()));
             }
+        });
+        crate::context::attach_to(&grid, |grid, x, y| {
+            let mut w = grid.pick(x, y, gtk::PickFlags::DEFAULT)?;
+            while w.parent().as_ref() != Some(grid) {
+                w = w.parent()?;
+            }
+            let tile = w.first_child().and_downcast::<Tile>()?;
+            let p = grid.compute_point(&tile, &gtk::graphene::Point::new(x as f32, y as f32))?;
+            Some((
+                tile.clone().upcast(),
+                tile.menu()?,
+                p.x() as f64,
+                p.y() as f64,
+            ))
         });
         let scroller = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)

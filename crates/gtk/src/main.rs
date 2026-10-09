@@ -4,6 +4,7 @@ mod application;
 mod artist_page;
 mod artwork;
 mod coalesce;
+mod context;
 mod cover;
 mod dialogs;
 mod diff;

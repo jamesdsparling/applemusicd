@@ -40,6 +40,8 @@ mod imp {
         #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
+        pub library_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
         pub catalog_button: TemplateChild<gtk::Button>,
         pub syncing_favourite: std::cell::Cell<bool>,
         #[template_child]
@@ -134,6 +136,7 @@ impl AlbumPage {
         imp.favourite_button
             .set_active(album.favourite.unwrap_or(false));
         imp.syncing_favourite.set(false);
+        crate::context::star_toggle(&imp.favourite_button);
         let uri = album.uri.clone();
         let this = self.downgrade();
         imp.favourite_button.connect_toggled(move |b| {
@@ -151,6 +154,31 @@ impl AlbumPage {
                 }
             });
         });
+        if let Some(in_library) = album.in_library {
+            imp.library_button.set_visible(true);
+            imp.syncing_favourite.set(true);
+            imp.library_button.set_active(in_library);
+            imp.syncing_favourite.set(false);
+            this_library_icon(&imp.library_button);
+            let uri = album.uri.clone();
+            let this = self.downgrade();
+            imp.library_button.connect_toggled(move |b| {
+                this_library_icon(b);
+                let Some(this) = this.upgrade() else { return };
+                if this.imp().syncing_favourite.get() {
+                    return;
+                }
+                let weak = this.downgrade();
+                Application::default().set_in_library(uri.clone(), b.is_active(), move |on| {
+                    if let Some(this) = weak.upgrade() {
+                        let imp = this.imp();
+                        imp.syncing_favourite.set(true);
+                        imp.library_button.set_active(on);
+                        imp.syncing_favourite.set(false);
+                    }
+                });
+            });
+        }
         if album.library_id.is_some()
             && let Some(catalog) = &album.catalog_id
             && album.uri.starts_with("am:library-album:")
@@ -211,4 +239,14 @@ impl AlbumPage {
         }
         imp.stack.set_visible_child_name("album");
     }
+}
+
+fn this_library_icon(b: &gtk::ToggleButton) {
+    let (icon, tip) = if b.is_active() {
+        ("object-select-symbolic", "Remove from Library")
+    } else {
+        ("list-add-symbolic", "Add to Library")
+    };
+    b.set_icon_name(icon);
+    b.set_tooltip_text(Some(tip));
 }

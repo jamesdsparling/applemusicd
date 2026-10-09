@@ -39,6 +39,10 @@ mod imp {
         pub current: Cell<bool>,
         #[property(get, set)]
         pub favourite: Cell<bool>,
+        #[property(get)]
+        pub in_library: Cell<bool>,
+        #[property(get)]
+        pub in_library_known: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -75,6 +79,8 @@ impl Song {
         imp.artist_uri
             .replace(s.artist_uri.clone().unwrap_or_default());
         imp.favourite.set(s.favourite.unwrap_or(false));
+        imp.in_library.set(s.in_library.unwrap_or(false));
+        imp.in_library_known.set(s.in_library.is_some());
         song
     }
 

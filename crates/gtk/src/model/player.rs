@@ -47,6 +47,14 @@ mod imp {
         #[property(get)]
         pub repeat: RefCell<String>,
         #[property(get)]
+        pub uri: RefCell<String>,
+        #[property(get)]
+        pub favourite: Cell<bool>,
+        #[property(get)]
+        pub in_library: Cell<bool>,
+        #[property(get)]
+        pub in_library_known: Cell<bool>,
+        #[property(get)]
         pub shuffle: Cell<bool>,
         pub status: RefCell<Option<PlayerStatus>>,
         pub tick: RefCell<Option<glib::SourceId>>,
@@ -142,6 +150,22 @@ impl Player {
             self,
             title,
             item.map(|i| i.title.clone()).unwrap_or_default()
+        );
+        update!(self, uri, item.map(|i| i.uri.clone()).unwrap_or_default());
+        update!(
+            self,
+            favourite,
+            item.and_then(|i| i.favourite).unwrap_or(false)
+        );
+        update!(
+            self,
+            in_library,
+            item.and_then(|i| i.in_library).unwrap_or(false)
+        );
+        update!(
+            self,
+            in_library_known,
+            item.is_some_and(|i| i.in_library.is_some())
         );
         update!(
             self,

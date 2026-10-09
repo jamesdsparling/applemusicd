@@ -68,6 +68,16 @@ template $AmArtistView: Adw.Bin {
                   ]
                 }
 
+                Gtk.ToggleButton favourite_button {
+                  icon-name: "starred-symbolic";
+                  tooltip-text: _("Favourite");
+                  halign: start;
+
+                  styles [
+                    "circular",
+                  ]
+                }
+
                 Gtk.Button catalog_button {
                   label: _("View on Apple Music");
                   halign: start;

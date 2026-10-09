@@ -58,7 +58,17 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for SongRow {}
+    impl ObjectImpl for SongRow {
+        fn constructed(&self) {
+            self.parent_constructed();
+            crate::context::attach(&*self.obj(), |w, _, _| {
+                w.downcast_ref::<super::SongRow>()?
+                    .imp()
+                    .menu_button
+                    .menu_model()
+            });
+        }
+    }
     impl WidgetImpl for SongRow {}
     impl BoxImpl for SongRow {}
 }

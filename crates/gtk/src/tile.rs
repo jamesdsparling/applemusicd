@@ -6,6 +6,7 @@ use gtk::glib;
 use gtk::prelude::*;
 
 use crate::cover::Cover;
+use crate::model::Item;
 
 const ALBUM_TILE: i32 = 150;
 const ARTIST_TILE: i32 = 120;
@@ -19,6 +20,7 @@ mod imp {
         pub title: gtk::Label,
         pub subtitle: gtk::Label,
         pub size: Cell<i32>,
+        pub menu: std::cell::RefCell<Option<gtk::gio::MenuModel>>,
     }
 
     #[glib::object_subclass]
@@ -46,6 +48,9 @@ mod imp {
                 content.append(label);
             }
             obj.set_child(Some(&content));
+            crate::context::attach(&*obj, |w, _, _| {
+                w.downcast_ref::<super::Tile>()?.imp().menu.borrow().clone()
+            });
         }
     }
 
@@ -91,6 +96,14 @@ impl Tile {
         tile
     }
 
+    pub fn set_menu(&self, menu: Option<gtk::gio::MenuModel>) {
+        self.imp().menu.replace(menu);
+    }
+
+    pub fn menu(&self) -> Option<gtk::gio::MenuModel> {
+        self.imp().menu.borrow().clone()
+    }
+
     pub fn set_content(&self, title: &str, subtitle: &str, artwork: Option<&str>) {
         let imp = self.imp();
         imp.cover.set_url(artwork.unwrap_or_default());
@@ -109,6 +122,7 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         subtitle,
         album.artwork_url.as_deref(),
     );
+    tile.set_menu(Some(Item::from_album(album).album_menu().upcast()));
     tile.set_action_target_value(Some(&album.uri.to_variant()));
     tile.set_action_name(Some("win.show-album"));
     tile
@@ -122,6 +136,9 @@ pub fn artist_tile(artist: &Artist) -> Tile {
         "",
         artist.artwork_url.as_deref(),
     );
+    tile.set_menu(Some(
+        crate::menus::artist_menu(&artist.uri, artist.favourite.unwrap_or(false), true).upcast(),
+    ));
     tile.set_action_target_value(Some(&artist.uri.to_variant()));
     tile.set_action_name(Some("win.show-artist"));
     tile

@@ -128,6 +128,16 @@ template $AmWindow: Adw.ApplicationWindow {
                         }
 
                         Gtk.StackPage {
+                          name: "artists";
+
+                          child: Gtk.ToggleButton {
+                            icon-name: "starred-symbolic";
+                            tooltip-text: _("Only Favourites");
+                            action-name: "win.artist-favourites";
+                          };
+                        }
+
+                        Gtk.StackPage {
                           name: "songs";
 
                           child: Gtk.Box {

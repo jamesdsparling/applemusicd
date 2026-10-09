@@ -141,6 +141,34 @@ impl Application {
             .build();
         self.add_action(&favourite);
 
+        let in_library =
+            gio::SimpleAction::new("in-library", Some(glib::VariantTy::new("(sb)").unwrap()));
+        let app = self.downgrade();
+        in_library.connect_activate(move |_, param| {
+            if let (Some(app), Some((uri, on))) = (
+                app.upgrade(),
+                param.and_then(<(String, bool)>::from_variant),
+            ) {
+                app.set_in_library(uri, on, |_| {});
+            }
+        });
+        let play = gio::SimpleAction::new("play", Some(glib::VariantTy::STRING_ARRAY));
+        let app = self.downgrade();
+        play.connect_activate(move |_, param| {
+            if let (Some(app), Some(uris)) =
+                (app.upgrade(), param.and_then(Vec::<String>::from_variant))
+            {
+                app.play_uris(uris, 0);
+            }
+        });
+        for action in [&in_library, &play] {
+            player
+                .bind_property("connected", action, "enabled")
+                .sync_create()
+                .build();
+            self.add_action(action);
+        }
+
         let sync = gio::SimpleAction::new("library-sync", None);
         let app = self.downgrade();
         sync.connect_activate(move |_, _| {
