@@ -7,14 +7,20 @@ pub fn protocol_schema() -> Value {
     let mut generator = SchemaSettings::draft2020_12().into_generator();
 
     let mut methods = Map::new();
-    for_each_method(|name, schemas| {
+    for_each_method(|name, description, schemas| {
         let (params, result) = schemas(&mut generator);
-        methods.insert(name.into(), json!({ "params": params, "result": result }));
+        methods.insert(
+            name.into(),
+            json!({ "description": description, "params": params, "result": result }),
+        );
     });
 
     let mut notifications = Map::new();
-    for_each_notification(|name, schema| {
-        notifications.insert(name.into(), json!({ "params": schema(&mut generator) }));
+    for_each_notification(|name, description, schema| {
+        notifications.insert(
+            name.into(),
+            json!({ "description": description, "params": schema(&mut generator) }),
+        );
     });
 
     let defs: Map<String, Value> = generator.take_definitions(true).into_iter().collect();

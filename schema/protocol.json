@@ -4,6 +4,7 @@
       "additionalProperties": false,
       "properties": {
         "position": {
+          "description": "Insert at this queue position; appends when omitted.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -12,6 +13,7 @@
           ]
         },
         "uris": {
+          "description": "Song URIs of the form am:song:<catalog id>.",
           "items": {
             "type": "string"
           },
@@ -26,6 +28,7 @@
     "AddResult": {
       "properties": {
         "ids": {
+          "description": "Queue item ids of the added songs, in order.",
           "items": {
             "format": "uint64",
             "minimum": 0,
@@ -52,6 +55,7 @@
     "MixerState": {
       "properties": {
         "volume": {
+          "description": "Volume, 0 to 100.",
           "format": "uint8",
           "maximum": 100,
           "minimum": 0,
@@ -67,11 +71,13 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "description": "Queue item id to move.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "to": {
+          "description": "Target position, 0-based, in the queue after the item is taken out.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -87,6 +93,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "description": "Queue item id to start; resumes or starts at the cursor when omitted.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -117,9 +124,11 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "The queue item at the cursor, or null."
         },
         "current_id": {
+          "description": "Queue item id at the cursor; set while stopped too, so play resumes from it.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -128,6 +137,7 @@
           ]
         },
         "duration_ms": {
+          "description": "Length of the current track in milliseconds, when known.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -136,29 +146,35 @@
           ]
         },
         "error": {
+          "description": "Last playback error; cleared when the user starts a track.",
           "type": [
             "string",
             "null"
           ]
         },
         "position_ms": {
+          "description": "Playback position in milliseconds at updated_at.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "rate": {
+          "description": "Position advance per wall-clock millisecond: 1 while playing, 0 otherwise. Current position = position_ms + (now - updated_at) * rate, capped at duration_ms.",
           "format": "double",
           "type": "number"
         },
         "state": {
-          "$ref": "#/$defs/PlaybackState"
+          "$ref": "#/$defs/PlaybackState",
+          "description": "Player state; loading covers buffering and track loads."
         },
         "updated_at": {
+          "description": "Unix time in milliseconds when position_ms was sampled.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "volume": {
+          "description": "Volume, 0 to 100.",
           "format": "uint8",
           "maximum": 100,
           "minimum": 0,
@@ -186,15 +202,18 @@
           "type": "string"
         },
         "artwork_url": {
+          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size, e.g. 600x600.",
           "type": [
             "string",
             "null"
           ]
         },
         "catalog_id": {
+          "description": "Apple Music catalog id of the song.",
           "type": "string"
         },
         "duration_ms": {
+          "description": "Track length from the catalog in milliseconds; may differ slightly from the length the player reports.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -203,9 +222,11 @@
           ]
         },
         "explicit": {
+          "description": "True when the catalog marks the track explicit.",
           "type": "boolean"
         },
         "id": {
+          "description": "Queue item id; stable for the item's lifetime and never reused, even after the item is removed.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -214,6 +235,7 @@
           "type": "string"
         },
         "uri": {
+          "description": "The URI the item was added with, e.g. am:song:636968288.",
           "type": "string"
         }
       },
@@ -236,6 +258,7 @@
           "type": "array"
         },
         "version": {
+          "description": "Queue version; increases by one on every queue change.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -250,6 +273,7 @@
     "QueueVersion": {
       "properties": {
         "version": {
+          "description": "Queue version after the change; fetch queue.get to see the new contents.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -264,6 +288,7 @@
       "additionalProperties": false,
       "properties": {
         "ids": {
+          "description": "Queue item ids to remove; fails without changes if any id is unknown.",
           "items": {
             "format": "uint64",
             "minimum": 0,
@@ -306,12 +331,14 @@
           ],
           "type": "object"
         }
-      ]
+      ],
+      "description": "Seek to position_ms, or by offset_ms relative to the current position; clamped to the track."
     },
     "SubscribeParams": {
       "additionalProperties": false,
       "properties": {
         "topics": {
+          "description": "Topics to receive notifications for; replaces any earlier subscription on this connection.",
           "items": {
             "$ref": "#/$defs/Topic"
           },
@@ -324,6 +351,7 @@
       "type": "object"
     },
     "Topic": {
+      "description": "Notification topic: player (player.changed), queue (queue.changed), mixer (mixer.changed).",
       "enum": [
         "player",
         "queue",
@@ -334,9 +362,11 @@
     "VersionInfo": {
       "properties": {
         "daemon": {
+          "description": "Daemon version string.",
           "type": "string"
         },
         "protocol": {
+          "description": "Protocol version; changes when the API changes incompatibly.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -352,6 +382,7 @@
       "additionalProperties": false,
       "properties": {
         "volume": {
+          "description": "Volume, 0 to 100.",
           "format": "uint8",
           "maximum": 100,
           "minimum": 0,
@@ -378,6 +409,7 @@
   },
   "methods": {
     "player.next": {
+      "description": "Go to the next item; stops at the end of the queue.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -386,6 +418,7 @@
       }
     },
     "player.pause": {
+      "description": "Pause playback.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -394,6 +427,7 @@
       }
     },
     "player.play": {
+      "description": "Start an item, resume when paused, or start at the cursor when stopped.",
       "params": {
         "$ref": "#/$defs/PlayParams"
       },
@@ -402,6 +436,7 @@
       }
     },
     "player.previous": {
+      "description": "Restart the track when more than 3 s in, otherwise go to the previous item.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -410,6 +445,7 @@
       }
     },
     "player.seek": {
+      "description": "Seek within the current track.",
       "params": {
         "$ref": "#/$defs/SeekParams"
       },
@@ -418,6 +454,7 @@
       }
     },
     "player.set_volume": {
+      "description": "Set the volume.",
       "params": {
         "$ref": "#/$defs/VolumeParams"
       },
@@ -426,6 +463,7 @@
       }
     },
     "player.status": {
+      "description": "Current player status.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -434,6 +472,7 @@
       }
     },
     "player.stop": {
+      "description": "Stop playback and keep the cursor.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -442,6 +481,7 @@
       }
     },
     "player.toggle": {
+      "description": "Pause when playing, otherwise play.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -450,6 +490,7 @@
       }
     },
     "queue.add": {
+      "description": "Look up songs in the catalog and add them to the queue.",
       "params": {
         "$ref": "#/$defs/AddParams"
       },
@@ -458,6 +499,7 @@
       }
     },
     "queue.clear": {
+      "description": "Remove every queue item and stop playback.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -466,6 +508,7 @@
       }
     },
     "queue.get": {
+      "description": "The whole queue and its version.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -474,6 +517,7 @@
       }
     },
     "queue.move": {
+      "description": "Move a queue item to a new position.",
       "params": {
         "$ref": "#/$defs/MoveParams"
       },
@@ -482,6 +526,7 @@
       }
     },
     "queue.remove": {
+      "description": "Remove queue items; removing the playing item plays the next one.",
       "params": {
         "$ref": "#/$defs/RemoveParams"
       },
@@ -490,6 +535,7 @@
       }
     },
     "system.ping": {
+      "description": "Check the daemon is reachable.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -498,6 +544,7 @@
       }
     },
     "system.subscribe": {
+      "description": "Choose which notification topics this connection receives; none by default.",
       "params": {
         "$ref": "#/$defs/SubscribeParams"
       },
@@ -506,6 +553,7 @@
       }
     },
     "system.version": {
+      "description": "Daemon and protocol versions.",
       "params": {
         "$ref": "#/$defs/Empty"
       },
@@ -516,16 +564,19 @@
   },
   "notifications": {
     "mixer.changed": {
+      "description": "The volume changed.",
       "params": {
         "$ref": "#/$defs/MixerState"
       }
     },
     "player.changed": {
+      "description": "Player state, cursor, track, volume or error changed, or the position jumped.",
       "params": {
         "$ref": "#/$defs/PlayerStatus"
       }
     },
     "queue.changed": {
+      "description": "The queue changed.",
       "params": {
         "$ref": "#/$defs/QueueVersion"
       }

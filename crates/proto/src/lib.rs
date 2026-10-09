@@ -24,6 +24,9 @@ pub trait Notification {
 pub struct Empty {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Notification topic: player (player.changed), queue (queue.changed), mixer (mixer.changed)."
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Topic {
     Player,
@@ -42,40 +45,69 @@ pub enum PlaybackState {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueItem {
+    #[schemars(
+        description = "Queue item id; stable for the item's lifetime and never reused, even after the item is removed."
+    )]
     pub id: ItemId,
+    #[schemars(description = "The URI the item was added with, e.g. am:song:636968288.")]
     pub uri: String,
+    #[schemars(description = "Apple Music catalog id of the song.")]
     pub catalog_id: String,
     pub title: String,
     pub artist: String,
     pub album: Option<String>,
+    #[schemars(
+        description = "Track length from the catalog in milliseconds; may differ slightly from the length the player reports."
+    )]
     pub duration_ms: Option<u64>,
+    #[schemars(
+        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size, e.g. 600x600."
+    )]
     pub artwork_url: Option<String>,
+    #[schemars(description = "True when the catalog marks the track explicit.")]
     pub explicit: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueState {
+    #[schemars(description = "Queue version; increases by one on every queue change.")]
     pub version: u64,
     pub items: Vec<QueueItem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueVersion {
+    #[schemars(
+        description = "Queue version after the change; fetch queue.get to see the new contents."
+    )]
     pub version: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlayerStatus {
+    #[schemars(description = "Player state; loading covers buffering and track loads.")]
     pub state: PlaybackState,
+    #[schemars(
+        description = "Queue item id at the cursor; set while stopped too, so play resumes from it."
+    )]
     pub current_id: Option<ItemId>,
+    #[schemars(description = "Playback position in milliseconds at updated_at.")]
     pub position_ms: u64,
+    #[schemars(description = "Length of the current track in milliseconds, when known.")]
     pub duration_ms: Option<u64>,
+    #[schemars(description = "Unix time in milliseconds when position_ms was sampled.")]
     pub updated_at: u64,
+    #[schemars(
+        description = "Position advance per wall-clock millisecond: 1 while playing, 0 otherwise. Current position = position_ms + (now - updated_at) * rate, capped at duration_ms."
+    )]
     pub rate: f64,
     #[schemars(range(max = 100))]
+    #[schemars(description = "Volume, 0 to 100.")]
     pub volume: u8,
+    #[schemars(description = "Last playback error; cleared when the user starts a track.")]
     pub error: Option<String>,
     #[serde(default)]
+    #[schemars(description = "The queue item at the cursor, or null.")]
     pub current: Option<QueueItem>,
 }
 
@@ -89,26 +121,34 @@ impl PlayerStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VersionInfo {
+    #[schemars(description = "Daemon version string.")]
     pub daemon: String,
+    #[schemars(description = "Protocol version; changes when the API changes incompatibly.")]
     pub protocol: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SubscribeParams {
+    #[schemars(
+        description = "Topics to receive notifications for; replaces any earlier subscription on this connection."
+    )]
     pub topics: Vec<Topic>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddParams {
+    #[schemars(description = "Song URIs of the form am:song:<catalog id>.")]
     pub uris: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Insert at this queue position; appends when omitted.")]
     pub position: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AddResult {
+    #[schemars(description = "Queue item ids of the added songs, in order.")]
     pub ids: Vec<ItemId>,
     pub version: u64,
 }
@@ -116,13 +156,20 @@ pub struct AddResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveParams {
+    #[schemars(
+        description = "Queue item ids to remove; fails without changes if any id is unknown."
+    )]
     pub ids: Vec<ItemId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MoveParams {
+    #[schemars(description = "Queue item id to move.")]
     pub id: ItemId,
+    #[schemars(
+        description = "Target position, 0-based, in the queue after the item is taken out."
+    )]
     pub to: u32,
 }
 
@@ -130,10 +177,16 @@ pub struct MoveParams {
 #[serde(deny_unknown_fields)]
 pub struct PlayParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Queue item id to start; resumes or starts at the cursor when omitted."
+    )]
     pub id: Option<ItemId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Seek to position_ms, or by offset_ms relative to the current position; clamped to the track."
+)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum SeekParams {
     Absolute { position_ms: u64 },
@@ -144,17 +197,19 @@ pub enum SeekParams {
 #[serde(deny_unknown_fields)]
 pub struct VolumeParams {
     #[schemars(range(max = 100))]
+    #[schemars(description = "Volume, 0 to 100.")]
     pub volume: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MixerState {
     #[schemars(range(max = 100))]
+    #[schemars(description = "Volume, 0 to 100.")]
     pub volume: u8,
 }
 
 macro_rules! methods {
-    ($($ty:ident = $name:literal : $params:ty => $result:ty;)*) => {
+    ($($ty:ident = $name:literal : $params:ty => $result:ty, $desc:literal;)*) => {
         pub mod methods {
             use super::*;
             $(
@@ -167,16 +222,16 @@ macro_rules! methods {
             )*
         }
 
-        pub(crate) fn for_each_method(mut f: impl FnMut(&'static str, &mut dyn FnMut(&mut schemars::SchemaGenerator) -> (schemars::Schema, schemars::Schema))) {
+        pub(crate) fn for_each_method(mut f: impl FnMut(&'static str, &'static str, &mut dyn FnMut(&mut schemars::SchemaGenerator) -> (schemars::Schema, schemars::Schema))) {
             $(
-                f($name, &mut |g| (g.subschema_for::<$params>(), g.subschema_for::<$result>()));
+                f($name, $desc, &mut |g| (g.subschema_for::<$params>(), g.subschema_for::<$result>()));
             )*
         }
     };
 }
 
 macro_rules! notifications {
-    ($($ty:ident = $name:literal : $params:ty;)*) => {
+    ($($ty:ident = $name:literal : $params:ty, $desc:literal;)*) => {
         pub mod notifications {
             use super::*;
             $(
@@ -188,38 +243,38 @@ macro_rules! notifications {
             )*
         }
 
-        pub(crate) fn for_each_notification(mut f: impl FnMut(&'static str, &mut dyn FnMut(&mut schemars::SchemaGenerator) -> schemars::Schema)) {
+        pub(crate) fn for_each_notification(mut f: impl FnMut(&'static str, &'static str, &mut dyn FnMut(&mut schemars::SchemaGenerator) -> schemars::Schema)) {
             $(
-                f($name, &mut |g| g.subschema_for::<$params>());
+                f($name, $desc, &mut |g| g.subschema_for::<$params>());
             )*
         }
     };
 }
 
 methods! {
-    Ping = "system.ping": Empty => Empty;
-    Version = "system.version": Empty => VersionInfo;
-    Subscribe = "system.subscribe": SubscribeParams => Empty;
-    QueueGet = "queue.get": Empty => QueueState;
-    QueueAdd = "queue.add": AddParams => AddResult;
-    QueueRemove = "queue.remove": RemoveParams => QueueVersion;
-    QueueMove = "queue.move": MoveParams => QueueVersion;
-    QueueClear = "queue.clear": Empty => QueueVersion;
-    Status = "player.status": Empty => PlayerStatus;
-    Play = "player.play": PlayParams => PlayerStatus;
-    Pause = "player.pause": Empty => PlayerStatus;
-    Toggle = "player.toggle": Empty => PlayerStatus;
-    Stop = "player.stop": Empty => PlayerStatus;
-    Next = "player.next": Empty => PlayerStatus;
-    Previous = "player.previous": Empty => PlayerStatus;
-    Seek = "player.seek": SeekParams => PlayerStatus;
-    SetVolume = "player.set_volume": VolumeParams => PlayerStatus;
+    Ping = "system.ping": Empty => Empty, "Check the daemon is reachable.";
+    Version = "system.version": Empty => VersionInfo, "Daemon and protocol versions.";
+    Subscribe = "system.subscribe": SubscribeParams => Empty, "Choose which notification topics this connection receives; none by default.";
+    QueueGet = "queue.get": Empty => QueueState, "The whole queue and its version.";
+    QueueAdd = "queue.add": AddParams => AddResult, "Look up songs in the catalog and add them to the queue.";
+    QueueRemove = "queue.remove": RemoveParams => QueueVersion, "Remove queue items; removing the playing item plays the next one.";
+    QueueMove = "queue.move": MoveParams => QueueVersion, "Move a queue item to a new position.";
+    QueueClear = "queue.clear": Empty => QueueVersion, "Remove every queue item and stop playback.";
+    Status = "player.status": Empty => PlayerStatus, "Current player status.";
+    Play = "player.play": PlayParams => PlayerStatus, "Start an item, resume when paused, or start at the cursor when stopped.";
+    Pause = "player.pause": Empty => PlayerStatus, "Pause playback.";
+    Toggle = "player.toggle": Empty => PlayerStatus, "Pause when playing, otherwise play.";
+    Stop = "player.stop": Empty => PlayerStatus, "Stop playback and keep the cursor.";
+    Next = "player.next": Empty => PlayerStatus, "Go to the next item; stops at the end of the queue.";
+    Previous = "player.previous": Empty => PlayerStatus, "Restart the track when more than 3 s in, otherwise go to the previous item.";
+    Seek = "player.seek": SeekParams => PlayerStatus, "Seek within the current track.";
+    SetVolume = "player.set_volume": VolumeParams => PlayerStatus, "Set the volume.";
 }
 
 notifications! {
-    PlayerChanged = "player.changed": PlayerStatus;
-    QueueChanged = "queue.changed": QueueVersion;
-    MixerChanged = "mixer.changed": MixerState;
+    PlayerChanged = "player.changed": PlayerStatus, "Player state, cursor, track, volume or error changed, or the position jumped.";
+    QueueChanged = "queue.changed": QueueVersion, "The queue changed.";
+    MixerChanged = "mixer.changed": MixerState, "The volume changed.";
 }
 
 pub mod error_codes {
