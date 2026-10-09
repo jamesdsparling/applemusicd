@@ -83,10 +83,11 @@ mod imp {
             self.compact.set(compact);
             self.end_box.set_visible(!compact);
             self.info_box
-                .set_width_request(if compact { 0 } else { 160 });
+                .set_width_request(if compact { 0 } else { 100 });
             self.progress_scale
                 .set_width_request(if compact { 100 } else { 200 });
             self.artist_label.set_visible(!compact);
+            self.obj().sync_library_button();
         }
     }
 
@@ -148,7 +149,7 @@ impl PlayerBar {
             let imp = this.imp();
             show_state(&*imp.favourite_button, &FAVOURITE, p.favourite());
             show_state(&*imp.library_button, &LIBRARY, p.in_library());
-            imp.library_button.set_visible(p.in_library_known());
+            this.sync_library_button();
         };
         sync_toggles(&player);
         player.connect_favourite_notify(sync_toggles.clone());
@@ -272,6 +273,12 @@ impl PlayerBar {
                 sender.push(adj.value().round().clamp(0.0, 100.0) as u8);
             }
         });
+    }
+
+    fn sync_library_button(&self) {
+        let imp = self.imp();
+        let known = Application::default().player().in_library_known();
+        imp.library_button.set_visible(known && !imp.compact.get());
     }
 
     fn is_seeking(&self) -> bool {

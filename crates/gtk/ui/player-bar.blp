@@ -19,7 +19,7 @@ template $AmPlayerBar: Adw.Bin {
       Gtk.Box info_box {
         orientation: vertical;
         valign: center;
-        width-request: 160;
+        width-request: 100;
 
         Gtk.Label title_label {
           xalign: 0;
@@ -124,7 +124,7 @@ template $AmPlayerBar: Adw.Bin {
 
           Gtk.Label position_label {
             label: "0:00";
-            width-chars: 5;
+            width-chars: 4;
             xalign: 1;
 
             styles [
@@ -147,7 +147,7 @@ template $AmPlayerBar: Adw.Bin {
 
           Gtk.Label duration_label {
             label: "0:00";
-            width-chars: 5;
+            width-chars: 4;
             xalign: 0;
 
             styles [
