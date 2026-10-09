@@ -133,9 +133,12 @@ impl PlaylistView {
                 Some(menu.upcast_ref()),
             );
         });
-        factory.connect_unbind(|_, item| {
+        let header = imp.header.get();
+        factory.connect_unbind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-            if let Some(row) = item.child().and_downcast::<SongRow>() {
+            if item.child().as_ref() == Some(header.upcast_ref()) {
+                item.set_child(None::<&gtk::Widget>);
+            } else if let Some(row) = item.child().and_downcast::<SongRow>() {
                 row.unbind();
             }
         });
