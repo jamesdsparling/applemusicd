@@ -267,6 +267,13 @@ impl Application {
     }
 }
 
+pub fn connected() -> Result<Client, Error> {
+    Application::default()
+        .session()
+        .client()
+        .ok_or(Error::Disconnected)
+}
+
 pub fn error_message(e: &Error) -> String {
     match e {
         Error::Rpc(e) => e.message.clone(),

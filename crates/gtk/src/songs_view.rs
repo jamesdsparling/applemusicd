@@ -5,7 +5,7 @@ use adw::subclass::prelude::*;
 use applemusicd_client::proto::LibraryQuery;
 use gtk::{gio, glib};
 
-use crate::application::Application;
+use crate::application::{Application, connected};
 use crate::menus;
 use crate::model::Song;
 use crate::paged::PagedModel;
@@ -147,7 +147,8 @@ impl SongsView {
         let this = self.downgrade();
         model.connect_status(move |s| {
             if let Some(this) = this.upgrade() {
-                this.imp().status.get().unwrap().set(s);
+                let has = this.imp().model.get().map_or(0, |m| m.n_items()) > 0;
+                this.imp().status.get().unwrap().set(s, has);
             }
         });
         let _ = imp.model.set(model);
@@ -179,7 +180,8 @@ impl SongsView {
             .model
             .get()
             .unwrap()
-            .set_fetch(move |c, offset, limit| async move {
+            .set_fetch(move |offset, limit| async move {
+                let c = connected()?;
                 let page = c
                     .library_songs(LibraryQuery {
                         offset: Some(offset),

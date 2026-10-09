@@ -4,27 +4,25 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 
+use applemusicd_client::Error;
 use applemusicd_client::proto::error_codes;
-use applemusicd_client::{Client, Error};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 
-use crate::application::{Application, error_message};
-
 pub const PAGE: u32 = 200;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Status {
     Loading,
     Ready,
     Empty,
     SignedOut,
-    Failed,
+    Failed(String),
 }
 
 type PageFuture = Pin<Box<dyn Future<Output = Result<(Vec<glib::Object>, u32), Error>>>>;
-pub type Fetch = Rc<dyn Fn(Client, u32, u32) -> PageFuture>;
+pub type Fetch = Rc<dyn Fn(u32, u32) -> PageFuture>;
 type Placeholder = Rc<dyn Fn() -> glib::Object>;
 type StatusFn = Rc<dyn Fn(Status)>;
 
@@ -34,7 +32,7 @@ mod imp {
     pub struct PagedModel {
         pub items: RefCell<Vec<Option<glib::Object>>>,
         pub placeholders: RefCell<HashMap<u32, glib::Object>>,
-        pub requested: RefCell<HashSet<u32>>,
+        pub fresh: RefCell<HashSet<u32>>,
         pub generation: Rc<Cell<u64>>,
         pub item_type: Cell<glib::Type>,
         pub fetch: RefCell<Option<Fetch>>,
@@ -47,7 +45,7 @@ mod imp {
             Self {
                 items: RefCell::default(),
                 placeholders: RefCell::default(),
-                requested: RefCell::default(),
+                fresh: RefCell::default(),
                 generation: Rc::default(),
                 item_type: Cell::new(glib::Object::static_type()),
                 fetch: RefCell::default(),
@@ -76,10 +74,11 @@ mod imp {
         }
 
         fn item(&self, position: u32) -> Option<glib::Object> {
-            if let Some(item) = self.items.borrow().get(position as usize)? {
-                return Some(item.clone());
+            let existing = self.items.borrow().get(position as usize)?.clone();
+            self.obj().ensure_page(position / PAGE);
+            if existing.is_some() {
+                return existing;
             }
-            self.obj().request_page(position / PAGE);
             let make = self.placeholder.borrow().clone()?;
             Some(
                 self.placeholders
@@ -121,19 +120,17 @@ impl PagedModel {
     pub fn set_fetch<T, F, Fut>(&self, fetch: F)
     where
         T: IsA<glib::Object>,
-        F: Fn(Client, u32, u32) -> Fut + 'static,
+        F: Fn(u32, u32) -> Fut + 'static,
         Fut: Future<Output = Result<(Vec<T>, u32), Error>> + 'static,
     {
         let fetch = Rc::new(fetch);
-        self.imp()
-            .fetch
-            .replace(Some(Rc::new(move |c, offset, limit| {
-                let fut = fetch(c, offset, limit);
-                Box::pin(async move {
-                    let (items, total) = fut.await?;
-                    Ok((items.into_iter().map(Cast::upcast).collect(), total))
-                })
-            })));
+        self.imp().fetch.replace(Some(Rc::new(move |offset, limit| {
+            let fut = fetch(offset, limit);
+            Box::pin(async move {
+                let (items, total) = fut.await?;
+                Ok((items.into_iter().map(Cast::upcast).collect(), total))
+            })
+        })));
         self.reload();
     }
 
@@ -153,81 +150,71 @@ impl PagedModel {
     pub fn reload(&self) {
         let imp = self.imp();
         imp.generation.set(imp.generation.get() + 1);
-        imp.requested.borrow_mut().clear();
+        imp.fresh.borrow_mut().clear();
         if imp.items.borrow().is_empty() {
             self.status(Status::Loading);
         }
-        self.load_page(0, true);
+        self.ensure_page(0);
     }
 
-    fn request_page(&self, page: u32) {
-        if self.imp().requested.borrow_mut().insert(page) {
-            self.load_page(page, false);
+    fn ensure_page(&self, page: u32) {
+        if self.imp().fresh.borrow_mut().insert(page) {
+            self.load_page(page);
         }
     }
 
-    fn load_page(&self, page: u32, reset: bool) {
+    fn load_page(&self, page: u32) {
         let imp = self.imp();
-        imp.requested.borrow_mut().insert(page);
         let Some(fetch) = imp.fetch.borrow().clone() else {
-            return;
-        };
-        let Some(client) = Application::default().session().client() else {
-            self.status(Status::Failed);
             return;
         };
         let generation = imp.generation.get();
         let current = imp.generation.clone();
+        let fut = fetch(page * PAGE, PAGE);
         let this = self.downgrade();
         glib::spawn_future_local(async move {
-            let result = fetch(client, page * PAGE, PAGE).await;
+            let result = fut.await;
             let Some(this) = this.upgrade() else { return };
             if current.get() != generation {
                 return;
             }
             match result {
-                Ok((items, total)) => this.fill(page, items, total, reset),
+                Ok((items, total)) => this.fill(page, items, total),
                 Err(Error::Rpc(e)) if e.code == error_codes::NOT_AUTHORIZED => {
                     this.status(Status::SignedOut)
                 }
                 Err(e) => {
-                    Application::default().toast(&error_message(&e));
-                    if this.n_items() == 0 {
-                        this.status(Status::Failed);
-                    }
+                    this.imp().fresh.borrow_mut().remove(&page);
+                    this.status(Status::Failed(crate::application::error_message(&e)));
                 }
             }
         });
     }
 
-    fn fill(&self, page: u32, items: Vec<glib::Object>, total: u32, reset: bool) {
+    fn fill(&self, page: u32, items: Vec<glib::Object>, total: u32) {
         let imp = self.imp();
         let old = imp.items.borrow().len() as u32;
-        if reset || old != total {
-            let mut v: Vec<Option<glib::Object>> = vec![None; total as usize];
-            for (i, item) in items.into_iter().enumerate() {
-                if let Some(slot) = v.get_mut((page * PAGE) as usize + i) {
-                    *slot = Some(item);
-                }
-            }
-            imp.items.replace(v);
-            imp.placeholders.borrow_mut().clear();
-            imp.requested.borrow_mut().retain(|p| *p == page);
+        if old != total {
+            imp.items.borrow_mut().resize(total as usize, None);
+            imp.placeholders.borrow_mut().retain(|p, _| *p < total);
+            let mut fresh = imp.fresh.borrow_mut();
+            fresh.clear();
+            fresh.insert(page);
+            drop(fresh);
             self.items_changed(0, old, total);
-        } else {
-            let start = page * PAGE;
-            let count = items.len() as u32;
-            {
-                let mut v = imp.items.borrow_mut();
-                for (i, item) in items.into_iter().enumerate() {
-                    if let Some(slot) = v.get_mut(start as usize + i) {
-                        *slot = Some(item);
-                    }
-                }
+        }
+        let start = page * PAGE;
+        let count = (items.len() as u32).min(total.saturating_sub(start));
+        {
+            let mut v = imp.items.borrow_mut();
+            for (i, item) in items.into_iter().take(count as usize).enumerate() {
+                v[start as usize + i] = Some(item);
             }
-            imp.placeholders
-                .borrow_mut()
-                .retain(|p, _| *p < start || *p >= start + count);
+        }
+        imp.placeholders
+            .borrow_mut()
+            .retain(|p, _| *p < start || *p >= start + count);
+        if count > 0 {
             self.items_changed(start, count, count);
         }
         self.status(if total == 0 {
@@ -241,5 +228,123 @@ impl PagedModel {
 impl Default for PagedModel {
     fn default() -> Self {
         Self::new(|| crate::model::Item::new("", "", "", "", None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use super::*;
+    use crate::model::Item;
+
+    fn run_until_idle() {
+        let ctx = glib::MainContext::thread_default().unwrap();
+        for _ in 0..100 {
+            while ctx.iteration(false) {}
+        }
+    }
+
+    fn with_context(f: impl FnOnce()) {
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(f).unwrap();
+    }
+
+    type Ready = std::future::Ready<Result<(Vec<Item>, u32), Error>>;
+
+    fn library(n: u32, tag: &'static str) -> impl Fn(u32, u32) -> Ready {
+        move |offset, limit| {
+            let items = (offset..(offset + limit).min(n))
+                .map(|i| Item::new(&i.to_string(), "", &format!("{tag}{i}"), "", None))
+                .collect();
+            std::future::ready(Ok((items, n)))
+        }
+    }
+
+    fn titles(model: &PagedModel, range: std::ops::Range<u32>) -> Vec<String> {
+        range
+            .map(|i| model.item(i).and_downcast::<Item>().unwrap().title())
+            .collect()
+    }
+
+    #[test]
+    fn pages_load_on_demand() {
+        with_context(|| {
+            let model = PagedModel::default();
+            let statuses = Rc::new(RefCell::new(Vec::new()));
+            let s = statuses.clone();
+            model.connect_status(move |st| s.borrow_mut().push(st));
+            model.set_fetch(library(450, "a"));
+            run_until_idle();
+            assert_eq!(model.n_items(), 450);
+            assert!(model.item_at(PAGE + 1).is_none());
+            assert_eq!(
+                model.item(PAGE + 1).and_downcast::<Item>().unwrap().title(),
+                ""
+            );
+            run_until_idle();
+            assert_eq!(titles(&model, PAGE + 1..PAGE + 3), ["a201", "a202"]);
+            assert_eq!(statuses.borrow().first(), Some(&Status::Loading));
+            assert_eq!(statuses.borrow().last(), Some(&Status::Ready));
+        });
+    }
+
+    #[test]
+    fn reload_keeps_rows_until_fresh_pages_arrive() {
+        with_context(|| {
+            let model = PagedModel::default();
+            model.set_fetch(library(450, "a"));
+            run_until_idle();
+            let _ = model.item(PAGE + 5);
+            run_until_idle();
+            let changes = Rc::new(RefCell::new(Vec::new()));
+            let c = changes.clone();
+            model.connect_items_changed(move |_, pos, removed, added| {
+                c.borrow_mut().push((pos, removed, added))
+            });
+            model.set_fetch(library(450, "b"));
+            assert_eq!(titles(&model, 3..4), ["a3"]);
+            run_until_idle();
+            assert_eq!(titles(&model, 3..4), ["b3"]);
+            assert_eq!(
+                model
+                    .item_at(PAGE + 5)
+                    .and_downcast::<Item>()
+                    .unwrap()
+                    .title(),
+                "a205"
+            );
+            assert_eq!(titles(&model, PAGE + 5..PAGE + 6), ["a205"]);
+            run_until_idle();
+            assert_eq!(titles(&model, PAGE + 5..PAGE + 6), ["b205"]);
+            assert!(
+                changes
+                    .borrow()
+                    .iter()
+                    .all(|(_, removed, added)| removed == added)
+            );
+        });
+    }
+
+    #[test]
+    fn size_changes_and_errors_are_reported() {
+        with_context(|| {
+            let model = PagedModel::default();
+            let statuses = Rc::new(RefCell::new(Vec::new()));
+            let s = statuses.clone();
+            model.connect_status(move |st| s.borrow_mut().push(st));
+            model.set_fetch(library(10, "a"));
+            run_until_idle();
+            model.set_fetch(library(0, "a"));
+            run_until_idle();
+            assert_eq!(model.n_items(), 0);
+            assert_eq!(statuses.borrow().last(), Some(&Status::Empty));
+            model.set_fetch(|_, _| {
+                std::future::ready(Err::<(Vec<Item>, u32), _>(Error::Disconnected))
+            });
+            run_until_idle();
+            assert!(matches!(statuses.borrow().last(), Some(Status::Failed(_))));
+        });
     }
 }

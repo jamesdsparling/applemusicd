@@ -56,8 +56,14 @@ impl StatusStack {
         Self { stack }
     }
 
-    pub fn set(&self, status: Status) {
+    pub fn set(&self, status: Status, has_items: bool) {
         let library = Application::default().library();
+        if let Status::Failed(message) = &status {
+            Application::default().toast(message);
+            if has_items {
+                return;
+            }
+        }
         let name = match status {
             Status::Loading => "loading",
             Status::Ready => "content",
@@ -65,7 +71,7 @@ impl StatusStack {
             Status::Empty if library.state() == "signed-out" => "signed-out",
             Status::Empty => "empty",
             Status::SignedOut => "signed-out",
-            Status::Failed => "failed",
+            Status::Failed(_) => "failed",
         };
         self.stack.set_visible_child_name(name);
     }

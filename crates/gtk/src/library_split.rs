@@ -2,11 +2,10 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use applemusicd_client::Client;
 use applemusicd_client::proto::{Artist, PageParams, Playlist};
 use gtk::glib;
 
-use crate::application::Application;
+use crate::application::{Application, connected};
 use crate::artist_page::ArtistView;
 use crate::cover::Cover;
 use crate::model::Item;
@@ -220,7 +219,8 @@ impl LibrarySplit {
         let model = imp.model.clone();
         model.connect_status(move |s| {
             if let Some(this) = this.upgrade() {
-                this.imp().status.get().unwrap().set(s);
+                let has = this.imp().model.n_items() > 0;
+                this.imp().status.get().unwrap().set(s, has);
             }
         });
         let this = self.downgrade();
@@ -239,7 +239,8 @@ impl LibrarySplit {
     fn reload(&self) {
         let model = &self.imp().model;
         match self.imp().kind.get() {
-            Kind::Artists => model.set_fetch(|c: Client, offset, limit| async move {
+            Kind::Artists => model.set_fetch(|offset, limit| async move {
+                let c = connected()?;
                 let page = c
                     .library_artists(PageParams {
                         offset: Some(offset),
@@ -251,7 +252,8 @@ impl LibrarySplit {
                     page.total.unwrap_or(0),
                 ))
             }),
-            Kind::Playlists => model.set_fetch(|c: Client, offset, limit| async move {
+            Kind::Playlists => model.set_fetch(|offset, limit| async move {
+                let c = connected()?;
                 let page = c
                     .library_playlists(PageParams {
                         offset: Some(offset),
