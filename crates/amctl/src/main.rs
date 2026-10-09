@@ -1,1 +1,281 @@
-fn main() {}
+mod format;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use applemusicd_client::proto::{ItemId, Topic};
+use applemusicd_client::{Client, Error, Event, connect, default_socket_path};
+use clap::{Parser, Subcommand};
+use futures_lite::future;
+use serde::Serialize;
+
+#[derive(Parser)]
+#[command(name = "amctl", version, about = "Control applemusicd")]
+struct Cli {
+    #[arg(long, global = true, env = "APPLEMUSICD_SOCKET")]
+    socket: Option<PathBuf>,
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    Status,
+    Queue,
+    Add {
+        #[arg(required = true)]
+        songs: Vec<String>,
+        #[arg(long)]
+        at: Option<u32>,
+    },
+    Play {
+        id: Option<ItemId>,
+    },
+    Pause,
+    Toggle,
+    Stop,
+    Next,
+    Prev,
+    Seek {
+        #[arg(allow_hyphen_values = true)]
+        position: String,
+    },
+    Vol {
+        #[arg(allow_hyphen_values = true)]
+        volume: String,
+    },
+    Rm {
+        #[arg(required = true)]
+        ids: Vec<ItemId>,
+    },
+    Mv {
+        id: ItemId,
+        to: u32,
+    },
+    Clear,
+    Watch,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn print_json<T: Serialize>(v: &T) {
+    println!("{}", serde_json::to_string_pretty(v).expect("serializable"));
+}
+
+enum Failure {
+    Usage(String),
+    Client(Error),
+}
+
+impl From<Error> for Failure {
+    fn from(e: Error) -> Self {
+        Failure::Client(e)
+    }
+}
+
+async fn show_status(c: &Client, json: bool) -> Result<(), Failure> {
+    let s = c.status().await?;
+    if json {
+        print_json(&s);
+        return Ok(());
+    }
+    let q = c.queue().await?;
+    let current = q.items.iter().find(|i| Some(i.id) == s.current_id);
+    print!("{}", format::status(&s, current, now_ms()));
+    Ok(())
+}
+
+async fn after_player_command(
+    c: &Client,
+    json: bool,
+    s: applemusicd_client::proto::PlayerStatus,
+) -> Result<(), Failure> {
+    if json {
+        print_json(&s);
+        Ok(())
+    } else {
+        show_status(c, false).await
+    }
+}
+
+async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
+    match cmd {
+        Command::Status => show_status(&c, json).await,
+        Command::Queue => {
+            let q = c.queue().await?;
+            if json {
+                print_json(&q);
+            } else {
+                let s = c.status().await?;
+                print!("{}", format::queue(&q, s.current_id));
+            }
+            Ok(())
+        }
+        Command::Add { songs, at } => {
+            let uris = songs
+                .iter()
+                .map(|s| format::parse_uri(s))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(Failure::Usage)?;
+            let r = c.add(uris, at).await?;
+            if json {
+                print_json(&r);
+            } else {
+                let q = c.queue().await?;
+                for id in &r.ids {
+                    if let Some(item) = q.items.iter().find(|i| i.id == *id) {
+                        println!("added {id}  {}", format::item_line(item));
+                    }
+                }
+            }
+            Ok(())
+        }
+        Command::Play { id } => {
+            let s = c.play(id).await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Pause => {
+            let s = c.pause().await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Toggle => {
+            let s = c.toggle().await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Stop => {
+            let s = c.stop().await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Next => {
+            let s = c.next().await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Prev => {
+            let s = c.previous().await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Seek { position } => {
+            let params = format::parse_seek(&position).map_err(Failure::Usage)?;
+            let s = c.seek(params).await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Vol { volume } => {
+            let target = parse_volume(&c, &volume).await?;
+            let s = c.set_volume(target).await?;
+            after_player_command(&c, json, s).await
+        }
+        Command::Rm { ids } => {
+            let v = c.remove(ids).await?;
+            if json {
+                print_json(&v);
+            }
+            Ok(())
+        }
+        Command::Mv { id, to } => {
+            let v = c.move_item(id, to).await?;
+            if json {
+                print_json(&v);
+            }
+            Ok(())
+        }
+        Command::Clear => {
+            let v = c.clear().await?;
+            if json {
+                print_json(&v);
+            }
+            Ok(())
+        }
+        Command::Watch => watch(&c, json).await,
+    }
+}
+
+async fn parse_volume(c: &Client, s: &str) -> Result<u8, Failure> {
+    let bad = || Failure::Usage(format!("invalid volume {s:?}; use 0-100, +N or -N"));
+    let (sign, digits) = match s.as_bytes().first() {
+        Some(b'+') => (1i32, &s[1..]),
+        Some(b'-') => (-1i32, &s[1..]),
+        _ => (0, s),
+    };
+    let n: i32 = digits.parse().map_err(|_| bad())?;
+    let target = if sign == 0 {
+        n
+    } else {
+        c.status().await?.volume as i32 + sign * n
+    };
+    if sign == 0 && !(0..=100).contains(&target) {
+        return Err(bad());
+    }
+    Ok(target.clamp(0, 100) as u8)
+}
+
+async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
+    c.subscribe(&[Topic::Player, Topic::Queue, Topic::Mixer])
+        .await?;
+    let events = c.events();
+    if !json {
+        show_status(c, false).await?;
+    }
+    while let Ok(ev) = events.recv().await {
+        if json {
+            let (method, params) = match &ev {
+                Event::Player(s) => ("player.changed", serde_json::to_value(s)),
+                Event::Queue(v) => ("queue.changed", serde_json::to_value(v)),
+                Event::Mixer(m) => ("mixer.changed", serde_json::to_value(m)),
+            };
+            let params = params.expect("serializable");
+            println!(
+                "{}",
+                serde_json::json!({ "method": method, "params": params })
+            );
+            continue;
+        }
+        match ev {
+            Event::Player(_) => show_status(c, false).await?,
+            Event::Queue(v) => println!("queue changed (version {})", v.version),
+            Event::Mixer(m) => println!("volume {}%", m.volume),
+        }
+    }
+    Err(Failure::Client(Error::Disconnected))
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let socket = cli.socket.unwrap_or_else(default_socket_path);
+    let command = cli.command.unwrap_or(Command::Status);
+    let json = cli.json;
+
+    let result = future::block_on(async {
+        let (client, conn) = connect(&socket).await.map_err(|e| {
+            Failure::Usage(format!(
+                "cannot connect to {}: {e} (is applemusicd running?)",
+                socket.display()
+            ))
+        })?;
+        let work = run(client, command, json);
+        let conn = async {
+            conn.await?;
+            Err(Failure::Client(Error::Disconnected))
+        };
+        future::or(work, conn).await
+    });
+
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Usage(m)) => {
+            eprintln!("amctl: {m}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Client(e)) => {
+            eprintln!("amctl: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

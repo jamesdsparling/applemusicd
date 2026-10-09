@@ -17,4 +17,4 @@ async-net = "2"
 async-channel = "2"
 async-lock = "3"
 futures-lite = "2"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
