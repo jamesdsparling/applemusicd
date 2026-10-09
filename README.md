@@ -37,6 +37,8 @@ State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run fr
   page. `CLAUDE.md` has the full working notes.
 
 - `APPLEMUSICD_DEBUG_PORT=9333` exposes DevTools on localhost for the playback page.
+- `APPLEMUSICD_TOKEN_RELOAD_MARGIN_S` (default 3600) sets how long before the developer token expires the page
+  is reloaded with a fresh one; set it high to exercise the reload.
 - `docs/apple-music-api.md` records what the Apple Music API actually does for the library, favourites
   and sync.
 - After changing protocol types, regenerate the schema with `UPDATE_SCHEMA=1 cargo test -p applemusicd-proto`.
