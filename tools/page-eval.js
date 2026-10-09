@@ -1,5 +1,11 @@
 const fs = require("node:fs");
 
+const path = require("node:path");
+
+if (!process.env.APPLEMUSICD_DEBUG_PORT && fs.statSync(path.join(__dirname, "..", ".git")).isFile()) {
+  console.error("in a worktree, set APPLEMUSICD_DEBUG_PORT; port 9333 is the real daemon's page, which is James's");
+  process.exit(2);
+}
 const port = process.env.APPLEMUSICD_DEBUG_PORT ?? "9333";
 const code = process.argv[2] ? fs.readFileSync(process.argv[2], "utf8") : fs.readFileSync(0, "utf8");
 

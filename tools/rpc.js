@@ -6,6 +6,11 @@ if (!method) {
   console.error("usage: node tools/rpc.js <method> [json params]");
   process.exit(2);
 }
+const fs = require("node:fs");
+if (!process.env.APPLEMUSICD_SOCKET && fs.statSync(path.join(__dirname, "..", ".git")).isFile()) {
+  console.error("in a worktree, set APPLEMUSICD_SOCKET to your fake daemon (run-gui.sh prints it); the real daemon is James's");
+  process.exit(2);
+}
 const runtime = process.env.XDG_RUNTIME_DIR || path.join("/tmp", `applemusicd-${process.getuid()}`);
 const socket = process.env.APPLEMUSICD_SOCKET ?? path.join(runtime, "applemusicd", "socket");
 const started = process.hrtime.bigint();
