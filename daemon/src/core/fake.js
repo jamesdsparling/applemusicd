@@ -1,52 +1,38 @@
 const { EventEmitter } = require("node:events");
 const { uriOf } = require("./uri");
+const shapes = require("./shapes");
 const { fakeAppleLibrary } = require("./fake-apple");
 const { notFound } = require("./errors");
 
 const ALBUM_TRACKS = 3;
 
-const fakeSong = (id, album = null) => ({
-  uri: uriOf("song", id),
-  catalog_id: id,
-  library_id: null,
-  title: `Song ${id}`,
-  artist: "Fake Artist",
-  album: album ? `Fake Album ${album}` : "Fake Album",
-  album_uri: uriOf("album", album),
-  artist_uri: uriOf("artist", "1"),
-  duration_ms: 180000,
-  artwork_url: null,
-  explicit: id.endsWith("3"),
-  track_number: album ? Number(id.slice(-2)) : null,
-  disc_number: album ? 1 : null,
-  favourite: null,
-  in_library: null,
-});
+const fakeSong = (id, album = null) =>
+  shapes.song({
+    uri: uriOf("song", id),
+    catalog_id: id,
+    title: `Song ${id}`,
+    artist: "Fake Artist",
+    album: album ? `Fake Album ${album}` : "Fake Album",
+    album_uri: uriOf("album", album),
+    artist_uri: uriOf("artist", "1"),
+    duration_ms: 180000,
+    explicit: id.endsWith("3"),
+    track_number: album ? Number(id.slice(-2)) : null,
+    disc_number: album ? 1 : null,
+  });
 
-const fakeAlbum = (id) => ({
-  uri: uriOf("album", id),
-  catalog_id: id,
-  library_id: null,
-  title: `Fake Album ${id}`,
-  artist: "Fake Artist",
-  artist_uri: uriOf("artist", "1"),
-  artwork_url: null,
-  release_date: `20${String(id).padStart(2, "0").slice(-2)}-01-01`,
-  track_count: ALBUM_TRACKS,
-  explicit: false,
-  favourite: null,
-  date_added: null,
-  in_library: null,
-});
+const fakeAlbum = (id) =>
+  shapes.album({
+    uri: uriOf("album", id),
+    catalog_id: id,
+    title: `Fake Album ${id}`,
+    artist: "Fake Artist",
+    artist_uri: uriOf("artist", "1"),
+    release_date: `20${String(id).padStart(2, "0").slice(-2)}-01-01`,
+    track_count: ALBUM_TRACKS,
+  });
 
-const fakeArtist = (id) => ({
-  uri: uriOf("artist", id),
-  catalog_id: id,
-  library_id: null,
-  name: "Fake Artist",
-  artwork_url: null,
-  favourite: null,
-});
+const fakeArtist = (id) => shapes.artist({ uri: uriOf("artist", id), catalog_id: id, name: "Fake Artist" });
 
 const albumTracks = (id) =>
   Array.from({ length: ALBUM_TRACKS }, (_, i) => fakeSong(`${id}${String(i + 1).padStart(2, "0")}`, id));

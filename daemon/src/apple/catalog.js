@@ -1,5 +1,7 @@
 const { appleHeaders } = require("./headers");
 const { uriOf } = require("../core/uri");
+const shapes = require("../core/shapes");
+const { rel, songFields, albumAttributes } = require("./library-map");
 const { Lru } = require("../core/lru");
 const { RpcError, codes, notFound } = require("../core/errors");
 const { sleep, listAll, trackOrder } = require("../core/util");
@@ -13,7 +15,7 @@ const ALBUM_CACHE = 300;
 const RETRIES = 3;
 const RETRYABLE = (status) => status === 429 || status >= 500;
 
-const firstId = (resource, rel) => resource.relationships?.[rel]?.data?.[0]?.id ?? null;
+const firstId = (resource, name) => rel(resource, name)?.id ?? null;
 
 function albumIdFromUrl(url) {
   const m = /\/album\/[^/]+\/(\d+)/.exec(url ?? "");
@@ -21,55 +23,35 @@ function albumIdFromUrl(url) {
 }
 
 function songInfo(song, { albumId = null, artistId = null } = {}) {
-  const a = song.attributes ?? {};
-  return {
+  return shapes.song({
     uri: uriOf("song", song.id),
     catalog_id: song.id,
-    library_id: null,
-    title: a.name ?? song.id,
-    artist: a.artistName ?? "",
-    album: a.albumName ?? null,
-    album_uri: uriOf("album", firstId(song, "albums") ?? albumId ?? albumIdFromUrl(a.url)),
+    album_uri: uriOf("album", firstId(song, "albums") ?? albumId ?? albumIdFromUrl(song.attributes?.url)),
     artist_uri: uriOf("artist", firstId(song, "artists") ?? artistId),
-    duration_ms: a.durationInMillis ?? null,
-    artwork_url: a.artwork?.url ?? null,
-    explicit: a.contentRating === "explicit",
-    track_number: a.trackNumber ?? null,
-    disc_number: a.discNumber ?? null,
-    favourite: typeof a.inFavorites === "boolean" ? a.inFavorites : null,
-    in_library: null,
-  };
+    ...songFields(song),
+  });
 }
 
 function albumInfo(album) {
   const a = album.attributes ?? {};
-  return {
+  return shapes.album({
     uri: uriOf("album", album.id),
     catalog_id: album.id,
-    library_id: null,
-    title: a.name ?? album.id,
-    artist: a.artistName ?? "",
     artist_uri: uriOf("artist", firstId(album, "artists")),
     artwork_url: a.artwork?.url ?? null,
     release_date: a.releaseDate ?? null,
-    track_count: a.trackCount ?? null,
-    explicit: a.contentRating === "explicit",
-    favourite: typeof a.inFavorites === "boolean" ? a.inFavorites : null,
-    date_added: null,
-    in_library: null,
-  };
+    ...albumAttributes(album),
+  });
 }
 
 function artistInfo(artist) {
   const a = artist.attributes ?? {};
-  return {
+  return shapes.artist({
     uri: uriOf("artist", artist.id),
     catalog_id: artist.id,
-    library_id: null,
     name: a.name ?? artist.id,
     artwork_url: a.artwork?.url ?? null,
-    favourite: null,
-  };
+  });
 }
 
 const playable = (song) => song.type === "songs" && song.attributes?.playParams != null;

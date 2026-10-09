@@ -1,4 +1,5 @@
 const { uriOf } = require("../core/uri");
+const shapes = require("../core/shapes");
 
 const rel = (item, name) => item.relationships?.[name]?.data?.[0] ?? null;
 const bool = (v) => (typeof v === "boolean" ? v : null);
@@ -18,17 +19,23 @@ function songFields(item) {
   };
 }
 
-function albumFields(item) {
+function albumAttributes(item) {
   const a = item.attributes ?? {};
   return {
-    catalog_id: rel(item, "catalog")?.id ?? null,
-    library_id: item.id,
     title: a.name ?? item.id,
     artist: a.artistName ?? "",
     track_count: a.trackCount ?? null,
     explicit: a.contentRating === "explicit",
     favourite: bool(a.inFavorites),
-    date_added: a.dateAdded ?? null,
+  };
+}
+
+function albumFields(item) {
+  return {
+    catalog_id: rel(item, "catalog")?.id ?? null,
+    library_id: item.id,
+    ...albumAttributes(item),
+    date_added: item.attributes?.dateAdded ?? null,
   };
 }
 
@@ -57,7 +64,7 @@ function librarySong(item) {
   const a = item.attributes ?? {};
   const catalogId = a.playParams?.catalogId ?? rel(item, "catalog")?.id ?? null;
   if (!a.playParams && !catalogId) return null;
-  return {
+  return shapes.song({
     uri: catalogId ? uriOf("song", catalogId) : uriOf("library-song", item.id),
     catalog_id: catalogId,
     library_id: item.id,
@@ -65,24 +72,24 @@ function librarySong(item) {
     artist_uri: uriOf("library-artist", rel(item, "artists")?.id),
     ...songFields(item),
     in_library: true,
-  };
+  });
 }
 
 function libraryAlbum(item) {
   const a = item.attributes ?? {};
   const catalog = rel(item, "catalog")?.attributes;
-  return {
+  return shapes.album({
     uri: uriOf("library-album", item.id),
     ...albumFields(item),
     artist_uri: uriOf("library-artist", rel(item, "artists")?.id),
     artwork_url: a.artwork?.url ?? catalog?.artwork?.url ?? null,
     release_date: a.releaseDate ?? catalog?.releaseDate ?? null,
     in_library: true,
-  };
+  });
 }
 
 function libraryArtist(item) {
-  return { uri: uriOf("library-artist", item.id), ...artistFields(item) };
+  return shapes.artist({ uri: uriOf("library-artist", item.id), ...artistFields(item) });
 }
 
 function libraryPlaylist(item) {
@@ -119,6 +126,9 @@ function playlistRecord(item) {
 }
 
 module.exports = {
+  rel,
+  songFields,
+  albumAttributes,
   librarySong,
   libraryAlbum,
   libraryArtist,
