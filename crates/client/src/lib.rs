@@ -53,6 +53,7 @@ pub enum Event {
     Player(Box<PlayerStatus>),
     Queue(QueueVersion),
     Mixer(MixerState),
+    Library(Box<LibraryChanged>),
 }
 
 impl Event {
@@ -62,6 +63,9 @@ impl Event {
         }
         if let Some(p) = msg.notification::<notifications::QueueChanged>() {
             return Some(p.map(Event::Queue));
+        }
+        if let Some(p) = msg.notification::<notifications::LibraryChangedNote>() {
+            return Some(p.map(|c| Event::Library(Box::new(c))));
         }
         if let Some(p) = msg.notification::<notifications::MixerChanged>() {
             return Some(p.map(Event::Mixer));
@@ -279,8 +283,38 @@ impl Client {
             .await
     }
 
-    pub async fn library_albums(&self, page: PageParams) -> Result<Page<Album>, Error> {
-        self.call::<methods::LibraryAlbums>(page).await
+    pub async fn library_songs(&self, query: LibraryQuery) -> Result<Page<Song>, Error> {
+        self.call::<methods::LibrarySongs>(query).await
+    }
+
+    pub async fn library_albums(&self, query: LibraryQuery) -> Result<Page<Album>, Error> {
+        self.call::<methods::LibraryAlbums>(query).await
+    }
+
+    pub async fn library_search(
+        &self,
+        term: String,
+        limit: Option<u32>,
+    ) -> Result<SearchResults, Error> {
+        self.call::<methods::LibrarySearch>(SearchParams { term, limit })
+            .await
+    }
+
+    pub async fn library_status(&self) -> Result<LibraryStatus, Error> {
+        self.call::<methods::LibraryStatusGet>(Empty {}).await
+    }
+
+    pub async fn library_sync(&self) -> Result<LibraryStatus, Error> {
+        self.call::<methods::LibrarySync>(Empty {}).await
+    }
+
+    pub async fn set_favourite(
+        &self,
+        uri: String,
+        favourite: bool,
+    ) -> Result<FavouriteResult, Error> {
+        self.call::<methods::LibrarySetFavourite>(FavouriteParams { uri, favourite })
+            .await
     }
 
     pub async fn library_artists(&self, page: PageParams) -> Result<Page<Artist>, Error> {

@@ -24,9 +24,14 @@ function handlers(player, library) {
     "catalog.search": { read: (p) => player.resolver.search(p) },
     "catalog.album": { read: (p) => player.resolver.album(p) },
     "catalog.artist": { read: (p) => player.resolver.artist(p) },
-    "library.albums": { read: (p) => library.albums(p) },
-    "library.artists": { read: (p) => library.artists(p) },
-    "library.playlists": { read: (p) => library.playlists(p) },
+    "library.songs": { read: async (p) => library.songs(p) },
+    "library.albums": { read: async (p) => library.albums(p) },
+    "library.search": { read: (p) => library.search(p) },
+    "library.status": { read: async () => library.status() },
+    "library.sync": { read: () => library.refresh() },
+    "library.set_favourite": { read: (p) => library.setFavourite(p) },
+    "library.artists": { read: async (p) => library.artists(p) },
+    "library.playlists": { read: async (p) => library.playlists(p) },
     "library.album": { read: (p) => library.album(p) },
     "library.artist": { read: (p) => library.artist(p) },
     "library.playlist": { read: (p) => library.playlist(p) },
@@ -68,11 +73,13 @@ async function startServer({ player, library, socketPath, log = () => {} }) {
     return run;
   };
 
-  player.on("notification", (method, params) => {
+  const broadcast = (method, params) => {
     const topic = method.split(".")[0];
     const line = JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n";
     for (const c of conns) if (c.topics.has(topic)) c.socket.write(line);
-  });
+  };
+  player.on("notification", broadcast);
+  library?.on?.("changed", (e) => broadcast("library.changed", e));
 
   function errorObject(e, method) {
     if (e instanceof RpcError) return { code: e.code, message: e.message, ...(e.data !== undefined ? { data: e.data } : {}) };
@@ -103,7 +110,9 @@ async function startServer({ player, library, socketPath, log = () => {} }) {
     const v = validators.methods[msg.method].params;
     if (!v(params)) return fail(new RpcError(codes.invalid_params, validators.describe(v)));
     if (handler.read) {
-      handler.read(params).then((result) => reply({ result }), fail);
+      Promise.resolve()
+        .then(() => handler.read(params))
+        .then((result) => reply({ result }), fail);
       return;
     }
     const { prepare, run } = typeof handler === "function" ? { run: handler } : handler;

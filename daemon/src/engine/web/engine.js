@@ -104,6 +104,18 @@
       volume({ volume }) {
         mk.volume = volume;
       },
+      async request({ method, path, query }) {
+        if (!mk.isAuthorized) throw Object.assign(new Error("not signed in to Apple Music"), { status: 401 });
+        const url = new URL(`https://amp-api.music.apple.com${path}`);
+        for (const [k, v] of Object.entries(query ?? {})) url.searchParams.set(k, v);
+        const res = await fetch(url, {
+          method,
+          headers: { Authorization: `Bearer ${mk.developerToken}`, "Music-User-Token": mk.musicUserToken },
+        });
+        const text = await res.text();
+        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`), { status: res.status });
+        return text ? JSON.parse(text) : null;
+      },
       async api({ path, query }) {
         if (!mk.isAuthorized) throw Object.assign(new Error("not signed in to Apple Music"), { status: 401 });
         const res = await mk.api.music(path, query);
@@ -115,7 +127,7 @@
       try {
         if (!ops[op]) throw new Error(`unknown engine op ${op}`);
         const result = await ops[op](args ?? {});
-        bridge.reply(seq, { result: op === "api" ? result : null });
+        bridge.reply(seq, { result: result ?? null });
       } catch (e) {
         const status = e?.status ?? e?.data?.status ?? e?.response?.status ?? null;
         bridge.reply(seq, { error: e?.message || e?.errorCode || String(e), code: e?.errorCode ?? null, status });

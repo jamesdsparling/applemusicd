@@ -125,7 +125,14 @@ impl AlbumsView {
                 this.imp().status.get().unwrap().set(s);
             }
         };
-        let fetch = |c: applemusicd_client::Client, p| async move { c.library_albums(p).await };
+        let fetch = |c: applemusicd_client::Client, p: applemusicd_client::proto::PageParams| async move {
+            c.library_albums(applemusicd_client::proto::LibraryQuery {
+                offset: p.offset,
+                limit: p.limit,
+                ..Default::default()
+            })
+            .await
+        };
         let loader = &self.imp().loader;
         if force {
             loader.reload(fetch, album_item, status);

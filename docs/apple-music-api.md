@@ -27,9 +27,15 @@ a new token. The daemon reloads the engine page before the token expires instead
 
 ## Favourites
 
-- Add: `POST /v1/me/favorites?ids[albums]=…` (also `ids[songs]`, `ids[artists]`, …).
-- Remove: `DELETE /v1/me/favorites?ids[albums]=…`.
-- Read: `inFavorites` attribute on library and catalog resources when extended.
+- Add: `POST /v1/me/favorites?ids[albums]=<catalog id>` (also `ids[songs]`, `ids[artists]`); 202, applied
+  asynchronously (a read straight after can still show the old state).
+- Remove: `DELETE` to the same URL. It must go to `amp-api.music.apple.com`: `api.music.apple.com` answers
+  400 "Insufficient Permissions", and `mk.api.music` fails on the empty 204 body, so send it with `fetch`
+  plus the developer and Music-User-Token headers. Cider does the same.
+- Use the catalog id; library ids (`l.…`) are rejected. Cider falls back to the library type only when no
+  catalog id exists.
+- Read: `inFavorites` attribute on library and catalog resources when extended; `filter[inFavorites]=true`
+  works on library songs as well as albums.
 
 ## Sync
 

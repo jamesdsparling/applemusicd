@@ -134,6 +134,7 @@ impl Application {
             }
             Event::Player(s) => player.apply(*s),
             Event::Mixer(m) => player.set_volume(m.volume.into()),
+            Event::Library(_) => {}
             Event::Queue(v) => {
                 if self.queue().version() != Some(v.version) {
                     self.refresh_queue();

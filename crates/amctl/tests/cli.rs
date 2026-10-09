@@ -116,6 +116,19 @@ fn queue_and_transport() {
     ok(s, &["rm", "1"]);
     assert!(ok(s, &["queue"]).starts_with("  3  Fake Artist – Song 33"));
     assert!(ok(s, &["stop"]).contains("[stopped]"));
+    let mut lib = ok(s, &["library"]);
+    for _ in 0..50 {
+        if lib.contains("90 songs") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        lib = ok(s, &["library"]);
+    }
+    assert!(
+        lib.starts_with("library idle, synced 20")
+            && lib.contains("90 songs, 30 albums, 6 artists, 2 playlists"),
+        "{lib}"
+    );
     ok(s, &["clear"]);
     assert_eq!(ok(s, &["queue"]), "queue is empty\n");
 }

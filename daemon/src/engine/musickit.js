@@ -242,6 +242,10 @@ class MusicKitEngine extends EventEmitter {
     return this.command("volume", { volume });
   }
 
+  request(method, path, query) {
+    return this.command("request", { method, path, query });
+  }
+
   api(path, query) {
     return this.command("api", { path, query });
   }

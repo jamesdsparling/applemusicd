@@ -26,13 +26,14 @@ pub struct Empty {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[schemars(
-    description = "Notification topic: player (player.changed), queue (queue.changed), mixer (mixer.changed)."
+    description = "Notification topic: player (player.changed), queue (queue.changed), mixer (mixer.changed), library (library.changed)."
 )]
 #[serde(rename_all = "snake_case")]
 pub enum Topic {
     Player,
     Queue,
     Mixer,
+    Library,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -394,10 +395,94 @@ pub struct PageParams {
     pub offset: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "Page size, 1 to 100; 50 when omitted.",
-        range(min = 1, max = 100)
+        description = "Page size, 1 to 500; 50 when omitted.",
+        range(min = 1, max = 500)
     )]
     pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LibrarySort {
+    #[default]
+    Title,
+    Artist,
+    AddedNewest,
+    AddedOldest,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Offset of the first item; 0 when omitted.")]
+    pub offset: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Page size, 1 to 500; 50 when omitted.",
+        range(min = 1, max = 500)
+    )]
+    pub limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Sort order; title when omitted.")]
+    pub sort: Option<LibrarySort>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(description = "Only items the user explicitly favourited.")]
+    pub favourites_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncState {
+    Idle,
+    Syncing,
+    SignedOut,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LibraryCounts {
+    pub songs: u32,
+    pub albums: u32,
+    pub artists: u32,
+    pub playlists: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LibraryStatus {
+    pub state: SyncState,
+    #[schemars(
+        description = "When the local library copy was last brought up to date (RFC 3339), or null before the first sync."
+    )]
+    pub synced_at: Option<String>,
+    #[schemars(description = "Why the last sync failed, when state is error.")]
+    pub error: Option<String>,
+    pub counts: LibraryCounts,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LibraryChanged {
+    #[schemars(
+        description = "Which collections changed: songs, albums, artists, playlists. Empty for a status-only change."
+    )]
+    pub kinds: Vec<String>,
+    pub status: LibraryStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FavouriteParams {
+    #[schemars(
+        description = "Song or album URI (am:song:, am:library-song:, am:album:, am:library-album:)."
+    )]
+    pub uri: String,
+    pub favourite: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FavouriteResult {
+    pub uri: String,
+    pub favourite: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -492,9 +577,14 @@ methods! {
     CatalogSearch = "catalog.search": SearchParams => SearchResults, "Search the Apple Music catalog for songs, albums and artists.";
     CatalogAlbum = "catalog.album": IdParams => AlbumDetail, "An album and its tracks.";
     CatalogArtist = "catalog.artist": IdParams => ArtistDetail, "An artist and their albums.";
-    LibraryAlbums = "library.albums": PageParams => Page<Album>, "Albums in the signed-in user's library, as catalog albums.";
-    LibraryArtists = "library.artists": PageParams => Page<Artist>, "Artists in the signed-in user's library, as catalog artists.";
-    LibraryPlaylists = "library.playlists": PageParams => Page<Playlist>, "Playlists in the signed-in user's library.";
+    LibrarySongs = "library.songs": LibraryQuery => Page<Song>, "Songs in the local copy of the user's library.";
+    LibraryAlbums = "library.albums": LibraryQuery => Page<Album>, "Albums in the local copy of the user's library.";
+    LibraryArtists = "library.artists": PageParams => Page<Artist>, "Artists in the local copy of the user's library, by name.";
+    LibraryPlaylists = "library.playlists": PageParams => Page<Playlist>, "Playlists in the local copy of the user's library, in Apple Music order.";
+    LibrarySearch = "library.search": SearchParams => SearchResults, "Search the local copy of the user's library.";
+    LibraryStatusGet = "library.status": Empty => LibraryStatus, "State of the local library copy.";
+    LibrarySync = "library.sync": Empty => LibraryStatus, "Start a full library sync now; returns immediately.";
+    LibrarySetFavourite = "library.set_favourite": FavouriteParams => FavouriteResult, "Favourite or unfavourite a song or album.";
     LibraryAlbum = "library.album": IdParams => AlbumDetail, "A library album and the tracks of it that are in the library.";
     LibraryArtist = "library.artist": IdParams => ArtistDetail, "A library artist and their albums in the library.";
     LibraryPlaylist = "library.playlist": IdParams => PlaylistDetail, "A library playlist and its tracks.";
@@ -514,6 +604,7 @@ notifications! {
     PlayerChanged = "player.changed": PlayerStatus, "Player state, cursor, track, volume, error, repeat or shuffle changed, or the position jumped.";
     QueueChanged = "queue.changed": QueueVersion, "The queue changed.";
     MixerChanged = "mixer.changed": MixerState, "The volume changed.";
+    LibraryChangedNote = "library.changed": LibraryChanged, "The local library copy changed or its sync state changed.";
 }
 
 pub mod error_codes {

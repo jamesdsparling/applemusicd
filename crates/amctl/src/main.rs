@@ -66,6 +66,10 @@ enum Command {
     Repeat {
         mode: RepeatArg,
     },
+    Library {
+        #[arg(long)]
+        sync: bool,
+    },
     Shuffle {
         state: OnOff,
     },
@@ -218,6 +222,19 @@ async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
             Ok(())
         }
         Command::Watch => watch(&c, json).await,
+        Command::Library { sync } => {
+            let s = if sync {
+                c.library_sync().await?
+            } else {
+                c.library_status().await?
+            };
+            if json {
+                print_json(&s);
+            } else {
+                print!("{}", format::library(&s));
+            }
+            Ok(())
+        }
         Command::Repeat { mode } => {
             let mode = match mode {
                 RepeatArg::Off => RepeatMode::Off,
@@ -263,7 +280,7 @@ async fn parse_volume(c: &Client, s: &str) -> Result<u8, Failure> {
 }
 
 async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
-    c.subscribe(&[Topic::Player, Topic::Queue, Topic::Mixer])
+    c.subscribe(&[Topic::Player, Topic::Queue, Topic::Mixer, Topic::Library])
         .await?;
     let mut events = c.events();
     if !json {
@@ -280,6 +297,7 @@ async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
                 Event::Player(s) => ("player.changed", serde_json::to_value(s)),
                 Event::Queue(v) => ("queue.changed", serde_json::to_value(v)),
                 Event::Mixer(m) => ("mixer.changed", serde_json::to_value(m)),
+                Event::Library(l) => ("library.changed", serde_json::to_value(l)),
                 Event::Connected | Event::Disconnected => continue,
             };
             let params = params.expect("serializable");
@@ -293,6 +311,7 @@ async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
             Event::Player(_) => show_status(c, false).await?,
             Event::Queue(v) => println!("queue changed (version {})", v.version),
             Event::Mixer(m) => println!("volume {}%", m.volume),
+            Event::Library(l) => print!("{}", format::library(&l.status)),
             Event::Connected | Event::Disconnected => {}
         }
     }

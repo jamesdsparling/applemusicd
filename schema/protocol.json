@@ -274,6 +274,38 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "FavouriteParams": {
+      "additionalProperties": false,
+      "properties": {
+        "favourite": {
+          "type": "boolean"
+        },
+        "uri": {
+          "description": "Song or album URI (am:song:, am:library-song:, am:album:, am:library-album:).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "favourite"
+      ],
+      "type": "object"
+    },
+    "FavouriteResult": {
+      "properties": {
+        "favourite": {
+          "type": "boolean"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "favourite"
+      ],
+      "type": "object"
+    },
     "IdParams": {
       "additionalProperties": false,
       "properties": {
@@ -306,6 +338,134 @@
         "end"
       ],
       "type": "string"
+    },
+    "LibraryChanged": {
+      "properties": {
+        "kinds": {
+          "description": "Which collections changed: songs, albums, artists, playlists. Empty for a status-only change.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/LibraryStatus"
+        }
+      },
+      "required": [
+        "kinds",
+        "status"
+      ],
+      "type": "object"
+    },
+    "LibraryCounts": {
+      "properties": {
+        "albums": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "artists": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "playlists": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "songs": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "songs",
+        "albums",
+        "artists",
+        "playlists"
+      ],
+      "type": "object"
+    },
+    "LibraryQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "favourites_only": {
+          "description": "Only items the user explicitly favourited.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Page size, 1 to 500; 50 when omitted.",
+          "format": "uint32",
+          "maximum": 500,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "description": "Offset of the first item; 0 when omitted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LibrarySort"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Sort order; title when omitted."
+        }
+      },
+      "type": "object"
+    },
+    "LibrarySort": {
+      "enum": [
+        "title",
+        "artist",
+        "added_newest",
+        "added_oldest"
+      ],
+      "type": "string"
+    },
+    "LibraryStatus": {
+      "properties": {
+        "counts": {
+          "$ref": "#/$defs/LibraryCounts"
+        },
+        "error": {
+          "description": "Why the last sync failed, when state is error.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/SyncState"
+        },
+        "synced_at": {
+          "description": "When the local library copy was last brought up to date (RFC 3339), or null before the first sync.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "counts"
+      ],
+      "type": "object"
     },
     "MixerState": {
       "properties": {
@@ -348,9 +508,9 @@
       "additionalProperties": false,
       "properties": {
         "limit": {
-          "description": "Page size, 1 to 100; 50 when omitted.",
+          "description": "Page size, 1 to 500; 50 when omitted.",
           "format": "uint32",
-          "maximum": 100,
+          "maximum": 500,
           "minimum": 1,
           "type": [
             "integer",
@@ -962,6 +1122,39 @@
       ],
       "type": "object"
     },
+    "SongPage": {
+      "properties": {
+        "items": {
+          "description": "Items in this page; library items with no catalog match are left out, so a page can be shorter than the limit.",
+          "items": {
+            "$ref": "#/$defs/Song"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "Offset to request the next page with, or null after the last page.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total": {
+          "description": "Total number of library items, when known.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
     "SubscribeParams": {
       "additionalProperties": false,
       "properties": {
@@ -978,12 +1171,22 @@
       ],
       "type": "object"
     },
+    "SyncState": {
+      "enum": [
+        "idle",
+        "syncing",
+        "signed_out",
+        "error"
+      ],
+      "type": "string"
+    },
     "Topic": {
-      "description": "Notification topic: player (player.changed), queue (queue.changed), mixer (mixer.changed).",
+      "description": "Notification topic: player (player.changed), queue (queue.changed), mixer (mixer.changed), library (library.changed).",
       "enum": [
         "player",
         "queue",
-        "mixer"
+        "mixer",
+        "library"
       ],
       "type": "string"
     },
@@ -1073,9 +1276,9 @@
       }
     },
     "library.albums": {
-      "description": "Albums in the signed-in user's library, as catalog albums.",
+      "description": "Albums in the local copy of the user's library.",
       "params": {
-        "$ref": "#/$defs/PageParams"
+        "$ref": "#/$defs/LibraryQuery"
       },
       "result": {
         "$ref": "#/$defs/AlbumPage"
@@ -1091,7 +1294,7 @@
       }
     },
     "library.artists": {
-      "description": "Artists in the signed-in user's library, as catalog artists.",
+      "description": "Artists in the local copy of the user's library, by name.",
       "params": {
         "$ref": "#/$defs/PageParams"
       },
@@ -1109,12 +1312,57 @@
       }
     },
     "library.playlists": {
-      "description": "Playlists in the signed-in user's library.",
+      "description": "Playlists in the local copy of the user's library, in Apple Music order.",
       "params": {
         "$ref": "#/$defs/PageParams"
       },
       "result": {
         "$ref": "#/$defs/PlaylistPage"
+      }
+    },
+    "library.search": {
+      "description": "Search the local copy of the user's library.",
+      "params": {
+        "$ref": "#/$defs/SearchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SearchResults"
+      }
+    },
+    "library.set_favourite": {
+      "description": "Favourite or unfavourite a song or album.",
+      "params": {
+        "$ref": "#/$defs/FavouriteParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FavouriteResult"
+      }
+    },
+    "library.songs": {
+      "description": "Songs in the local copy of the user's library.",
+      "params": {
+        "$ref": "#/$defs/LibraryQuery"
+      },
+      "result": {
+        "$ref": "#/$defs/SongPage"
+      }
+    },
+    "library.status": {
+      "description": "State of the local library copy.",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/LibraryStatus"
+      }
+    },
+    "library.sync": {
+      "description": "Start a full library sync now; returns immediately.",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/LibraryStatus"
       }
     },
     "player.next": {
@@ -1290,6 +1538,12 @@
     }
   },
   "notifications": {
+    "library.changed": {
+      "description": "The local library copy changed or its sync state changed.",
+      "params": {
+        "$ref": "#/$defs/LibraryChanged"
+      }
+    },
     "mixer.changed": {
       "description": "The volume changed.",
       "params": {

@@ -1,5 +1,6 @@
 const { EventEmitter } = require("node:events");
 const { uriOf } = require("./uri");
+const { fakeAppleLibrary } = require("./fake-apple");
 const { notFound } = require("./errors");
 
 const ALBUM_TRACKS = 3;
@@ -21,38 +22,32 @@ const fakeSong = (id, album = null) => ({
   favourite: null,
 });
 
-const fakeAlbum = (id, library = false) => ({
-  uri: library ? uriOf("library-album", `l.${id}`) : uriOf("album", id),
+const fakeAlbum = (id) => ({
+  uri: uriOf("album", id),
   catalog_id: id,
-  library_id: library ? `l.${id}` : null,
+  library_id: null,
   title: `Fake Album ${id}`,
   artist: "Fake Artist",
-  artist_uri: library ? uriOf("library-artist", "r.1") : uriOf("artist", "1"),
+  artist_uri: uriOf("artist", "1"),
   artwork_url: null,
   release_date: `20${String(id).padStart(2, "0").slice(-2)}-01-01`,
   track_count: ALBUM_TRACKS,
   explicit: false,
-  favourite: library ? Number(id) % 3 === 0 : null,
-  date_added: library ? `2026-01-${String(id).padStart(2, "0")}T00:00:00Z` : null,
+  favourite: null,
+  date_added: null,
 });
 
-const fakeArtist = (id, library = false) => ({
-  uri: library ? uriOf("library-artist", `r.${id}`) : uriOf("artist", id),
+const fakeArtist = (id) => ({
+  uri: uriOf("artist", id),
   catalog_id: id,
-  library_id: library ? `r.${id}` : null,
-  name: library ? `Fake Artist ${id}` : "Fake Artist",
+  library_id: null,
+  name: "Fake Artist",
   artwork_url: null,
 });
 
 const albumTracks = (id) =>
   Array.from({ length: ALBUM_TRACKS }, (_, i) => fakeSong(`${id}${String(i + 1).padStart(2, "0")}`, id));
 
-const libraryTrack = (song) => ({
-  ...song,
-  library_id: `i.${song.catalog_id}`,
-  album_uri: song.album_uri?.replace("am:album:", "am:library-album:l."),
-  artist_uri: uriOf("library-artist", "r.1"),
-});
 
 const fakeCatalog = {
   async expand(parsed) {
@@ -81,61 +76,6 @@ const fakeCatalog = {
   async artist({ id }) {
     if (id === "0") throw notFound(`no catalog artist ${id}`);
     return { artist: fakeArtist(id), albums: ["3", "2", "1"].map((a) => fakeAlbum(a)) };
-  },
-};
-
-const fakeLibrary = {
-  page(all, { offset = 0, limit = 50 }) {
-    const items = all.slice(offset, offset + limit);
-    return { items, next: offset + limit < all.length ? offset + limit : null, total: all.length };
-  },
-  async albums(p) {
-    return this.page(Array.from({ length: 30 }, (_, i) => fakeAlbum(String(i + 1), true)), p);
-  },
-  async artists(p) {
-    return this.page(Array.from({ length: 12 }, (_, i) => fakeArtist(String(i + 1), true)), p);
-  },
-  async playlists(p) {
-    return this.page(
-      Array.from({ length: 4 }, (_, i) => ({
-        uri: uriOf("library-playlist", `p.${i + 1}`),
-        id: `p.${i + 1}`,
-        name: `Fake Playlist ${i + 1}`,
-        description: i === 0 ? "The first one" : null,
-        artwork_url: null,
-      })),
-      p,
-    );
-  },
-  async album({ id }) {
-    const n = /^l\.(\d+)$/.exec(id)?.[1];
-    if (!n || n === "0") throw notFound(`no library album ${id}`);
-    return { album: fakeAlbum(n, true), tracks: albumTracks(n).slice(0, 2).map(libraryTrack) };
-  },
-  async artist({ id }) {
-    const n = /^r\.(\d+)$/.exec(id)?.[1];
-    if (!n) throw notFound(`no library artist ${id}`);
-    return { artist: fakeArtist(n, true), albums: ["2", "1"].map((a) => fakeAlbum(a, true)) };
-  },
-  async playlist({ id }) {
-    const n = /^p\.(\d+)$/.exec(id)?.[1];
-    if (!n || Number(n) > 4) throw notFound(`no library playlist ${id}`);
-    return {
-      playlist: { uri: uriOf("library-playlist", id), id, name: `Fake Playlist ${n}`, description: null, artwork_url: null },
-      tracks: Array.from({ length: 5 }, (_, i) => libraryTrack(fakeSong(`${n}${i}`))),
-    };
-  },
-  async expand(parsed) {
-    const out = [];
-    for (const { kind, id } of parsed) {
-      if (kind === "library-album") out.push((await this.album({ id })).tracks);
-      else {
-        if (!/^i\.\d+$/.test(id)) throw notFound(`not in the library: ${id}`);
-        const song = libraryTrack(fakeSong(id.slice(2)));
-        out.push([{ ...song, uri: uriOf("library-song", id), catalog_id: null }]);
-      }
-    }
-    return out;
   },
 };
 
@@ -233,6 +173,18 @@ class FakeEngine extends EventEmitter {
   }
 }
 
-const fakeResolver = require("./resolve").combinedResolver({ catalog: fakeCatalog, library: fakeLibrary });
+function fakeServices({ db, now, delay = async () => {} } = {}) {
+  const { MirrorLibrary } = require("../library");
+  const { LibraryDb } = require("../library/db");
+  const { PageLibrary } = require("../apple/library");
+  const { combinedResolver } = require("./resolve");
+  const apple = fakeAppleLibrary();
+  const live = new PageLibrary({ engine: { api: apple.get } });
+  const library = new MirrorLibrary({ db: db ?? new LibraryDb(), live, write: apple.write, now, delay });
+  const resolver = combinedResolver({ catalog: fakeCatalog, library });
+  return { apple, library, resolver };
+}
 
-module.exports = { FakeEngine, fakeResolver, fakeLibrary, fakeCatalog };
+const fakeResolver = require("./resolve").combinedResolver({ catalog: fakeCatalog, library: null });
+
+module.exports = { FakeEngine, fakeResolver, fakeCatalog, fakeServices };

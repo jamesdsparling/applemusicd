@@ -6,6 +6,8 @@ const { MusicKitEngine } = require("./engine/musickit");
 const { CatalogResolver } = require("./apple/catalog");
 const { PageLibrary } = require("./apple/library");
 const { combinedResolver } = require("./core/resolve");
+const { LibraryDb } = require("./library/db");
+const { MirrorLibrary } = require("./library");
 const { startDaemon, log } = require("./daemon");
 
 app.setPath("userData", path.join(__dirname, "..", ".state"));
@@ -32,10 +34,26 @@ app.whenReady().then(async () => {
     await tokens.get();
     const engine = new MusicKitEngine({ tokens, log });
     const catalog = new CatalogResolver({ tokens, storefront: async () => (await engine.ready).storefront ?? "us", log });
-    const library = new PageLibrary({ engine });
+    const db = new LibraryDb(path.join(app.getPath("userData"), "library.sqlite"));
+    const library = new MirrorLibrary({
+      db,
+      live: new PageLibrary({ engine }),
+      write: (method, apiPath, query) => engine.request(method, apiPath, query),
+      log,
+    });
     const resolver = combinedResolver({ catalog, library });
-    await startDaemon({ engine, resolver, library, onShutdown: () => engine.close() });
+    await startDaemon({
+      engine,
+      resolver,
+      library,
+      onShutdown: () => {
+        library.stop();
+        db.close();
+        engine.close();
+      },
+    });
     await engine.start();
+    library.start();
   } catch (e) {
     log("startup failed:", e.message ?? e);
     app.exit(1);

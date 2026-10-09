@@ -1,0 +1,114 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { LibraryDb, sortKey, ftsQuery } = require("../src/library/db");
+const { LibrarySync } = require("../src/library/sync");
+const { fakeAppleLibrary } = require("../src/core/fake-apple");
+const { PageLibrary } = require("../src/apple/library");
+
+function setup(opts) {
+  const apple = fakeAppleLibrary(opts);
+  const live = new PageLibrary({ engine: { api: apple.get } });
+  const db = new LibraryDb();
+  let t = 1_000_000;
+  const sync = new LibrarySync({ db, get: (p, q) => live.get(p, q), now: () => t, delay: async () => {} });
+  const events = [];
+  sync.on("changed", (e) => events.push(e.kinds));
+  return { apple, db, sync, events, advance: (ms) => (t += ms) };
+}
+
+test("sort keys ignore case, accents, leading punctuation and a leading 'the' for artists", () => {
+  assert.equal(sortKey("Ólafur"), "olafur");
+  assert.equal(sortKey("(What's the Story)"), "what's the story)");
+  assert.equal(sortKey("The Beatles", { article: true }), "beatles");
+  assert.equal(sortKey("The Beatles"), "the beatles");
+  assert.equal(ftsQuery('daft "punk'), '"daft"* "punk"*');
+  assert.equal(ftsQuery("  !! "), null);
+});
+
+test("a full sync fills every collection and reports what changed", async () => {
+  const { db, sync, events } = setup();
+  assert.deepEqual(await sync.full(), ["songs", "albums", "artists", "playlists"]);
+  assert.equal(db.count("songs"), 90);
+  assert.equal(db.songs({ sort: "added_newest", limit: 1 }).items[0].title, "Song 30.1");
+  assert.equal(db.song("i.3001").uri, "am:library-song:i.3001");
+  assert.equal(db.album("l.30").album.catalog_id, null);
+  assert.equal(sync.status().state, "idle");
+  assert.deepEqual(await sync.full(), []);
+  assert.deepEqual(events, [["songs", "albums", "artists", "playlists"]]);
+});
+
+test("dropped pages are retried, persistent gaps keep the previous copy", async () => {
+  const { apple, db, sync } = setup();
+  apple.state.failures.set("/v1/me/library/songs@100", { times: 1, status: 429 });
+  await sync.full();
+  assert.equal(db.count("songs"), 90);
+  apple.state.albums[0].attributes.name = "Renamed";
+  apple.state.failures.set("/v1/me/library/albums@0", { times: 1, empty: true });
+  await sync.full(["albums"]);
+  assert.equal(db.count("albums"), 30);
+  assert.equal(db.album("l.1").album.title, "Renamed");
+
+  const base = apple.state.songs.slice();
+  apple.state.songs.push(...Array.from({ length: 300 }, (_, i) => ({ ...base[i % base.length], id: `i.x${i}` })));
+  apple.state.failures.set("/v1/me/library/songs@100", { times: 10, empty: true });
+  await sync.full(["songs"]);
+  assert.equal(sync.status().state, "error");
+  assert.match(sync.status().error, /songs: got/);
+  assert.equal(db.count("songs"), 90);
+});
+
+test("the quick check picks up additions and favourite changes cheaply", async () => {
+  const { apple, db, sync, events } = setup();
+  await sync.full();
+  events.length = 0;
+  apple.state.requests.length = 0;
+  assert.deepEqual(await sync.quick(), []);
+  assert.ok(apple.state.requests.every(([, q]) => q.offset === 0 || q["filter[inFavorites]"]));
+
+  const album = structuredClone(apple.state.albums[0]);
+  album.id = "l.99";
+  album.attributes.name = "Brand New";
+  album.attributes.dateAdded = "2026-02-01T00:00:00Z";
+  apple.state.albums.push(album);
+  apple.state.albums[1].attributes.inFavorites = !apple.state.albums[1].attributes.inFavorites;
+  assert.deepEqual(await sync.quick(), ["albums"]);
+  assert.equal(db.albums({ sort: "added_newest", limit: 1 }).items[0].title, "Brand New");
+
+  apple.state.songs[0].attributes.inFavorites = !apple.state.songs[0].attributes.inFavorites;
+  assert.deepEqual(await sync.quick(), ["songs"]);
+  assert.equal(db.song(apple.state.songs[0].id).favourite, apple.state.songs[0].attributes.inFavorites);
+});
+
+test("signing out is reported as its own state", async () => {
+  const { apple, sync } = setup();
+  apple.state.failures.set("/v1/me/library/songs@0", { times: 5, status: 401, message: "not signed in" });
+  await sync.full();
+  assert.equal(sync.status().state, "signed_out");
+  assert.equal(sync.status().error, null);
+});
+
+test("tick runs a full sync when the last one is old", async () => {
+  const { sync, db, advance } = setup();
+  await sync.tick();
+  const full = db.getMeta("full_at");
+  advance(60_000);
+  await sync.tick();
+  assert.equal(db.getMeta("full_at"), full);
+  advance(7 * 60 * 60_000);
+  await sync.tick();
+  assert.notEqual(db.getMeta("full_at"), full);
+});
+
+test("recent local favourite changes survive a sync that still reports the old state", async () => {
+  const { apple, db, sync, advance } = setup();
+  await sync.full();
+  db.setFavourites("albums", ["l.1"], true);
+  sync.pin(["l.1"], true);
+  assert.deepEqual(await sync.quick(), []);
+  assert.equal(db.album("l.1").album.favourite, true);
+  await sync.full(["albums"]);
+  assert.equal(db.album("l.1").album.favourite, true);
+  advance(10 * 60_000);
+  assert.deepEqual(await sync.quick(), ["albums"]);
+  assert.equal(db.album("l.1").album.favourite, apple.state.albums[0].attributes.inFavorites);
+});

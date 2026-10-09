@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { Player } = require("../src/core/player");
-const { FakeEngine, fakeResolver, fakeLibrary } = require("../src/core/fake");
+const { FakeEngine, fakeResolver, fakeServices } = require("../src/core/fake");
 const { startServer } = require("../src/rpc/server");
 const { createValidators, schema } = require("../src/rpc/validate");
 
@@ -76,11 +76,13 @@ class Client {
   }
 }
 
-async function setup(t, { resolver = fakeResolver } = {}) {
+async function setup(t, { resolver } = {}) {
   const socketPath = tmpSocket();
   const engine = new FakeEngine();
-  const player = new Player({ engine, resolver });
-  const handle = await startServer({ player, library: fakeLibrary, socketPath });
+  const services = fakeServices();
+  const player = new Player({ engine, resolver: resolver ?? services.resolver });
+  const library = services.library;
+  const handle = await startServer({ player, library, socketPath });
   const clients = [];
   const connect = async () => {
     const c = new Client(socketPath);
@@ -92,7 +94,7 @@ async function setup(t, { resolver = fakeResolver } = {}) {
     clients.forEach((c) => c.close());
     await handle.close();
   });
-  return { socketPath, engine, player, connect };
+  return { socketPath, engine, player, library, apple: services.apple, connect };
 }
 
 test("ping and version", async (t) => {
@@ -297,35 +299,68 @@ test("player.set_mode validates and reports modes", async (t) => {
   await assert.rejects(c.call("player.set_mode", { repeat: "twice" }), { code: schema.errors.invalid_params });
 });
 
-test("library methods page through schema-valid results", async (t) => {
-  const { connect } = await setup(t);
+test("library methods serve the synced copy with sort, filter and search", async (t) => {
+  const { connect, library } = await setup(t);
   const c = await connect();
+  await c.call("system.subscribe", { topics: ["library"] });
+  assert.equal((await c.call("library.status")).counts.albums, 0);
+  await library.sync.full();
+  const changed = () => c.notifications.find((n) => n.method === "library.changed" && n.params.kinds.length);
+  for (let i = 0; i < 100 && !changed(); i++) await new Promise((r) => setTimeout(r, 10));
+  const note = changed();
+  assert.deepEqual(note.params.kinds, ["songs", "albums", "artists", "playlists"]);
+  const status = await c.call("library.status");
+  assert.deepEqual(status.counts, { songs: 90, albums: 30, artists: 6, playlists: 2 });
+  assert.equal(status.state, "idle");
   const first = await c.call("library.albums", { limit: 20 });
   assert.equal(first.items.length, 20);
   assert.equal(first.next, 20);
   assert.equal(first.total, 30);
-  const rest = await c.call("library.albums", { offset: first.next, limit: 20 });
-  assert.equal(rest.items.length, 10);
-  assert.equal(rest.next, null);
-  assert.equal((await c.call("library.artists", {})).items.length, 12);
-  const playlists = await c.call("library.playlists", {});
-  const detail = await c.call("library.playlist", { id: playlists.items[0].id });
-  assert.equal(detail.tracks.length, 5);
+  assert.equal(first.items[0].title, "Album 01");
+  const newest = await c.call("library.albums", { sort: "added_newest", limit: 1 });
+  assert.equal(newest.items[0].title, "Album 30");
+  const favs = await c.call("library.albums", { favourites_only: true, limit: 100 });
+  assert.equal(favs.total, 10);
+  assert.ok(favs.items.every((a) => a.favourite));
+  const byArtist = await c.call("library.songs", { sort: "artist", limit: 3 });
+  assert.deepEqual(byArtist.items.map((s) => s.artist), ["ABBA", "ABBA", "ABBA"]);
+  const artists = await c.call("library.artists", {});
+  assert.deepEqual(artists.items.map((a) => a.name), ["ABBA", "The Beatles", "Daft Punk", "Ólafur Arnalds", "the xx", "Zero 7"]);
+  const found = await c.call("library.search", { term: "olafur" });
+  assert.equal(found.artists[0].name, "Ólafur Arnalds");
+  assert.ok(found.songs.length > 0);
+  const playlist = await c.call("library.playlist", { id: "p.1" });
+  assert.equal(playlist.tracks.length, 5);
   await assert.rejects(c.call("library.playlist", { id: "p.99" }), { code: schema.errors.not_found });
-  await assert.rejects(c.call("library.albums", { limit: 101 }), { code: schema.errors.invalid_params });
+  await assert.rejects(c.call("library.albums", { limit: 501 }), { code: schema.errors.invalid_params });
+  await assert.rejects(c.call("library.albums", { sort: "colour" }), { code: schema.errors.invalid_params });
 });
 
-test("library detail methods and library uris in the queue", async (t) => {
-  const { connect } = await setup(t);
+test("library detail, uploads in the queue and favourites", async (t) => {
+  const { connect, library, apple } = await setup(t);
   const c = await connect();
+  await library.sync.full();
   const album = await c.call("library.album", { id: "l.4" });
   assert.equal(album.album.uri, "am:library-album:l.4");
-  assert.equal(album.tracks.length, 2);
+  assert.deepEqual(album.tracks.map((s) => s.uri), ["am:song:401", "am:song:402", "am:song:403"]);
   const artist = await c.call("library.artist", { id: "r.1" });
-  assert.equal(artist.albums[0].uri, "am:library-album:l.2");
-  await c.call("queue.add", { uris: ["am:library-song:i.42", "am:library-album:l.4"] });
+  assert.equal(artist.artist.name, "The Beatles");
+  assert.ok(artist.albums.every((a) => a.artist === "The Beatles"));
+  await c.call("queue.add", { uris: ["am:library-album:l.30", "am:library-song:i.402"] });
   const q = await c.call("queue.get");
-  assert.deepEqual(q.items.map((i) => i.uri), ["am:library-song:i.42", "am:song:401", "am:song:402"]);
-  assert.equal(q.items[0].library_id, "i.42");
-  await assert.rejects(c.call("queue.add", { uris: ["am:artist:1"] }), { code: schema.errors.not_found });
+  assert.deepEqual(q.items.map((i) => i.uri), [
+    "am:library-song:i.3001",
+    "am:library-song:i.3002",
+    "am:library-song:i.3003",
+    "am:song:402",
+  ]);
+  assert.equal((await c.call("library.album", { id: "l.4" })).album.favourite, false);
+  await c.call("library.set_favourite", { uri: "am:library-album:l.4", favourite: true });
+  assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/favorites", { "ids[albums]": "4" }]);
+  assert.equal((await c.call("library.album", { id: "l.4" })).album.favourite, true);
+  await c.call("library.set_favourite", { uri: "am:library-song:i.3001", favourite: true });
+  assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/favorites", { "ids[library-songs]": "i.3001" }]);
+  await assert.rejects(c.call("library.set_favourite", { uri: "am:artist:1", favourite: true }), {
+    code: schema.errors.not_found,
+  });
 });

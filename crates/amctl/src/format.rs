@@ -1,6 +1,6 @@
 use applemusicd_client::proto::{
-    ItemId, PlaybackState, PlayerStatus, QueueItem, QueueState, RepeatMode, SearchResults,
-    SeekParams,
+    ItemId, LibraryStatus, PlaybackState, PlayerStatus, QueueItem, QueueState, RepeatMode,
+    SearchResults, SeekParams, SyncState,
 };
 
 pub fn time(ms: u64) -> String {
@@ -99,6 +99,28 @@ pub fn search(r: &SearchResults) -> String {
     }
     if out.is_empty() {
         out = "no results\n".into();
+    }
+    out
+}
+
+pub fn library(s: &LibraryStatus) -> String {
+    let state = match s.state {
+        SyncState::Idle => "idle",
+        SyncState::Syncing => "syncing",
+        SyncState::SignedOut => "signed out",
+        SyncState::Error => "error",
+    };
+    let c = &s.counts;
+    let mut out = format!(
+        "library {state}, synced {}: {} songs, {} albums, {} artists, {} playlists\n",
+        s.synced_at.as_deref().unwrap_or("never"),
+        c.songs,
+        c.albums,
+        c.artists,
+        c.playlists
+    );
+    if let Some(e) = &s.error {
+        out += &format!("  error: {e}\n");
     }
     out
 }
