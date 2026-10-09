@@ -85,3 +85,8 @@ togglebutton.mode-on:checked {
 image.favourite-mark {
   color: var(--accent-color);
 }
+
+actionbar.player-bar > revealer > box {
+  padding-left: 12px;
+  padding-right: 12px;
+}

@@ -3,13 +3,17 @@ using Adw 1;
 
 template $AmPlayerBar: Adw.Bin {
   child: Gtk.ActionBar {
+    styles [
+      "player-bar",
+    ]
+
     [start]
     Gtk.Box {
       spacing: 12;
       valign: center;
 
       $AmCover cover {
-        size: 48;
+        size: 64;
       }
 
       Gtk.Box info_box {
