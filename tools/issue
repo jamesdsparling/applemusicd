@@ -179,6 +179,13 @@ def cmd_status(args):
     set_status(args.id, args.status, note)
 
 
+def cmd_priority(args):
+    for issue_id in args.ids:
+        meta, body, path = find(issue_id)
+        meta["priority"] = args.priority
+        dump(meta, body, path)
+
+
 def cmd_check(args):
     errors = validate()
     for e in errors:
@@ -213,6 +220,10 @@ def main():
     st.add_argument("status", choices=STATUSES)
     st.add_argument("commits", nargs="*")
     st.set_defaults(fn=cmd_status)
+    pr = sub.add_parser("priority")
+    pr.add_argument("priority", choices=PRIORITIES)
+    pr.add_argument("ids", type=int, nargs="+")
+    pr.set_defaults(fn=cmd_priority)
     c = sub.add_parser("check")
     c.set_defaults(fn=cmd_check)
     args = p.parse_args()
