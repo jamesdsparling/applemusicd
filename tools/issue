@@ -1,16 +1,38 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
 import datetime
+import fcntl
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "issues"
+
+def git(*args, cwd=None, check=True):
+    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and out.returncode:
+        sys.exit(f"git {' '.join(args)}: {out.stderr.strip()}")
+    return out.stdout.strip()
+
+
+HERE = Path(git("rev-parse", "--show-toplevel", cwd=Path(__file__).resolve().parent))
+COMMON = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=HERE))
+MAIN = COMMON.parent
+ROOT = MAIN / "issues"
 CLOSED = ROOT / "closed"
+LOCAL = HERE / "issues"
+IN_WORKTREE = HERE != MAIN
+WORKTREES = MAIN / ".claude" / "worktrees"
 TYPES = ["bug", "feature", "change", "chore"]
-STATUSES = ["open", "in-progress", "blocked", "done", "wontfix"]
+STATUSES = ["open", "in-progress", "blocked", "review", "merging", "done", "wontfix"]
 PRIORITIES = ["highest", "high", "normal", "low"]
+APPROVALS = ["required", "auto"]
+AUTOS = ["yes", "no"]
+NEEDS = ["playback"]
 FIELDS = ["id", "title", "type", "status", "area", "priority", "related", "created"]
+OPTIONAL = ["approval", "auto", "needs", "branch"]
 TEMPLATE = """## Report
 
 ## Repro / measurement
@@ -19,6 +41,47 @@ TEMPLATE = """## Report
 
 ## Resolution
 """
+
+
+def default_approval(meta):
+    gui = meta["area"].startswith("gtk/") and meta["type"] in ("change", "feature")
+    return "required" if gui else "auto"
+
+
+@contextlib.contextmanager
+def locked():
+    with open(COMMON / "am-issues.lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def dirty(paths):
+    rel = [str(p.relative_to(MAIN)) for p in paths]
+    return git("status", "--porcelain", "--", *rel, cwd=MAIN)
+
+
+def commit(paths, message):
+    rel = [str(p.relative_to(MAIN)) for p in paths]
+    git("add", "-A", "--", *rel, cwd=MAIN)
+    git("commit", "-q", "-m", message, "--", *rel, cwd=MAIN)
+
+
+@contextlib.contextmanager
+def writing(message, always=False):
+    with locked():
+        before = {p: p.read_bytes() for p in files()}
+        touched = []
+        yield touched
+        after = {p: p.read_bytes() for p in files()}
+        changed = sorted({p for p in before.keys() | after.keys() if before.get(p) != after.get(p)} | set(touched))
+        if changed and (always or IN_WORKTREE):
+            commit(changed, message() if callable(message) else message)
+
+
+def guard(*ids):
+    paths = [find(i)[2] for i in ids]
+    if (IN_WORKTREE or ARGS.cmd in ("claim", "ask", "answer")) and dirty(paths):
+        sys.exit(f"uncommitted changes in the main checkout: {dirty(paths)}")
 
 
 def slug(title):
@@ -54,34 +117,46 @@ def dump(meta, body, path):
         if key == "related":
             value = ", ".join(str(x) for x in sorted(set(value)))
         lines.append(f"{key}: {value}".rstrip())
+    for key in OPTIONAL:
+        if meta.get(key):
+            lines.append(f"{key}: {meta[key]}")
     path.write_text("---\n" + "\n".join(lines) + "\n---\n" + body)
 
 
-def every():
-    files = sorted(ROOT.glob("*.md")) + sorted(CLOSED.glob("*.md"))
-    return [parse(p) for p in files]
+def files(root=ROOT):
+    return sorted(root.glob("*.md")) + sorted((root / "closed").glob("*.md"))
 
 
-def find(issue_id):
-    for meta, body, path in every():
+def every(root=ROOT):
+    return [parse(p) for p in files(root)]
+
+
+def find(issue_id, root=ROOT):
+    for meta, body, path in every(root):
         if meta["id"] == issue_id:
             return meta, body, path
     sys.exit(f"no issue {issue_id}")
 
 
-def validate():
+def validate(root=LOCAL):
     errors = []
     seen = {}
     try:
-        issues = every()
+        issues = every(root)
     except ValueError as e:
         return [str(e)]
     ids = {m["id"] for m, _, _ in issues}
     for meta, _, path in issues:
-        where = path.relative_to(ROOT.parent)
+        where = path.relative_to(root.parent)
         for key in FIELDS:
             if key != "related" and not str(meta.get(key, "")).strip():
                 errors.append(f"{where}: missing {key}")
+        unknown = set(meta) - set(FIELDS) - set(OPTIONAL)
+        if unknown:
+            errors.append(f"{where}: unknown fields {sorted(unknown)}")
+        for key, allowed in (("approval", APPROVALS), ("auto", AUTOS), ("needs", NEEDS)):
+            if meta.get(key) and meta[key] not in allowed:
+                errors.append(f"{where}: {key} {meta[key]!r} not in {allowed}")
         if meta["id"] in seen:
             errors.append(f"{where}: duplicate id {meta['id']} (also {seen[meta['id']]})")
         seen[meta["id"]] = where
@@ -91,7 +166,7 @@ def validate():
             if meta.get(key) not in allowed:
                 errors.append(f"{where}: {key} {meta.get(key)!r} not in {allowed}")
         closed = meta.get("status") in ("done", "wontfix")
-        if closed != (path.parent == CLOSED):
+        if closed != (path.parent.name == "closed"):
             errors.append(f"{where}: status {meta.get('status')} but file is in {path.parent.name}/")
         for other in meta["related"]:
             if other not in ids:
@@ -101,7 +176,13 @@ def validate():
 
 def cmd_new(args):
     ROOT.mkdir(exist_ok=True)
-    next_id = max([m["id"] for m, _, _ in every()] + [0]) + 1
+    with writing(lambda: f"File #{next_id}: {args.title}") as touched:
+        guard(*(args.related or []))
+        next_id = max([m["id"] for m, _, _ in every()] + [0]) + 1
+        new(args, next_id, touched)
+
+
+def new(args, next_id, touched):
     meta = {
         "id": next_id,
         "title": args.title,
@@ -112,11 +193,13 @@ def cmd_new(args):
         "related": args.related or [],
         "created": datetime.date.today().isoformat(),
     }
+    meta["approval"] = args.approval or default_approval(meta)
     path = ROOT / f"{next_id:04d}-{slug(args.title)}.md"
     dump(meta, TEMPLATE, path)
+    touched.append(path)
     for other in meta["related"]:
         link(other, next_id)
-    print(path.relative_to(ROOT.parent))
+    print(path.relative_to(MAIN))
 
 
 def link(a, b):
@@ -128,11 +211,12 @@ def link(a, b):
 
 def cmd_relate(args):
     group = args.ids
-    for a in group:
-        for b in group:
-            if a != b:
-                find(b)
-                link(a, b)
+    with writing(f"Relate {', '.join(f'#{i}' for i in group)}"):
+        guard(*group)
+        for a in group:
+            for b in group:
+                if a != b:
+                    link(a, b)
 
 
 def cmd_ls(args):
@@ -152,42 +236,130 @@ def cmd_ls(args):
     rows.sort(key=lambda m: (order.get(m["priority"], 9), m["id"]))
     for m in rows:
         rel = " ~" + ",".join(map(str, m["related"])) if m["related"] else ""
-        print(f"{m['id']:>4} {m['priority']:<7} {m['status']:<11} {m['type']:<7} {m['area']:<14} {m['title']}{rel}")
+        flags = "".join(f" [{k}:{m[k]}]" for k in ("approval", "auto", "needs") if m.get(k) and m[k] != "yes")
+        if m.get("approval") == "auto":
+            flags = flags.replace(" [approval:auto]", "")
+        print(f"{m['id']:>4} {m['priority']:<7} {m['status']:<11} {m['type']:<7} {m['area']:<14} {m['title']}{rel}{flags}")
+
+
+def own_issue():
+    branch = git("branch", "--show-current", cwd=HERE)
+    m = re.fullmatch(r"issue/(\d+)", branch)
+    return int(m.group(1)) if m else None
 
 
 def cmd_show(args):
-    print(find(args.id)[2].read_text(), end="")
+    root = LOCAL if args.id == own_issue() else ROOT
+    print(find(args.id, root)[2].read_text(), end="")
 
 
-def set_status(issue_id, status, note=None):
+def append(body, section, lines):
+    lines = "\n".join(lines)
+    head = f"## {section}\n"
+    if head not in body:
+        return body.rstrip("\n") + f"\n\n{head}\n{lines}\n"
+    start = body.index(head) + len(head)
+    nxt = body.find("\n## ", start)
+    end = len(body) if nxt < 0 else nxt + 1
+    chunk = body[start:end].rstrip("\n")
+    chunk = (chunk + "\n" if chunk.strip() else "\n") + lines + "\n"
+    if nxt >= 0:
+        chunk += "\n"
+    return body[:start] + chunk + body[end:]
+
+
+def set_status(issue_id, status, commits=(), quiet=False, **fields):
     meta, body, path = find(issue_id)
     meta["status"] = status
-    if note:
-        body = body.rstrip("\n") + "\n" + note + "\n"
+    meta.update(fields)
+    if commits:
+        body = append(body, "Resolution", [f"- {c}" for c in commits])
     target = (CLOSED if status in ("done", "wontfix") else ROOT) / path.name
     target.parent.mkdir(exist_ok=True)
     dump(meta, body, target)
     if target != path:
         path.unlink()
-    print(target.relative_to(ROOT.parent))
+    if not quiet:
+        print(target.relative_to(MAIN))
+    return path, target
 
 
 def cmd_status(args):
-    note = None
-    if args.commits:
-        note = "\n".join(f"- {c}" for c in args.commits)
-    set_status(args.id, args.status, note)
+    with writing(f"#{args.id}: {args.status.capitalize()}"):
+        guard(args.id)
+        set_status(args.id, args.status, args.commits)
 
 
 def cmd_priority(args):
-    for issue_id in args.ids:
-        meta, body, path = find(issue_id)
-        meta["priority"] = args.priority
-        dump(meta, body, path)
+    with writing(f"Priority {args.priority} for {', '.join(f'#{i}' for i in args.ids)}"):
+        guard(*args.ids)
+        for issue_id in args.ids:
+            meta, body, path = find(issue_id)
+            meta["priority"] = args.priority
+            dump(meta, body, path)
+
+
+def cmd_set(args):
+    key, _, value = args.field.partition("=")
+    allowed = {"approval": APPROVALS, "auto": AUTOS, "needs": NEEDS + [""]}
+    if key not in allowed or value not in allowed[key]:
+        sys.exit(f"usage: set <id> {' | '.join(f'{k}={'|'.join(v)}' for k, v in allowed.items())}")
+    with writing(f"Set {key}={value} on {', '.join(f'#{i}' for i in args.ids)}"):
+        guard(*args.ids)
+        for issue_id in args.ids:
+            meta, body, path = find(issue_id)
+            if IN_WORKTREE and key == "approval" and meta.get("approval") == "required" and value != "required":
+                sys.exit("workers cannot drop the approval requirement")
+            meta[key] = value
+            dump(meta, body, path)
+
+
+def branch_exists(name):
+    return bool(git("branch", "--list", name, cwd=MAIN))
+
+
+def cmd_claim(args):
+    branch = f"issue/{args.id}"
+    tree = WORKTREES / f"issue-{args.id}"
+    with writing(f"#{args.id}: Claim", always=True):
+        guard(args.id)
+        meta, _, _ = find(args.id)
+        if meta["status"] in ("done", "wontfix"):
+            sys.exit(f"#{args.id} is {meta['status']}")
+        if meta.get("branch") and meta["branch"] != branch:
+            sys.exit(f"#{args.id} is on {meta['branch']}")
+        if meta["status"] not in ("open", "blocked") and meta.get("branch"):
+            sys.exit(f"#{args.id} is already {meta['status']} on {meta['branch']}")
+        set_status(args.id, "in-progress", quiet=True, branch=branch)
+    if tree.exists():
+        print(tree)
+        return
+    if branch_exists(branch):
+        git("worktree", "add", "-q", str(tree), branch, cwd=MAIN)
+    else:
+        git("worktree", "add", "-q", "-b", branch, str(tree), "master", cwd=MAIN)
+    print(tree)
+
+
+def cmd_ask(args):
+    with writing(f"#{args.id}: Ask James", always=True):
+        guard(args.id)
+        meta, body, path = find(args.id)
+        meta["status"] = "blocked"
+        dump(meta, append(body, "Questions", [f"- Q: {q}" for q in args.text]), path)
+
+
+def cmd_answer(args):
+    with writing(f"#{args.id}: Answer", always=True):
+        guard(args.id)
+        meta, body, path = find(args.id)
+        if meta["status"] == "blocked":
+            meta["status"] = "open"
+        dump(meta, append(body, "Questions", [f"- A: {a}" for a in args.text]), path)
 
 
 def cmd_check(args):
-    errors = validate()
+    errors = validate(Path(args.root) if args.root else LOCAL)
     for e in errors:
         print(e)
     sys.exit(1 if errors else 0)
@@ -202,6 +374,7 @@ def main():
     n.add_argument("--area", required=True)
     n.add_argument("--priority", choices=PRIORITIES, default="normal")
     n.add_argument("--related", type=int, nargs="*")
+    n.add_argument("--approval", choices=APPROVALS)
     n.set_defaults(fn=cmd_new)
     r = sub.add_parser("relate")
     r.add_argument("ids", type=int, nargs="+")
@@ -224,10 +397,24 @@ def main():
     pr.add_argument("priority", choices=PRIORITIES)
     pr.add_argument("ids", type=int, nargs="+")
     pr.set_defaults(fn=cmd_priority)
+    se = sub.add_parser("set")
+    se.add_argument("field", metavar="key=value")
+    se.add_argument("ids", type=int, nargs="+")
+    se.set_defaults(fn=cmd_set)
+    cl = sub.add_parser("claim")
+    cl.add_argument("id", type=int)
+    cl.set_defaults(fn=cmd_claim)
+    for name, fn in (("ask", cmd_ask), ("answer", cmd_answer)):
+        q = sub.add_parser(name)
+        q.add_argument("id", type=int)
+        q.add_argument("text", nargs="+")
+        q.set_defaults(fn=fn)
     c = sub.add_parser("check")
+    c.add_argument("--root")
     c.set_defaults(fn=cmd_check)
-    args = p.parse_args()
-    args.fn(args)
+    global ARGS
+    ARGS = p.parse_args()
+    ARGS.fn(ARGS)
 
 
 if __name__ == "__main__":
