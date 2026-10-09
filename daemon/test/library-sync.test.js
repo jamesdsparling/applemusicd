@@ -25,6 +25,14 @@ test("sort keys ignore case, accents, leading punctuation and a leading 'the' fo
   assert.equal(ftsQuery("  !! "), null);
 });
 
+test("catalog id lookups use an index", () => {
+  const db = new LibraryDb();
+  for (const table of ["songs", "albums", "artists"]) {
+    const plan = db.db.prepare(`explain query plan select * from ${table} where catalog_id = ?`).all("1");
+    assert.match(plan.map((r) => r.detail).join(" "), /USING INDEX/, table);
+  }
+});
+
 test("a full sync fills every collection and reports what changed", async () => {
   const { db, sync, events } = setup();
   assert.deepEqual(await sync.full(), ["songs", "albums", "artists", "playlists"]);

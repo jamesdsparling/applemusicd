@@ -24,6 +24,12 @@ create virtual table if not exists search using fts5(
   kind unindexed, ref unindexed, title, artist, album, tokenize = 'unicode61 remove_diacritics 2');
 `;
 
+const INDEXES = `
+create index if not exists songs_catalog on songs(catalog_id);
+create index if not exists albums_catalog on albums(catalog_id);
+create index if not exists artists_catalog on artists(catalog_id);
+`;
+
 function sortKey(s, { article = false } = {}) {
   let k = (s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   k = k.replace(/^[^\p{L}\p{N}]+/u, "");
@@ -128,6 +134,17 @@ class LibraryDb {
       this.db.exec(SCHEMA);
       this.db.exec(`pragma user_version = ${SCHEMA_VERSION}`);
     }
+    this.db.exec(INDEXES);
+    this.statements = new Map();
+  }
+
+  stmt(sql) {
+    let s = this.statements.get(sql);
+    if (!s) {
+      s = this.db.prepare(sql);
+      this.statements.set(sql, s);
+    }
+    return s;
   }
 
   close() {
@@ -147,22 +164,22 @@ class LibraryDb {
   }
 
   getMeta(key) {
-    return this.db.prepare("select value from meta where key = ?").get(key)?.value ?? null;
+    return this.stmt("select value from meta where key = ?").get(key)?.value ?? null;
   }
 
   setMeta(key, value) {
-    this.db.prepare("insert into meta(key, value) values (?, ?) on conflict(key) do update set value = excluded.value").run(key, String(value));
+    this.stmt("insert into meta(key, value) values (?, ?) on conflict(key) do update set value = excluded.value").run(key, String(value));
   }
 
   count(table) {
-    return Number(this.db.prepare(`select count(*) as n from ${table}`).get().n);
+    return Number(this.stmt(`select count(*) as n from ${table}`).get().n);
   }
 
   replaceSongs(songs) {
     this.transaction(() => {
       this.db.exec("delete from songs; delete from search where kind = 'song';");
-      const ins = this.db.prepare(`insert into songs values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-      const fts = this.db.prepare(`insert into search(kind, ref, title, artist, album) values ('song', ?, ?, ?, ?)`);
+      const ins = this.stmt(`insert into songs values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const fts = this.stmt(`insert into search(kind, ref, title, artist, album) values ('song', ?, ?, ?, ?)`);
       for (const s of songs) {
         ins.run(
           s.library_id, s.catalog_id, s.title, s.artist, s.album, s.library_album_id, s.library_artist_id,
@@ -177,8 +194,8 @@ class LibraryDb {
   replaceAlbums(albums) {
     this.transaction(() => {
       this.db.exec("delete from albums; delete from search where kind = 'album';");
-      const ins = this.db.prepare(`insert into albums values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-      const fts = this.db.prepare(`insert into search(kind, ref, title, artist, album) values ('album', ?, ?, ?, '')`);
+      const ins = this.stmt(`insert into albums values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const fts = this.stmt(`insert into search(kind, ref, title, artist, album) values ('album', ?, ?, ?, '')`);
       for (const a of albums) {
         ins.run(
           a.library_id, a.catalog_id, a.title, a.artist, a.library_artist_id, a.artwork_url, a.release_date,
@@ -193,8 +210,8 @@ class LibraryDb {
   replaceArtists(artists) {
     this.transaction(() => {
       this.db.exec("delete from artists; delete from search where kind = 'artist';");
-      const ins = this.db.prepare(`insert into artists values (?,?,?,?,?,?)`);
-      const fts = this.db.prepare(`insert into search(kind, ref, title, artist, album) values ('artist', ?, '', ?, '')`);
+      const ins = this.stmt(`insert into artists values (?,?,?,?,?,?)`);
+      const fts = this.stmt(`insert into search(kind, ref, title, artist, album) values ('artist', ?, '', ?, '')`);
       for (const a of artists) {
         ins.run(a.library_id, a.catalog_id, a.name, a.artwork_url, sortKey(a.name, { article: true }), int(a.favourite));
         fts.run(a.library_id, a.name);
@@ -205,34 +222,34 @@ class LibraryDb {
   replacePlaylists(playlists) {
     this.transaction(() => {
       this.db.exec("delete from playlists");
-      const ins = this.db.prepare(`insert into playlists values (?,?,?,?,?,?)`);
+      const ins = this.stmt(`insert into playlists values (?,?,?,?,?,?)`);
       playlists.forEach((p, i) => ins.run(p.library_id, p.name, p.description, p.artwork_url, i, sortKey(p.name)));
     });
   }
 
   setFavourites(table, ids, favourite) {
-    const upd = this.db.prepare(`update ${table} set favourite = ? where library_id = ?`);
+    const upd = this.stmt(`update ${table} set favourite = ? where library_id = ?`);
     this.transaction(() => {
       for (const id of ids) upd.run(int(favourite), id);
     });
   }
 
   favouriteIds(table) {
-    return new Set(this.db.prepare(`select library_id from ${table} where favourite = 1`).all().map((r) => r.library_id));
+    return new Set(this.stmt(`select library_id from ${table} where favourite = 1`).all().map((r) => r.library_id));
   }
 
   idsForCatalog(table, catalogId) {
-    return this.db.prepare(`select library_id from ${table} where catalog_id = ?`).all(catalogId).map((r) => r.library_id);
+    return this.stmt(`select library_id from ${table} where catalog_id = ?`).all(catalogId).map((r) => r.library_id);
   }
 
   topIds(table, order, n) {
-    return this.db.prepare(`select library_id from ${table} order by ${order} limit ?`).all(n).map((r) => r.library_id);
+    return this.stmt(`select library_id from ${table} order by ${order} limit ?`).all(n).map((r) => r.library_id);
   }
 
   page(table, map, { where = "", args = [], order, offset = 0, limit = 50 }) {
     const filter = where ? `where ${where}` : "";
-    const total = Number(this.db.prepare(`select count(*) as n from ${table} ${filter}`).get(...args).n);
-    const rows = this.db.prepare(`select * from ${table} ${filter} order by ${order} limit ? offset ?`).all(...args, limit, offset);
+    const total = Number(this.stmt(`select count(*) as n from ${table} ${filter}`).get(...args).n);
+    const rows = this.stmt(`select * from ${table} ${filter} order by ${order} limit ? offset ?`).all(...args, limit, offset);
     return { items: rows.map(map), next: offset + rows.length < total ? offset + rows.length : null, total };
   }
 
@@ -268,13 +285,13 @@ class LibraryDb {
   }
 
   song(id) {
-    const r = this.db.prepare("select * from songs where library_id = ?").get(id);
+    const r = this.stmt("select * from songs where library_id = ?").get(id);
     return r ? songRow(r) : null;
   }
 
   songsByCatalog(ids) {
     const out = new Map();
-    const q = this.db.prepare("select * from songs where catalog_id = ? limit 1");
+    const q = this.stmt("select * from songs where catalog_id = ? limit 1");
     for (const id of ids) {
       const r = q.get(id);
       if (r) out.set(id, songRow(r));
@@ -284,13 +301,13 @@ class LibraryDb {
 
   row(table, id) {
     const map = { songs: songRow, albums: albumRow, artists: artistRow }[table];
-    const r = this.db.prepare(`select * from ${table} where library_id = ?`).get(id);
+    const r = this.stmt(`select * from ${table} where library_id = ?`).get(id);
     return r ? map(r) : null;
   }
 
   byCatalog(table, catalogId) {
     const map = { songs: songRow, albums: albumRow, artists: artistRow }[table];
-    const r = this.db.prepare(`select * from ${table} where catalog_id = ? limit 1`).get(catalogId);
+    const r = this.stmt(`select * from ${table} where catalog_id = ? limit 1`).get(catalogId);
     return r ? map(r) : null;
   }
 
@@ -298,37 +315,35 @@ class LibraryDb {
     const kind = { songs: "song", albums: "album", artists: "artist" }[table];
     this.transaction(() => {
       for (const id of ids) {
-        this.db.prepare(`delete from ${table} where library_id = ?`).run(id);
-        this.db.prepare("delete from search where kind = ? and ref = ?").run(kind, id);
+        this.stmt(`delete from ${table} where library_id = ?`).run(id);
+        this.stmt("delete from search where kind = ? and ref = ?").run(kind, id);
         if (table === "albums") {
-          const songs = this.db.prepare("select library_id from songs where library_album_id = ?").all(id);
-          for (const s of songs) this.db.prepare("delete from search where kind = 'song' and ref = ?").run(s.library_id);
-          this.db.prepare("delete from songs where library_album_id = ?").run(id);
+          const songs = this.stmt("select library_id from songs where library_album_id = ?").all(id);
+          for (const s of songs) this.stmt("delete from search where kind = 'song' and ref = ?").run(s.library_id);
+          this.stmt("delete from songs where library_album_id = ?").run(id);
         }
       }
     });
   }
 
   albumByCatalog(catalogId) {
-    const r = this.db.prepare("select * from albums where catalog_id = ? limit 1").get(catalogId);
+    const r = this.stmt("select * from albums where catalog_id = ? limit 1").get(catalogId);
     return r ? albumRow(r) : null;
   }
 
   album(id) {
-    const r = this.db.prepare("select * from albums where library_id = ?").get(id);
+    const r = this.stmt("select * from albums where library_id = ?").get(id);
     if (!r) return null;
-    const tracks = this.db
-      .prepare("select * from songs where library_album_id = ? order by coalesce(disc_number, 1), track_number, sort_title")
+    const tracks = this.stmt("select * from songs where library_album_id = ? order by coalesce(disc_number, 1), track_number, sort_title")
       .all(id)
       .map(songRow);
     return { album: albumRow(r), tracks };
   }
 
   artist(id) {
-    const r = this.db.prepare("select * from artists where library_id = ?").get(id);
+    const r = this.stmt("select * from artists where library_id = ?").get(id);
     if (!r) return null;
-    const albums = this.db
-      .prepare("select * from albums where library_artist_id = ? order by release_date desc, sort_title")
+    const albums = this.stmt("select * from albums where library_artist_id = ? order by release_date desc, sort_title")
       .all(id)
       .map(albumRow);
     return { artist: artistRow(r), albums };
@@ -338,8 +353,7 @@ class LibraryDb {
     const q = ftsQuery(term);
     if (!q) return { songs: [], albums: [], artists: [] };
     const hits = (kind, table, map) =>
-      this.db
-        .prepare(
+      this.stmt(
           `select t.* from search s join ${table} t on t.library_id = s.ref
            where search match ? and s.kind = ? order by rank limit ?`,
         )

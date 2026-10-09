@@ -146,14 +146,15 @@ class MirrorLibrary extends EventEmitter {
   }
 
   async expand(parsed) {
-    const missing = parsed.filter((p) => (p.kind === "library-song" ? !this.db.song(p.id) : !this.db.album(p.id)));
+    const local = parsed.map((p) => {
+      if (p.kind !== "library-song") return this.db.album(p.id)?.tracks ?? null;
+      const song = this.db.song(p.id);
+      return song ? [song] : null;
+    });
+    const missing = parsed.filter((_, i) => !local[i]);
     const live = missing.length ? await this.live.expand(missing) : [];
     let li = 0;
-    return parsed.map((p) => {
-      const local = p.kind === "library-song" ? this.db.song(p.id) : this.db.album(p.id)?.tracks;
-      if (local) return p.kind === "library-song" ? [local] : local;
-      return live[li++];
-    });
+    return local.map((tracks) => tracks ?? live[li++]);
   }
 
   target(uri, kinds) {
