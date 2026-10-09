@@ -33,8 +33,6 @@ mod imp {
         #[property(get)]
         pub artist: RefCell<String>,
         #[property(get)]
-        pub album: RefCell<String>,
-        #[property(get)]
         pub artwork_url: RefCell<String>,
         #[property(get)]
         pub position_ms: Cell<u64>,
@@ -201,12 +199,6 @@ impl Player {
             artist,
             notify_artist,
             item.map(|i| i.artist.clone()).unwrap_or_default()
-        );
-        update!(
-            self,
-            album,
-            notify_album,
-            item.and_then(|i| i.album.clone()).unwrap_or_default()
         );
         update!(
             self,

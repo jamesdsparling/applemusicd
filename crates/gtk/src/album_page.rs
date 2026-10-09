@@ -46,8 +46,6 @@ mod imp {
         pub syncing: std::cell::Cell<bool>,
         #[template_child]
         pub tracks_box: TemplateChild<gtk::Box>,
-        #[template_child]
-        pub copyright_label: TemplateChild<gtk::Label>,
         pub request: Request,
     }
 

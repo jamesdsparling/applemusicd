@@ -3,7 +3,7 @@ use std::cell::OnceCell;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::LibraryQuery;
-use gtk::{gio, glib};
+use gtk::glib;
 
 use crate::application::{Application, connected};
 use crate::menus;
@@ -45,7 +45,6 @@ mod imp {
     #[derive(Default)]
     pub struct SongsView {
         pub model: OnceCell<PagedModel>,
-        pub settings: OnceCell<gio::Settings>,
     }
 
     #[glib::object_subclass]
@@ -82,7 +81,7 @@ glib::wrapper! {
 
 impl SongsView {
     fn query(&self) -> LibraryQuery {
-        let s = self.imp().settings.get().unwrap();
+        let s = settings();
         LibraryQuery {
             sort: Some(library_sort(&s.string("song-sort"))),
             favourites_only: s.boolean("song-favourites"),
@@ -92,7 +91,6 @@ impl SongsView {
 
     fn setup(&self) {
         let imp = self.imp();
-        let _ = imp.settings.set(settings());
         let model = PagedModel::new(placeholder);
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(|_, item| {
@@ -150,14 +148,11 @@ impl SongsView {
 
         for key in ["song-sort", "song-favourites"] {
             let this = self.downgrade();
-            imp.settings
-                .get()
-                .unwrap()
-                .connect_changed(Some(key), move |_, _| {
-                    if let Some(this) = this.upgrade() {
-                        this.reload_when_visible();
-                    }
-                });
+            settings().connect_changed(Some(key), move |_, _| {
+                if let Some(this) = this.upgrade() {
+                    this.reload_when_visible();
+                }
+            });
         }
         let this = self.downgrade();
         Application::default()

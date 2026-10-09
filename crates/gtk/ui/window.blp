@@ -177,14 +177,12 @@ template $AmWindow: Adw.ApplicationWindow {
 
                     Gtk.StackPage {
                       name: "search";
-                      title: _("Search");
 
                       child: $AmSearchPage search_page {};
                     }
 
                     Gtk.StackPage {
                       name: "recent";
-                      title: _("Recently Added");
 
                       child: $AmLibraryGrid {
                         recent: true;
@@ -193,7 +191,6 @@ template $AmWindow: Adw.ApplicationWindow {
 
                     Gtk.StackPage {
                       name: "artists";
-                      title: _("Artists");
 
                       child: $AmLibrarySplit artists_split {
                         kind: "artists";
@@ -202,7 +199,6 @@ template $AmWindow: Adw.ApplicationWindow {
 
                     Gtk.StackPage {
                       name: "albums";
-                      title: _("Albums");
 
                       child: $AmLibraryGrid {
                         recent: false;
@@ -211,14 +207,12 @@ template $AmWindow: Adw.ApplicationWindow {
 
                     Gtk.StackPage {
                       name: "songs";
-                      title: _("Songs");
 
                       child: $AmSongsView {};
                     }
 
                     Gtk.StackPage {
                       name: "playlists";
-                      title: _("Playlists");
 
                       child: $AmLibrarySplit playlists_split {
                         kind: "playlists";
@@ -227,7 +221,6 @@ template $AmWindow: Adw.ApplicationWindow {
 
                     Gtk.StackPage {
                       name: "queue";
-                      title: _("Queue");
 
                       child: $AmQueuePage {};
                     }

@@ -17,14 +17,6 @@ pub struct Coalesce<T> {
     inner: Rc<Inner<T>>,
 }
 
-impl<T> Clone for Coalesce<T> {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-        }
-    }
-}
-
 impl<T: 'static> Coalesce<T> {
     pub fn new<F: Future<Output = ()> + 'static>(send: impl Fn(T) -> F + 'static) -> Self {
         Self {

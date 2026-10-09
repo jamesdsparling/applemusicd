@@ -48,7 +48,7 @@ template $AmAlbumPage: Adw.NavigationPage {
               margin-start: 12;
               margin-end: 12;
 
-              Gtk.FlowBox header {
+              Gtk.FlowBox {
                 selection-mode: none;
 
                 styles [
@@ -168,17 +168,6 @@ template $AmAlbumPage: Adw.NavigationPage {
               Gtk.Box tracks_box {
                 orientation: vertical;
                 spacing: 12;
-              }
-
-              Gtk.Label copyright_label {
-                xalign: 0;
-                wrap: true;
-                visible: false;
-
-                styles [
-                  "dim-label",
-                  "caption",
-                ]
               }
             };
           };

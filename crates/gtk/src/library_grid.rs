@@ -1,9 +1,9 @@
-use std::cell::{OnceCell, RefCell};
+use std::cell::OnceCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::{Album, LibraryQuery};
-use gtk::{gio, glib};
+use gtk::glib;
 
 use crate::application::{Application, connected};
 use crate::model::Item;
@@ -27,8 +27,6 @@ mod imp {
         #[property(get, set, construct_only)]
         pub recent: std::cell::Cell<bool>,
         pub model: OnceCell<PagedModel>,
-        pub settings: OnceCell<gio::Settings>,
-        pub grid: RefCell<Option<gtk::GridView>>,
     }
 
     #[glib::object_subclass]
@@ -138,7 +136,6 @@ impl LibraryGrid {
         self.set_child(Some(&status.stack));
         status.follow(&model);
         let _ = imp.model.set(model);
-        imp.grid.replace(Some(grid));
 
         let s = settings();
         for key in ["album-sort", "album-favourites"] {
@@ -151,7 +148,6 @@ impl LibraryGrid {
                 }
             });
         }
-        let _ = imp.settings.set(s);
 
         let this = self.downgrade();
         Application::default()
@@ -179,7 +175,7 @@ impl LibraryGrid {
                 ..Default::default()
             }
         } else {
-            let s = imp.settings.get().unwrap();
+            let s = settings();
             LibraryQuery {
                 sort: Some(library_sort(&s.string("album-sort"))),
                 favourites_only: s.boolean("album-favourites"),

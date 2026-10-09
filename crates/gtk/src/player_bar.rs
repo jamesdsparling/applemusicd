@@ -42,8 +42,6 @@ mod imp {
         #[template_child]
         pub progress: TemplateChild<gtk::Adjustment>,
         #[template_child]
-        pub volume_button: TemplateChild<gtk::ScaleButton>,
-        #[template_child]
         pub shuffle_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub info_box: TemplateChild<gtk::Box>,

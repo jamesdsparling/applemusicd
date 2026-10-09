@@ -49,7 +49,6 @@ mod imp {
         pub collapsed: Cell<bool>,
         pub kind: Cell<Kind>,
         pub model: PagedModel,
-        pub settings: OnceCell<gtk::gio::Settings>,
         pub split: OnceCell<adw::OverlaySplitView>,
         pub artist_view: OnceCell<ArtistView>,
         pub playlist_view: OnceCell<PlaylistView>,
@@ -107,10 +106,6 @@ glib::wrapper! {
 }
 
 impl LibrarySplit {
-    pub fn split(&self) -> adw::OverlaySplitView {
-        self.imp().split.get().unwrap().clone()
-    }
-
     fn setup(&self) {
         let imp = self.imp();
         let kind = imp.kind.get();
@@ -246,13 +241,11 @@ impl LibrarySplit {
         };
         if kind == Kind::Artists {
             let this = self.downgrade();
-            let s = settings();
-            s.connect_changed(Some("artist-favourites"), move |_, _| {
+            settings().connect_changed(Some("artist-favourites"), move |_, _| {
                 if let Some(this) = this.upgrade() {
                     this.reload_when_visible();
                 }
             });
-            let _ = self.imp().settings.set(s);
         }
         let library = Application::default().library();
         match kind {

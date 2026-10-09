@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::{Album, Artist};
 use gtk::glib;
@@ -20,7 +18,6 @@ mod imp {
         pub cover: Cover,
         pub title: gtk::Label,
         pub subtitle: gtk::Label,
-        pub size: Cell<i32>,
         pub menu: std::cell::RefCell<Option<MenuFn>>,
         pub star: gtk::Image,
         pub title_row: gtk::Box,
@@ -81,7 +78,6 @@ impl Tile {
     pub fn empty(size: i32, circular: bool) -> Self {
         let tile: Self = glib::Object::new();
         let imp = tile.imp();
-        imp.size.set(size);
         imp.cover.set_size(size);
         imp.title_clamp.set_maximum_size(size);
         imp.title_clamp.set_tightening_threshold(size);
