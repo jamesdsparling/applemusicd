@@ -162,6 +162,7 @@ mod tests {
                 track_number: None,
                 disc_number: None,
                 favourite: None,
+                in_library: None,
             },
         }
     }

@@ -330,8 +330,17 @@ impl Client {
             .await
     }
 
-    pub async fn library_artists(&self, page: PageParams) -> Result<Page<Artist>, Error> {
-        self.call::<methods::LibraryArtists>(page).await
+    pub async fn library_artists(&self, query: LibraryQuery) -> Result<Page<Artist>, Error> {
+        self.call::<methods::LibraryArtists>(query).await
+    }
+
+    pub async fn set_in_library(
+        &self,
+        uri: String,
+        in_library: bool,
+    ) -> Result<InLibraryResult, Error> {
+        self.call::<methods::LibrarySetInLibrary>(InLibraryParams { uri, in_library })
+            .await
     }
 
     pub async fn library_playlists(&self, page: PageParams) -> Result<Page<Playlist>, Error> {

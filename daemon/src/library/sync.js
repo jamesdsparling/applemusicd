@@ -62,6 +62,7 @@ function artistRecord(item) {
     catalog_id: catalog?.id ?? null,
     name: a.name ?? catalog?.attributes?.name ?? item.id,
     artwork_url: catalog?.attributes?.artwork?.url ?? null,
+    favourite: bool(a.inFavorites),
   };
 }
 
@@ -94,7 +95,7 @@ const SOURCES = {
   },
   artists: {
     path: "/v1/me/library/artists",
-    query: { include: "catalog" },
+    query: { include: "catalog", extend: "inFavorites" },
     map: artistRecord,
     replace: (db, rows) => db.replaceArtists(rows),
     table: "artists",
@@ -298,7 +299,8 @@ class LibrarySync extends EventEmitter {
     return this.run("check", async () => {
       const changed = [];
       for (const kind of KINDS) if ((await this.stale(kind)) && (await this.syncKind(kind))) changed.push(kind);
-      for (const kind of ["albums", "songs"]) if (!changed.includes(kind) && (await this.favourites(kind))) changed.push(kind);
+      for (const kind of ["albums", "songs", "artists"])
+        if (!changed.includes(kind) && (await this.favourites(kind))) changed.push(kind);
       this.db.setMeta("synced_at", this.now());
       return changed;
     });

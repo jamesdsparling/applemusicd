@@ -44,6 +44,19 @@ The engine pins `mk.bitrate = PlaybackBitrate.HIGH` (256 kbps AAC, `*.rmhq.aac.w
 - Read: `inFavorites` attribute on library and catalog resources when extended; `filter[inFavorites]=true`
   works on library songs as well as albums.
 
+## Adding and removing library items
+
+- Add: `POST amp-api /v1/me/library?ids[songs]=<catalog id>` (also `ids[albums]`); 202, and the song is listed
+  first in `/v1/me/library/songs?sort=-dateAdded` straight away.
+- Remove: `DELETE amp-api /v1/me/library/songs/<library id>` (or `albums/<l.…>`); a direct read of the library id
+  returns `NOT_FOUND` right after.
+- `relate[songs]=library` on catalog songs does not report library membership; use the local copy instead.
+
+## Artists
+
+- Library artists accept `extend=inFavorites` and `filter[inFavorites]=true` (no `meta.total` on the filtered list).
+- Catalog artists accept `extend=inFavorites`; favourite them with `POST/DELETE /v1/me/favorites?ids[artists]=<catalog id>`.
+
 ## Sync
 
 There is no incremental change feed. Cider re-lists the whole library with parallel 100-item pages,

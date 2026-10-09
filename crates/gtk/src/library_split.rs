@@ -2,7 +2,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use applemusicd_client::proto::{Artist, PageParams, Playlist};
+use applemusicd_client::proto::{Artist, LibraryQuery, PageParams, Playlist};
 use gtk::glib;
 
 use crate::application::{Application, connected};
@@ -242,9 +242,10 @@ impl LibrarySplit {
             Kind::Artists => model.set_fetch(|offset, limit| async move {
                 let c = connected()?;
                 let page = c
-                    .library_artists(PageParams {
+                    .library_artists(LibraryQuery {
                         offset: Some(offset),
                         limit: Some(limit),
+                        ..Default::default()
                     })
                     .await?;
                 Ok((

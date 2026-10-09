@@ -16,12 +16,19 @@ function combinedResolver({ catalog, library }) {
       let ci = 0;
       return parsed.flatMap((p) => (p.library ? libOut[li++] : known(p) ? [local.get(p.id)] : catOut[ci++]));
     },
-    search: (p) => catalog.search(p),
+    search: async (p) => {
+      const r = await catalog.search(p);
+      return library?.annotateResults ? library.annotateResults(r) : r;
+    },
     album: async (p) => {
       const detail = await catalog.album(p);
       return library?.annotateAlbum ? library.annotateAlbum(detail) : detail;
     },
-    artist: (p) => catalog.artist(p),
+    artist: async (p) => {
+      const detail = await catalog.artist(p);
+      return library?.annotateArtist ? library.annotateArtist(detail) : detail;
+    },
+    annotate: (song) => (library?.annotateSong ? library.annotateSong(song) : song),
   };
 }
 

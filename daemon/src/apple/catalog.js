@@ -34,6 +34,7 @@ function songInfo(song, { albumId = null, artistId = null } = {}) {
     track_number: a.trackNumber ?? null,
     disc_number: a.discNumber ?? null,
     favourite: typeof a.inFavorites === "boolean" ? a.inFavorites : null,
+    in_library: null,
   };
 }
 
@@ -52,6 +53,7 @@ function albumInfo(album) {
     explicit: a.contentRating === "explicit",
     favourite: typeof a.inFavorites === "boolean" ? a.inFavorites : null,
     date_added: null,
+    in_library: null,
   };
 }
 
@@ -63,6 +65,7 @@ function artistInfo(artist) {
     library_id: null,
     name: a.name ?? artist.id,
     artwork_url: a.artwork?.url ?? null,
+    favourite: null,
   };
 }
 

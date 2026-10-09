@@ -94,6 +94,14 @@
             "null"
           ]
         },
+        "in_library": {
+          "default": null,
+          "description": "Whether the album is in the user's library, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "library_id": {
           "type": [
             "string",
@@ -198,6 +206,14 @@
             "null"
           ]
         },
+        "favourite": {
+          "default": null,
+          "description": "Whether the user favourited the artist, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "library_id": {
           "type": [
             "string",
@@ -281,7 +297,7 @@
           "type": "boolean"
         },
         "uri": {
-          "description": "Song or album URI (am:song:, am:library-song:, am:album:, am:library-album:).",
+          "description": "Song, album or artist URI (am:song:, am:library-song:, am:album:, am:library-album:, am:artist:, am:library-artist:).",
           "type": "string"
         }
       },
@@ -316,6 +332,38 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "InLibraryParams": {
+      "additionalProperties": false,
+      "properties": {
+        "in_library": {
+          "type": "boolean"
+        },
+        "uri": {
+          "description": "Song or album URI (am:song:, am:library-song:, am:album:, am:library-album:).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "in_library"
+      ],
+      "type": "object"
+    },
+    "InLibraryResult": {
+      "properties": {
+        "in_library": {
+          "type": "boolean"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "in_library"
       ],
       "type": "object"
     },
@@ -798,6 +846,14 @@
           "minimum": 0,
           "type": "integer"
         },
+        "in_library": {
+          "default": null,
+          "description": "Whether the song is in the user's library, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "library_id": {
           "description": "Library song id (i.…) when the song is in the user's library.",
           "type": [
@@ -1091,6 +1147,14 @@
             "null"
           ]
         },
+        "in_library": {
+          "default": null,
+          "description": "Whether the song is in the user's library, when known.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "library_id": {
           "description": "Library song id (i.…) when the song is in the user's library.",
           "type": [
@@ -1294,9 +1358,9 @@
       }
     },
     "library.artists": {
-      "description": "Artists in the local copy of the user's library, by name.",
+      "description": "Artists in the local copy of the user's library, by name; sort is ignored.",
       "params": {
-        "$ref": "#/$defs/PageParams"
+        "$ref": "#/$defs/LibraryQuery"
       },
       "result": {
         "$ref": "#/$defs/ArtistPage"
@@ -1330,12 +1394,21 @@
       }
     },
     "library.set_favourite": {
-      "description": "Favourite or unfavourite a song or album.",
+      "description": "Favourite or unfavourite a song, album or artist.",
       "params": {
         "$ref": "#/$defs/FavouriteParams"
       },
       "result": {
         "$ref": "#/$defs/FavouriteResult"
+      }
+    },
+    "library.set_in_library": {
+      "description": "Add a song or album to the library, or remove it.",
+      "params": {
+        "$ref": "#/$defs/InLibraryParams"
+      },
+      "result": {
+        "$ref": "#/$defs/InLibraryResult"
       }
     },
     "library.songs": {

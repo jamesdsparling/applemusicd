@@ -15,7 +15,7 @@ function handlers(player, library) {
       conn.topics = new Set(p.topics);
       return {};
     },
-    "queue.get": () => player.queue.snapshot(),
+    "queue.get": () => player.queueSnapshot(),
     "queue.add": { prepare: (p) => player.resolve(p), run: (p, _conn, entries) => player.insert(entries, p) },
     "queue.remove": (p) => player.remove(p),
     "queue.move": (p) => player.move(p),
@@ -30,6 +30,7 @@ function handlers(player, library) {
     "library.status": { read: async () => library.status() },
     "library.sync": { read: () => library.refresh() },
     "library.set_favourite": { read: (p) => library.setFavourite(p) },
+    "library.set_in_library": { read: (p) => library.setInLibrary(p) },
     "library.artists": { read: async (p) => library.artists(p) },
     "library.playlists": { read: async (p) => library.playlists(p) },
     "library.album": { read: (p) => library.album(p) },
@@ -79,7 +80,10 @@ async function startServer({ player, library, socketPath, log = () => {} }) {
     for (const c of conns) if (c.topics.has(topic)) c.socket.write(line);
   };
   player.on("notification", broadcast);
-  library?.on?.("changed", (e) => broadcast("library.changed", e));
+  library?.on?.("changed", (e) => {
+    broadcast("library.changed", e);
+    if (e.kinds.length) player.libraryChanged();
+  });
 
   function errorObject(e, method) {
     if (e instanceof RpcError) return { code: e.code, message: e.message, ...(e.data !== undefined ? { data: e.data } : {}) };

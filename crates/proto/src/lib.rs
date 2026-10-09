@@ -92,6 +92,9 @@ pub struct Song {
     #[serde(default)]
     #[schemars(description = "Whether the user favourited the song, when known.")]
     pub favourite: Option<bool>,
+    #[serde(default)]
+    #[schemars(description = "Whether the song is in the user's library, when known.")]
+    pub in_library: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -349,6 +352,9 @@ pub struct Album {
         description = "When the album was added to the library (RFC 3339), for library albums."
     )]
     pub date_added: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Whether the album is in the user's library, when known.")]
+    pub in_library: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -364,6 +370,9 @@ pub struct Artist {
         description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
     )]
     pub artwork_url: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Whether the user favourited the artist, when known.")]
+    pub favourite: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -471,9 +480,25 @@ pub struct LibraryChanged {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct FavouriteParams {
+pub struct InLibraryParams {
     #[schemars(
         description = "Song or album URI (am:song:, am:library-song:, am:album:, am:library-album:)."
+    )]
+    pub uri: String,
+    pub in_library: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct InLibraryResult {
+    pub uri: String,
+    pub in_library: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FavouriteParams {
+    #[schemars(
+        description = "Song, album or artist URI (am:song:, am:library-song:, am:album:, am:library-album:, am:artist:, am:library-artist:)."
     )]
     pub uri: String,
     pub favourite: bool,
@@ -579,12 +604,13 @@ methods! {
     CatalogArtist = "catalog.artist": IdParams => ArtistDetail, "An artist and their albums.";
     LibrarySongs = "library.songs": LibraryQuery => Page<Song>, "Songs in the local copy of the user's library.";
     LibraryAlbums = "library.albums": LibraryQuery => Page<Album>, "Albums in the local copy of the user's library.";
-    LibraryArtists = "library.artists": PageParams => Page<Artist>, "Artists in the local copy of the user's library, by name.";
+    LibraryArtists = "library.artists": LibraryQuery => Page<Artist>, "Artists in the local copy of the user's library, by name; sort is ignored.";
     LibraryPlaylists = "library.playlists": PageParams => Page<Playlist>, "Playlists in the local copy of the user's library, in Apple Music order.";
     LibrarySearch = "library.search": SearchParams => SearchResults, "Search the local copy of the user's library.";
     LibraryStatusGet = "library.status": Empty => LibraryStatus, "State of the local library copy.";
     LibrarySync = "library.sync": Empty => LibraryStatus, "Start a full library sync now; returns immediately.";
-    LibrarySetFavourite = "library.set_favourite": FavouriteParams => FavouriteResult, "Favourite or unfavourite a song or album.";
+    LibrarySetFavourite = "library.set_favourite": FavouriteParams => FavouriteResult, "Favourite or unfavourite a song, album or artist.";
+    LibrarySetInLibrary = "library.set_in_library": InLibraryParams => InLibraryResult, "Add a song or album to the library, or remove it.";
     LibraryAlbum = "library.album": IdParams => AlbumDetail, "A library album and the tracks of it that are in the library.";
     LibraryArtist = "library.artist": IdParams => ArtistDetail, "A library artist and their albums in the library.";
     LibraryPlaylist = "library.playlist": IdParams => PlaylistDetail, "A library playlist and its tracks.";

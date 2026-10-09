@@ -22,6 +22,7 @@ function librarySong(item) {
     track_number: a.trackNumber ?? null,
     disc_number: a.discNumber ?? null,
     favourite: bool(a.inFavorites),
+    in_library: true,
   };
 }
 
@@ -41,6 +42,7 @@ function libraryAlbum(item) {
     explicit: a.contentRating === "explicit",
     favourite: bool(a.inFavorites),
     date_added: a.dateAdded ?? null,
+    in_library: true,
   };
 }
 
@@ -53,6 +55,7 @@ function libraryArtist(item) {
     library_id: item.id,
     name: a.name ?? catalog?.attributes?.name ?? item.id,
     artwork_url: catalog?.attributes?.artwork?.url ?? null,
+    favourite: bool(a.inFavorites),
   };
 }
 

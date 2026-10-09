@@ -54,9 +54,22 @@ class Player extends EventEmitter {
     };
   }
 
+  annotate(item) {
+    return this.resolver?.annotate ? { ...this.resolver.annotate(item), id: item.id } : { ...item };
+  }
+
   currentItem() {
     const item = this.currentId == null ? undefined : this.queue.get(this.currentId);
-    return item ? { ...item } : null;
+    return item ? this.annotate(item) : null;
+  }
+
+  queueSnapshot() {
+    const snap = this.queue.snapshot();
+    return { ...snap, items: snap.items.map((i) => this.annotate(i)) };
+  }
+
+  libraryChanged() {
+    if (this.currentId != null) this.notify("player.changed", this.status());
   }
 
   isActive() {

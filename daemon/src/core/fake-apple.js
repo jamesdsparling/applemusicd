@@ -8,7 +8,7 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
   const artists = ARTISTS.map((name, i) => ({
     id: `r.${i + 1}`,
     type: "library-artists",
-    attributes: { name },
+    attributes: { name, inFavorites: i % 2 === 0 },
     relationships: { catalog: ref("artists", String(100 + i), { name, artwork: { url: `art/artist${i + 1}/{w}x{h}` } }) },
   }));
   const albums = [];
@@ -103,16 +103,55 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
     throw Object.assign(new Error(`no route ${path}`), { status: 404 });
   }
 
+  let additions = 0;
+
+  function libraryWrite(method, path, query) {
+    if (method === "POST" && path === "/v1/me/library") {
+      const [[key, catalogId]] = Object.entries(query);
+      const now = `2026-12-${String(++additions).padStart(2, "0")}T00:00:00Z`;
+      if (key.includes("albums")) {
+        state.albums.push({
+          id: `l.add${catalogId}`,
+          type: "library-albums",
+          attributes: { name: `Added Album ${catalogId}`, artistName: "ABBA", dateAdded: now, inFavorites: false },
+          relationships: { catalog: ref("albums", catalogId), artists: ref("library-artists", "r.2") },
+        });
+      } else {
+        state.songs.push({
+          id: `i.add${catalogId}`,
+          type: "library-songs",
+          attributes: {
+            name: `Added ${catalogId}`,
+            artistName: "ABBA",
+            dateAddedRank: 99,
+            playParams: { id: `i.add${catalogId}`, kind: "song", catalogId },
+          },
+          relationships: { albums: ref("library-albums", null), artists: ref("library-artists", "r.2") },
+        });
+      }
+      return null;
+    }
+    const m = path.match(/^\/v1\/me\/library\/(songs|albums)\/([^/]+)$/);
+    if (method === "DELETE" && m) {
+      const [, kind, id] = m;
+      one(state[kind], id);
+      state[kind] = state[kind].filter((i) => i.id !== id);
+      if (kind === "albums") state.songs = state.songs.filter((s) => s.relationships.albums.data[0]?.id !== id);
+      return null;
+    }
+    throw Object.assign(new Error("no route"), { status: 404 });
+  }
+
   async function write(method, path, query) {
     state.requests.push([`${method} ${path}`, { ...query }]);
-    if (path !== "/v1/me/favorites") throw Object.assign(new Error("no route"), { status: 404 });
+    if (path !== "/v1/me/favorites") return libraryWrite(method, path, query);
     const [[key, id]] = Object.entries(query);
     const favourite = method === "POST";
     const match = (item) =>
       item.id === id ||
       item.relationships?.catalog?.data?.[0]?.id === id ||
       item.attributes?.playParams?.catalogId === id;
-    const pool = key.includes("albums") ? state.albums : state.songs;
+    const pool = key.includes("albums") ? state.albums : key.includes("artists") ? state.artists : state.songs;
     for (const item of pool) if (match(item)) item.attributes.inFavorites = favourite;
     return null;
   }

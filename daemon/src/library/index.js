@@ -4,15 +4,21 @@ const { LibrarySync } = require("./sync");
 const { parseUri } = require("../core/uri");
 const { RpcError, codes } = require("../core/errors");
 
-const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album"]);
+const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album", "artist", "library-artist"]);
+const LIBRARY_KINDS = new Set(["song", "library-song", "album", "library-album"]);
+const PENDING_MS = 5 * 60_000;
+const RESYNC_DELAY_MS = 5_000;
 
 class MirrorLibrary extends EventEmitter {
-  constructor({ db = new LibraryDb(), live, write, log = () => {}, now = Date.now, delay }) {
+  constructor({ db = new LibraryDb(), live, write, log = () => {}, now = Date.now, delay, resyncDelay = RESYNC_DELAY_MS }) {
     super();
     this.db = db;
     this.live = live;
     this.write = write;
     this.log = log;
+    this.now = now;
+    this.resyncDelay = resyncDelay;
+    this.pending = new Map();
     this.sync = new LibrarySync({ db, get: (path, query) => live.get(path, query), log, now, delay });
     this.sync.on("changed", (e) => this.emit("changed", { ...e, status: this.sync.status() }));
     this.sync.on("status", (status) => this.emit("changed", { kinds: [], status }));
@@ -24,6 +30,7 @@ class MirrorLibrary extends EventEmitter {
 
   stop() {
     this.sync.stop();
+    clearTimeout(this.resyncTimer);
   }
 
   status() {
@@ -67,15 +74,66 @@ class MirrorLibrary extends EventEmitter {
     return this.live.playlist(p);
   }
 
-  annotateAlbum(detail) {
-    const local = detail.album.catalog_id ? this.db.albumByCatalog(detail.album.catalog_id) : null;
-    const songs = this.db.songsByCatalog(detail.tracks.map((t) => t.catalog_id).filter(Boolean));
+  pendingInLibrary(catalogId) {
+    const p = catalogId && this.pending.get(catalogId);
+    if (!p) return undefined;
+    if (p.until < this.now()) {
+      this.pending.delete(catalogId);
+      return undefined;
+    }
+    return p.inLibrary;
+  }
+
+  annotateSong(song) {
+    if (!song) return song;
+    const local = song.library_id ? this.db.row("songs", song.library_id) : null;
+    const match = local ?? (song.catalog_id ? this.db.byCatalog("songs", song.catalog_id) : null);
+    const pending = this.pendingInLibrary(song.catalog_id);
     return {
-      album: { ...detail.album, favourite: local?.favourite ?? detail.album.favourite, library_id: local?.library_id ?? null },
-      tracks: detail.tracks.map((t) => {
-        const s = songs.get(t.catalog_id);
-        return s ? { ...t, library_id: s.library_id, favourite: s.favourite } : t;
-      }),
+      ...song,
+      library_id: match?.library_id ?? (pending === false ? null : song.library_id),
+      favourite: match?.favourite ?? song.favourite,
+      in_library: pending ?? (this.db.getMeta("synced_at") ? match != null : (song.in_library ?? null)),
+    };
+  }
+
+  annotateAlbumInfo(album) {
+    const local = album.library_id
+      ? this.db.row("albums", album.library_id)
+      : album.catalog_id
+        ? this.db.byCatalog("albums", album.catalog_id)
+        : null;
+    const pending = this.pendingInLibrary(album.catalog_id);
+    return {
+      ...album,
+      library_id: local?.library_id ?? album.library_id ?? null,
+      favourite: local?.favourite ?? album.favourite,
+      in_library: pending ?? local != null,
+    };
+  }
+
+  annotateArtistInfo(artist) {
+    const local = artist.library_id
+      ? this.db.row("artists", artist.library_id)
+      : artist.catalog_id
+        ? this.db.byCatalog("artists", artist.catalog_id)
+        : null;
+    return { ...artist, favourite: local?.favourite ?? artist.favourite };
+  }
+
+  annotateAlbum(detail) {
+    return { album: this.annotateAlbumInfo(detail.album), tracks: detail.tracks.map((t) => this.annotateSong(t)) };
+  }
+
+  annotateArtist(detail) {
+    return { artist: this.annotateArtistInfo(detail.artist), albums: detail.albums.map((a) => this.annotateAlbumInfo(a)) };
+  }
+
+  annotateResults(r) {
+    return {
+      songs: r.songs.map((s) => this.annotateSong(s)),
+      albums: r.albums.map((a) => this.annotateAlbumInfo(a)),
+      artists: r.artists.map((a) => this.annotateArtistInfo(a)),
     };
   }
 
@@ -94,36 +152,61 @@ class MirrorLibrary extends EventEmitter {
     });
   }
 
-  catalogTarget(uri) {
-    const { kind, id } = parseUri(uri, FAVOURITE_KINDS);
-    if (kind === "song" || kind === "album") return { type: `${kind}s`, id, table: null, libraryId: null };
-    const local = kind === "library-song" ? this.db.song(id) : this.db.album(id)?.album;
-    const table = kind === "library-song" ? "songs" : "albums";
-    if (local?.catalog_id) return { type: table, id: local.catalog_id, table, libraryId: id };
-    return { type: `library-${table}`, id, table, libraryId: id };
+  target(uri, kinds) {
+    const { kind, id, library } = parseUri(uri, kinds);
+    const type = `${kind.replace("library-", "")}s`;
+    if (library) {
+      const local = this.db.row(type, id);
+      return { type, catalogId: local?.catalog_id ?? null, libraryIds: [id] };
+    }
+    return { type, catalogId: id, libraryIds: this.db.idsForCatalog(type, id) };
+  }
+
+  async send(method, path, query, action) {
+    try {
+      await this.write(method, path, query);
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) throw new RpcError(codes.not_authorized, `sign in to Apple Music to ${action}`);
+      throw new RpcError(codes.upstream, `could not ${action}: ${e.message}`);
+    }
+  }
+
+  changed(kinds) {
+    this.emit("changed", { kinds, status: this.sync.status() });
+  }
+
+  resyncSoon(kinds) {
+    clearTimeout(this.resyncTimer);
+    this.resyncTimer = setTimeout(() => this.sync.full(kinds), this.resyncDelay);
+    this.resyncTimer.unref?.();
   }
 
   async setFavourite({ uri, favourite }) {
-    const target = this.catalogTarget(uri);
-    try {
-      await this.write(favourite ? "POST" : "DELETE", "/v1/me/favorites", { [`ids[${target.type}]`]: target.id });
-    } catch (e) {
-      if (e.status === 401 || e.status === 403) throw new RpcError(codes.not_authorized, "sign in to Apple Music to change favourites");
-      throw new RpcError(codes.upstream, `could not update favourite: ${e.message}`);
-    }
-    const table = target.table ?? this.findLocal(target);
-    if (table) {
-      const ids = target.libraryId ? [target.libraryId] : this.db.idsForCatalog(table, target.id);
-      this.db.setFavourites(table, ids, favourite);
-      this.sync.pin(ids, favourite);
-      this.emit("changed", { kinds: [table], status: this.sync.status() });
+    const t = this.target(uri, FAVOURITE_KINDS);
+    const [type, id] = t.catalogId ? [t.type, t.catalogId] : [`library-${t.type}`, t.libraryIds[0]];
+    await this.send(favourite ? "POST" : "DELETE", "/v1/me/favorites", { [`ids[${type}]`]: id }, "change favourites");
+    if (t.libraryIds.length) {
+      this.db.setFavourites(t.type, t.libraryIds, favourite);
+      this.sync.pin(t.libraryIds, favourite);
+      this.changed([t.type]);
     }
     return { uri, favourite };
   }
 
-  findLocal(target) {
-    const table = target.type === "songs" ? "songs" : target.type === "albums" ? "albums" : null;
-    return table && this.db.idsForCatalog(table, target.id).length ? table : null;
+  async setInLibrary({ uri, in_library }) {
+    const t = this.target(uri, LIBRARY_KINDS);
+    if (in_library) {
+      if (!t.catalogId) return { uri, in_library: t.libraryIds.length > 0 };
+      await this.send("POST", "/v1/me/library", { [`ids[${t.type}]`]: t.catalogId }, "add to the library");
+    } else {
+      for (const id of t.libraryIds)
+        await this.send("DELETE", `/v1/me/library/${t.type}/${encodeURIComponent(id)}`, {}, "remove from the library");
+      this.db.remove(t.type, t.libraryIds);
+    }
+    if (t.catalogId) this.pending.set(t.catalogId, { inLibrary: in_library, until: this.now() + PENDING_MS });
+    this.changed(t.type === "albums" ? ["albums", "songs"] : ["songs"]);
+    this.resyncSoon(["songs", "albums", "artists"]);
+    return { uri, in_library };
   }
 }
 

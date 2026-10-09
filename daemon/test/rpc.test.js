@@ -368,7 +368,47 @@ test("library detail, uploads in the queue and favourites", async (t) => {
   assert.equal((await c.call("library.album", { id: "l.4" })).album.favourite, true);
   await c.call("library.set_favourite", { uri: "am:library-song:i.3001", favourite: true });
   assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/favorites", { "ids[library-songs]": "i.3001" }]);
-  await assert.rejects(c.call("library.set_favourite", { uri: "am:artist:1", favourite: true }), {
+  await assert.rejects(c.call("library.set_favourite", { uri: "am:playlist:1", favourite: true }), {
     code: schema.errors.not_found,
   });
+});
+
+test("artist favourites, adding to and removing from the library, and a live current track", async (t) => {
+  const { connect, library, apple } = await setup(t);
+  const c = await connect();
+  await library.sync.full();
+  await c.call("system.subscribe", { topics: ["player"] });
+
+  const favArtists = await c.call("library.artists", { favourites_only: true });
+  assert.deepEqual(favArtists.items.map((a) => a.name), ["The Beatles", "Daft Punk", "the xx"]);
+  assert.ok(favArtists.items.every((a) => a.favourite));
+  await c.call("library.set_favourite", { uri: "am:library-artist:r.2", favourite: true });
+  assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/favorites", { "ids[artists]": "101" }]);
+  assert.equal((await c.call("library.artist", { id: "r.2" })).artist.favourite, true);
+
+  await c.call("queue.add", { uris: ["am:song:403"] });
+  const playing = await c.call("player.play");
+  assert.equal(playing.current.in_library, true);
+  assert.equal(playing.current.favourite, false);
+  c.notifications.length = 0;
+  await c.call("library.set_favourite", { uri: "am:song:403", favourite: true });
+  for (let i = 0; i < 100 && !c.notifications.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(c.notifications.at(-1).params.current.favourite, true);
+  assert.equal((await c.call("queue.get")).items[0].favourite, true);
+
+  await c.call("library.set_in_library", { uri: "am:song:403", in_library: false });
+  assert.deepEqual(apple.state.requests.at(-1), ["DELETE /v1/me/library/songs/i.403", {}]);
+  assert.equal((await c.call("player.status")).current.in_library, false);
+  assert.deepEqual((await c.call("library.album", { id: "l.4" })).tracks.map((s) => s.uri), ["am:song:401", "am:song:402"]);
+
+  await c.call("library.set_in_library", { uri: "am:song:777", in_library: true });
+  assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/library", { "ids[songs]": "777" }]);
+  const found = (await c.call("catalog.search", { term: "x" })).songs;
+  assert.ok(found.every((s) => typeof s.in_library === "boolean"));
+  await library.sync.full(["songs"]);
+  assert.equal((await c.call("library.songs", { sort: "added_newest", limit: 1 })).items[0].uri, "am:song:777");
+
+  await c.call("library.set_in_library", { uri: "am:library-album:l.5", in_library: false });
+  assert.deepEqual(apple.state.requests.at(-1), ["DELETE /v1/me/library/albums/l.5", {}]);
+  assert.equal((await c.call("library.albums", { limit: 100 })).items.some((a) => a.library_id === "l.5"), false);
 });

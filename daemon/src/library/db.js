@@ -1,7 +1,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const { uriOf } = require("../core/uri");
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 create table if not exists meta(key text primary key, value text);
@@ -17,7 +17,7 @@ create table if not exists albums(
   date_added text, sort_title text, sort_artist text);
 create index if not exists albums_artist on albums(library_artist_id);
 create table if not exists artists(
-  library_id text primary key, catalog_id text, name text not null, artwork_url text, sort_name text);
+  library_id text primary key, catalog_id text, name text not null, artwork_url text, sort_name text, favourite integer);
 create table if not exists playlists(
   library_id text primary key, name text not null, description text, artwork_url text, position integer, sort_name text);
 create virtual table if not exists search using fts5(
@@ -64,6 +64,7 @@ function songRow(r) {
     track_number: r.track_number,
     disc_number: r.disc_number,
     favourite: bool(r.favourite),
+    in_library: true,
   };
 }
 
@@ -81,6 +82,7 @@ function albumRow(r) {
     explicit: r.explicit === 1,
     favourite: bool(r.favourite),
     date_added: r.date_added,
+    in_library: true,
   };
 }
 
@@ -91,6 +93,7 @@ function artistRow(r) {
     library_id: r.library_id,
     name: r.name,
     artwork_url: r.artwork_url,
+    favourite: bool(r.favourite),
   };
 }
 
@@ -190,10 +193,10 @@ class LibraryDb {
   replaceArtists(artists) {
     this.transaction(() => {
       this.db.exec("delete from artists; delete from search where kind = 'artist';");
-      const ins = this.db.prepare(`insert into artists values (?,?,?,?,?)`);
+      const ins = this.db.prepare(`insert into artists values (?,?,?,?,?,?)`);
       const fts = this.db.prepare(`insert into search(kind, ref, title, artist, album) values ('artist', ?, '', ?, '')`);
       for (const a of artists) {
-        ins.run(a.library_id, a.catalog_id, a.name, a.artwork_url, sortKey(a.name, { article: true }));
+        ins.run(a.library_id, a.catalog_id, a.name, a.artwork_url, sortKey(a.name, { article: true }), int(a.favourite));
         fts.run(a.library_id, a.name);
       }
     });
@@ -251,8 +254,13 @@ class LibraryDb {
     });
   }
 
-  artists({ offset, limit } = {}) {
-    return this.page("artists", artistRow, { order: "sort_name, library_id", offset, limit });
+  artists({ offset, limit, favourites_only = false } = {}) {
+    return this.page("artists", artistRow, {
+      where: favourites_only ? "favourite = 1" : "",
+      order: "sort_name, library_id",
+      offset,
+      limit,
+    });
   }
 
   playlists({ offset, limit } = {}) {
@@ -272,6 +280,33 @@ class LibraryDb {
       if (r) out.set(id, songRow(r));
     }
     return out;
+  }
+
+  row(table, id) {
+    const map = { songs: songRow, albums: albumRow, artists: artistRow }[table];
+    const r = this.db.prepare(`select * from ${table} where library_id = ?`).get(id);
+    return r ? map(r) : null;
+  }
+
+  byCatalog(table, catalogId) {
+    const map = { songs: songRow, albums: albumRow, artists: artistRow }[table];
+    const r = this.db.prepare(`select * from ${table} where catalog_id = ? limit 1`).get(catalogId);
+    return r ? map(r) : null;
+  }
+
+  remove(table, ids) {
+    const kind = { songs: "song", albums: "album", artists: "artist" }[table];
+    this.transaction(() => {
+      for (const id of ids) {
+        this.db.prepare(`delete from ${table} where library_id = ?`).run(id);
+        this.db.prepare("delete from search where kind = ? and ref = ?").run(kind, id);
+        if (table === "albums") {
+          const songs = this.db.prepare("select library_id from songs where library_album_id = ?").all(id);
+          for (const s of songs) this.db.prepare("delete from search where kind = 'song' and ref = ?").run(s.library_id);
+          this.db.prepare("delete from songs where library_album_id = ?").run(id);
+        }
+      }
+    });
   }
 
   albumByCatalog(catalogId) {

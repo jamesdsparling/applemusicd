@@ -71,6 +71,7 @@ test("maps catalog songs to full song records", async () => {
     track_number: 2,
     disc_number: null,
     favourite: null,
+    in_library: null,
   });
   assert.equal(requests[0].query.get("include"), "albums,artists");
   assert.equal(requests[0].headers.Authorization, "Bearer t1");
@@ -162,7 +163,9 @@ test("search maps songs, albums and artists", async () => {
   const r = await catalog.search({ term: "a b", limit: 3 });
   assert.deepEqual(r.songs.map((s) => [s.catalog_id, s.album_uri]), [["4", "am:album:77"]]);
   assert.equal(r.albums[0].uri, "am:album:50");
-  assert.deepEqual(r.artists, [{ uri: "am:artist:9", catalog_id: "9", library_id: null, name: "Band", artwork_url: null }]);
+  assert.deepEqual(r.artists, [
+    { uri: "am:artist:9", catalog_id: "9", library_id: null, name: "Band", artwork_url: null, favourite: null },
+  ]);
   assert.equal(requests[0].query.get("term"), "a b");
   assert.equal(requests[0].query.get("include[songs]"), "artists,albums");
 });

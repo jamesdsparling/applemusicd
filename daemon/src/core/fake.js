@@ -20,6 +20,7 @@ const fakeSong = (id, album = null) => ({
   track_number: album ? Number(id.slice(-2)) : null,
   disc_number: album ? 1 : null,
   favourite: null,
+  in_library: null,
 });
 
 const fakeAlbum = (id) => ({
@@ -35,6 +36,7 @@ const fakeAlbum = (id) => ({
   explicit: false,
   favourite: null,
   date_added: null,
+  in_library: null,
 });
 
 const fakeArtist = (id) => ({
@@ -43,6 +45,7 @@ const fakeArtist = (id) => ({
   library_id: null,
   name: "Fake Artist",
   artwork_url: null,
+  favourite: null,
 });
 
 const albumTracks = (id) =>
