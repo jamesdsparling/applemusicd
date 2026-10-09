@@ -206,9 +206,11 @@ impl Application {
             self.toast(&error_message(&Error::Disconnected));
             return;
         };
+        let target = uri.clone();
         self.spawn(
             async move { client.set_favourite(uri, favourite).await },
             move |app, r| {
+                crate::model::set_favourite(&target, r.favourite);
                 app.toast(if r.favourite {
                     "Added to Favourites"
                 } else {
@@ -224,9 +226,11 @@ impl Application {
             self.toast(&error_message(&Error::Disconnected));
             return;
         };
+        let target = uri.clone();
         self.spawn(
             async move { client.set_in_library(uri, in_library).await },
             move |app, r| {
+                crate::model::set_in_library(&target, r.in_library);
                 app.toast(if r.in_library {
                     "Added to Library"
                 } else {

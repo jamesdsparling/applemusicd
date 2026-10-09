@@ -134,6 +134,11 @@ impl LibrarySplit {
             star.set_pixel_size(12);
             star.add_css_class("favourite-mark");
             star.set_visible(false);
+            if kind == Kind::Artists {
+                item.property_expression("item")
+                    .chain_property::<Item>("favourite")
+                    .bind(&star, "visible", None::<&glib::Object>);
+            }
             row.append(&cover);
             row.append(&label);
             row.append(&star);
@@ -148,10 +153,8 @@ impl LibrarySplit {
             let row = host.child().unwrap();
             let cover = row.first_child().and_downcast::<Cover>().unwrap();
             let label = cover.next_sibling().and_downcast::<gtk::Label>().unwrap();
-            let star = row.last_child().unwrap();
             cover.set_url(data.artwork_url());
             label.set_label(&data.title());
-            star.set_visible(kind == Kind::Artists && data.favourite());
             host.set_menu((kind == Kind::Artists && !data.uri().is_empty()).then(|| {
                 let data = data.clone();
                 crate::context::menu_fn(move || {

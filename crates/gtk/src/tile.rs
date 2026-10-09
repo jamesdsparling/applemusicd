@@ -111,8 +111,8 @@ impl Tile {
         tile
     }
 
-    pub fn set_favourite(&self, favourite: bool) {
-        self.imp().star.set_visible(favourite);
+    pub fn follow_favourite(&self, expression: &gtk::Expression) {
+        expression.bind(&self.imp().star, "visible", None::<&glib::Object>);
     }
 
     pub fn set_menu(&self, menu: Option<MenuFn>) {
@@ -142,8 +142,8 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         subtitle,
         album.artwork_url.as_deref(),
     );
-    tile.set_favourite(album.favourite.unwrap_or(false));
     let item = Item::from_album(album);
+    tile.follow_favourite(&gtk::ConstantExpression::new(&item).chain_property::<Item>("favourite"));
     tile.set_menu(Some(menu_fn(move || item.album_menu())));
     crate::context::on_click(&tile, "nav.show-album", (album.uri).to_string());
     tile
@@ -157,8 +157,8 @@ pub fn artist_tile(artist: &Artist) -> Tile {
         "",
         artist.artwork_url.as_deref(),
     );
-    tile.set_favourite(artist.favourite.unwrap_or(false));
     let item = Item::from_artist(artist);
+    tile.follow_favourite(&gtk::ConstantExpression::new(&item).chain_property::<Item>("favourite"));
     tile.set_menu(Some(menu_fn(move || {
         crate::menus::artist_menu(&item.uri(), item.favourite(), true)
     })));

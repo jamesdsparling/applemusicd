@@ -91,6 +91,12 @@ impl Queue {
             imp.store
                 .splice(sp.position as u32, sp.removed as u32, &added);
         }
+        let songs: HashMap<u64, Song> = self.songs().map(|s| (s.id(), s)).collect();
+        for item in &state.items {
+            if let Some(song) = songs.get(&item.id) {
+                song.update_state(&item.song);
+            }
+        }
         self.refresh_current();
     }
 
@@ -193,6 +199,24 @@ mod tests {
         assert!(q.empty());
         q.apply(state(1, &[7]));
         assert_eq!(ids(&q), [7]);
+    }
+
+    #[test]
+    fn kept_songs_pick_up_new_favourite_and_library_state() {
+        let q = Queue::default();
+        q.apply(state(1, &[1, 2]));
+        let first = q.store().item(0).and_downcast::<Song>().unwrap();
+        assert!(!first.favourite());
+        let mut next = state(2, &[1, 2]);
+        next.items[0].song.favourite = Some(true);
+        next.items[0].song.in_library = Some(true);
+        q.apply(next);
+        assert_eq!(
+            q.store().item(0).unwrap(),
+            first.clone().upcast::<glib::Object>()
+        );
+        assert!(first.favourite());
+        assert!(first.in_library() && first.in_library_known());
     }
 
     #[test]

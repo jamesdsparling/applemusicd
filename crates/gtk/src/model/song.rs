@@ -81,7 +81,28 @@ impl Song {
         imp.favourite.set(s.favourite.unwrap_or(false));
         imp.in_library.set(s.in_library.unwrap_or(false));
         imp.in_library_known.set(s.in_library.is_some());
+        super::live::register_song(&song);
         song
+    }
+
+    pub fn set_library_state(&self, in_library: Option<bool>) {
+        let imp = self.imp();
+        let known = in_library.is_some();
+        let value = in_library.unwrap_or(false);
+        if imp.in_library.replace(value) != value {
+            self.notify_in_library();
+        }
+        if imp.in_library_known.replace(known) != known {
+            self.notify_in_library_known();
+        }
+    }
+
+    pub fn update_state(&self, s: &proto::Song) {
+        let favourite = s.favourite.unwrap_or(false);
+        if self.favourite() != favourite {
+            self.set_favourite(favourite);
+        }
+        self.set_library_state(s.in_library);
     }
 
     pub fn from_queue_item(item: &QueueItem) -> Self {

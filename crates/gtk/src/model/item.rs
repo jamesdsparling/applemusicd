@@ -52,13 +52,15 @@ impl Item {
         subtitle: &str,
         artwork_url: Option<&str>,
     ) -> Self {
-        glib::Object::builder()
+        let item: Self = glib::Object::builder()
             .property("id", id)
             .property("uri", uri)
             .property("title", title)
             .property("subtitle", subtitle)
             .property("artwork-url", artwork_url.unwrap_or_default())
-            .build()
+            .build();
+        super::live::register_item(&item);
+        item
     }
 }
 
