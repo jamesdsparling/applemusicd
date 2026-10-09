@@ -8,6 +8,7 @@ use gtk::{CompositeTemplate, glib};
 
 use crate::application::Application;
 use crate::coalesce::Coalesce;
+use crate::cover::Cover;
 use crate::format;
 use crate::model::Player;
 
@@ -20,7 +21,7 @@ mod imp {
     #[template(file = "ui/player-bar.blp")]
     pub struct PlayerBar {
         #[template_child]
-        pub cover: TemplateChild<gtk::Image>,
+        pub cover: TemplateChild<Cover>,
         #[template_child]
         pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -52,6 +53,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            Cover::ensure_type();
             klass.bind_template();
         }
 
@@ -88,6 +90,10 @@ impl PlayerBar {
             .build();
         player
             .bind_property("artist", &*imp.artist_label, "label")
+            .sync_create()
+            .build();
+        player
+            .bind_property("artwork-url", &*imp.cover, "url")
             .sync_create()
             .build();
 

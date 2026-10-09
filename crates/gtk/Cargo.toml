@@ -8,3 +8,4 @@ license.workspace = true
 applemusicd-client.workspace = true
 gtk.workspace = true
 adw.workspace = true
+soup.workspace = true

@@ -8,15 +8,8 @@ template $AmPlayerBar: Adw.Bin {
       spacing: 12;
       valign: center;
 
-      Gtk.Image cover {
-        pixel-size: 48;
-        icon-name: "audio-x-generic-symbolic";
-        overflow: hidden;
-
-        styles [
-          "cover",
-          "card",
-        ]
+      $AmCover cover {
+        size: 48;
       }
 
       Gtk.Box {
