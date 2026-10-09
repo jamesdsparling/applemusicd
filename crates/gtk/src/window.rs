@@ -171,6 +171,18 @@ fn group_of(row: &gtk::ListBoxRow) -> &'static str {
         .map_or("", |s| s.0)
 }
 
+fn hide_inactive_pages(stack: &gtk::Stack) {
+    if stack.is_transition_running() {
+        return;
+    }
+    let visible = stack.visible_child();
+    let mut child = stack.first_child();
+    while let Some(c) = child {
+        c.set_visible(Some(&c) == visible.as_ref());
+        child = c.next_sibling();
+    }
+}
+
 impl Window {
     pub fn new(app: &Application) -> Self {
         glib::Object::builder().property("application", app).build()
@@ -193,6 +205,8 @@ impl Window {
         for (_, name, title, icon) in SECTIONS {
             imp.sidebar.append(&sidebar_row(name, title, icon));
         }
+        imp.sections
+            .connect_transition_running_notify(hide_inactive_pages);
         imp.sidebar.set_header_func(|row, before| {
             let group = group_of(row);
             if before.is_some_and(|b| group_of(b) == group) {
@@ -279,7 +293,11 @@ impl Window {
             return;
         };
         imp.navigation_view.pop_to_tag("root");
+        if let Some(page) = imp.sections.child_by_name(name) {
+            page.set_visible(true);
+        }
         imp.sections.set_visible_child_name(name);
+        hide_inactive_pages(&imp.sections);
         imp.content_page.set_title(title);
         imp.header_controls.set_visible_child_name(match *name {
             "albums" | "songs" | "artists" => name,
