@@ -14,8 +14,10 @@ if [ "$AM_APP_ID" != dev.applemusicd.Player ]; then
   args+=(--gapplication-app-id="$AM_APP_ID")
   envs+=(GSETTINGS_BACKEND=memory)
 fi
+[ "$AM_INSTANCE" = main ] || FAKE=${FAKE:-1}
 if [ "${FAKE:-0}" = 1 ]; then
   envs+=("$(tools/fake-daemon.sh "$am_tmp/applemusicd-fake-$AM_APP_ID.sock" | tail -1)")
+  echo "fake daemon: ${envs[-1]}"
 fi
 wrap=()
 [ "${LOWEND:-0}" = 1 ] && wrap=(systemd-run --user --scope -q -p CPUQuota=25% taskset -c 0)

@@ -11,7 +11,7 @@ cd "$repo"
 git init -q -b master
 git config user.name test
 git config user.email test@example.com
-echo .claude/worktrees/ >.gitignore
+printf ".claude/worktrees/\n.review/\n" >.gitignore
 issue() { python3 -I tools/issue "$@"; }
 issue new feature "Lists" --area gtk/lists >/dev/null
 issue new bug "Daemon" --area daemon/rpc --related 1 >/dev/null
@@ -71,5 +71,56 @@ for i in 1 2 3 4 5 6; do wt new chore "Parallel $i" --area build >/dev/null & do
 wait
 [ "$(ls issues/*-parallel-*.md | sed 's|issues/0*||; s|-.*||' | sort -u | wc -l)" = 6 ] || fail "parallel new gave duplicate ids"
 [ "$(git log --format=%s | grep -c '^File #.*: Parallel')" = 6 ] || fail "parallel new commits"
+export AM_CHECK=true
+newid() { issue new "$@" | sed 's|.*/0*||; s|-.*||'; }
+g=$(newid feature "Gui" --area gtk/album)
+d=$(newid bug "Fix" --area daemon/rpc)
+e=$(newid bug "Escalate" --area gtk/lists)
+git add -A && git commit -qm more
+at() { local t=$1; shift; (cd "$t" && python3 -I tools/issue "$@"); }
+
+td=$(issue claim "$d")
+echo fix >"$td/fix.txt" && git -C "$td" add fix.txt && git -C "$td" commit -qm "#$d: Fix"
+echo desk >desk.txt && git add desk.txt && git commit -qm desk
+AM_CHECK=false at "$td" finish "$d" >/dev/null 2>&1 && fail "finish must stop when the check fails"
+grep -q '^status: in-progress' issues/*-fix.md || fail "a failed check must not change the status"
+at "$td" finish "$d" >/dev/null 2>&1 || fail "finish of an auto issue"
+[ -f fix.txt ] || fail "finish did not merge into the main checkout"
+[ -z "$(git log --merges --format=%h)" ] || fail "history should stay linear"
+fixed=$(git log --format='%h %s' | awk -v s="#$d: Fix" '$0 ~ s {print $1}')
+grep -q -- "- $fixed" issues/closed/*-fix.md || fail "done should list the rebased commit"
+[ -z "$(git status --porcelain)" ] || fail "finish left the main checkout dirty"
+
+tg=$(issue claim "$g")
+echo gui >"$tg/gui.txt" && git -C "$tg" add gui.txt && git -C "$tg" commit -qm "#$g: Gui"
+{ at "$tg" finish "$g" 2>&1 || true; } | grep -q "needs James's approval" || fail "gtk feature finish should ask for a review packet"
+mkdir -p ".review/$g" && echo summary >".review/$g/review.md"
+at "$tg" finish "$g" >/dev/null 2>&1 || fail "finish with a review packet"
+grep -q '^status: review' issues/*-gui.md || fail "finish should wait for review"
+[ ! -f gui.txt ] || fail "an issue waiting for review must not merge"
+issue reject "$g" "Bigger art" >/dev/null
+grep -q '^status: open' issues/*-gui.md || fail "reject reopens"
+grep -q -- '- Changes requested: Bigger art' issues/*-gui.md || fail "reject records feedback"
+[ "$(issue claim "$g")" = "$tg" ] || fail "claim resumes the existing worktree"
+at "$tg" show "$g" >/dev/null
+git -C "$tg" rebase -q master
+grep -q 'Bigger art' "$tg"/issues/*-gui.md || fail "the worker sees the feedback after rebasing"
+at "$tg" finish "$g" >/dev/null 2>&1 || fail "finish after changes"
+echo blocker >gui.txt
+issue approve "$g" >/dev/null 2>&1 && fail "approve must not overwrite files in the main checkout"
+grep -q '^status: merging' issues/*-gui.md || fail "a blocked merge leaves merging"
+rm gui.txt
+issue approve "$g" >/dev/null 2>&1 || fail "approve after the blocker is gone"
+[ -f gui.txt ] && [ -f issues/closed/*-gui.md ] || fail "approve merges and closes"
+
+te=$(issue claim "$e")
+mkdir -p "$te/crates/gtk/ui" && echo x >"$te/crates/gtk/ui/a.blp" && git -C "$te" add -A && git -C "$te" commit -qm "#$e: Layout"
+{ at "$te" finish "$e" 2>&1 || true; } | grep -q "needs James's approval" || fail "a diff touching ui/ needs approval"
+[ ! -f crates/gtk/ui/a.blp ] || fail "an escalated issue must not merge"
+
+issue prune >/dev/null 2>&1
+[ ! -d "$td" ] && [ ! -d "$tg" ] || fail "prune removes merged worktrees"
+[ -z "$(git branch --list "issue/$d" "issue/$g")" ] || fail "prune deletes merged branches"
+[ -d "$te" ] && [ -d "$tree" ] || fail "prune keeps open and unmerged worktrees"
 issue check || fail "check"
 echo ISSUE-TEST-OK

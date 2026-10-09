@@ -25,6 +25,9 @@ CLOSED = ROOT / "closed"
 LOCAL = HERE / "issues"
 IN_WORKTREE = HERE != MAIN
 WORKTREES = MAIN / ".claude" / "worktrees"
+REVIEWS = MAIN / ".review"
+CHECK = os.environ.get("AM_CHECK", "tools/check.sh")
+GUI_PATHS = ("crates/gtk/ui/",)
 TYPES = ["bug", "feature", "change", "chore"]
 STATUSES = ["open", "in-progress", "blocked", "review", "merging", "done", "wontfix"]
 PRIORITIES = ["highest", "high", "normal", "low"]
@@ -43,16 +46,34 @@ TEMPLATE = """## Report
 """
 
 
+COMMITTING = ("claim", "ask", "answer", "finish", "approve", "reject")
+
+
 def default_approval(meta):
     gui = meta["area"].startswith("gtk/") and meta["type"] in ("change", "feature")
     return "required" if gui else "auto"
 
 
+LOCK_DEPTH = 0
+
+
 @contextlib.contextmanager
 def locked():
+    global LOCK_DEPTH
+    if LOCK_DEPTH:
+        LOCK_DEPTH += 1
+        try:
+            yield
+        finally:
+            LOCK_DEPTH -= 1
+        return
     with open(COMMON / "am-issues.lock", "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
-        yield
+        LOCK_DEPTH = 1
+        try:
+            yield
+        finally:
+            LOCK_DEPTH = 0
 
 
 def dirty(paths):
@@ -80,7 +101,7 @@ def writing(message, always=False):
 
 def guard(*ids):
     paths = [find(i)[2] for i in ids]
-    if (IN_WORKTREE or ARGS.cmd in ("claim", "ask", "answer")) and dirty(paths):
+    if (IN_WORKTREE or ARGS.cmd in COMMITTING) and dirty(paths):
         sys.exit(f"uncommitted changes in the main checkout: {dirty(paths)}")
 
 
@@ -361,6 +382,152 @@ def cmd_answer(args):
         dump(meta, append(body, "Questions", [f"- A: {a}" for a in args.text]), path)
 
 
+class Conflict(Exception):
+    pass
+
+
+def tree_of(issue_id):
+    return WORKTREES / f"issue-{issue_id}"
+
+
+def rebase(tree):
+    if subprocess.run(["git", "rebase", "-q", "master"], cwd=tree, capture_output=True).returncode:
+        git("rebase", "--abort", cwd=tree, check=False)
+        raise Conflict(f"rebasing {tree.name} onto master conflicts")
+
+
+def check(tree):
+    print(f"running {CHECK} in {tree.name}", file=sys.stderr)
+    out = subprocess.run(CHECK, shell=True, cwd=tree, capture_output=True, text=True)
+    if out.returncode:
+        sys.exit(f"{CHECK} failed in {tree}:\n{out.stdout}{out.stderr}")
+
+
+def changed_files(tree):
+    return git("diff", "--name-only", "master...HEAD", cwd=tree).splitlines()
+
+
+def needs_approval(meta, tree):
+    if meta.get("approval") == "required":
+        return True
+    return any(f.startswith(GUI_PATHS) or f.endswith(".css") for f in changed_files(tree))
+
+
+def is_ancestor(a, b, cwd):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", a, b], cwd=cwd).returncode == 0
+
+
+def land(issue_id, tree):
+    branch = f"issue/{issue_id}"
+    for _ in range(3):
+        rebase(tree)
+        check(tree)
+        with locked():
+            if not is_ancestor("master", branch, MAIN):
+                continue
+            commits = git("log", "--reverse", "--format=%h", f"master..{branch}", cwd=MAIN).split()
+            if not commits:
+                sys.exit(f"{branch} has no commits beyond master")
+            on_master = git("branch", "--show-current", cwd=MAIN) == "master"
+            merged = on_master and subprocess.run(
+                ["git", "merge", "-q", "--ff-only", branch], cwd=MAIN, capture_output=True, text=True
+            )
+            if not merged or merged.returncode:
+                why = merged.stderr.strip() if merged else "the main checkout is not on master"
+                with writing(f"#{issue_id}: Merging", always=True):
+                    set_status(issue_id, "merging", quiet=True)
+                sys.exit(f"could not merge {branch} into master, left as merging: {why}")
+            with writing(f"#{issue_id}: Done", always=True):
+                guard(issue_id)
+                set_status(issue_id, "done", commits, quiet=True)
+            print(f"merged {branch} into master: {' '.join(commits)}")
+            return
+    sys.exit("master kept moving; try again")
+
+
+def cmd_finish(args):
+    branch = f"issue/{args.id}"
+    if git("branch", "--show-current", cwd=HERE) != branch:
+        sys.exit(f"run finish in the worktree on {branch}")
+    if git("status", "--porcelain", "--untracked-files=no", cwd=HERE):
+        sys.exit("commit your changes first")
+    meta, _, _ = find(args.id)
+    try:
+        if not needs_approval(meta, HERE):
+            land(args.id, HERE)
+            return
+        rebase(HERE)
+    except Conflict as e:
+        sys.exit(f"{e}; run git rebase master, resolve, commit and finish again")
+    check(HERE)
+    packet = REVIEWS / str(args.id) / "review.md"
+    if not packet.exists():
+        sys.exit(f"#{args.id} needs James's approval: write {packet} (summary, before/after screenshots beside it) first")
+    with writing(f"#{args.id}: Ready for review", always=True):
+        guard(args.id)
+        set_status(args.id, "review", quiet=True, approval="required")
+    print(f"#{args.id} is waiting for James's approval; review packet {packet}")
+
+
+def cmd_approve(args):
+    meta, _, _ = find(args.id)
+    if meta["status"] not in ("review", "merging"):
+        sys.exit(f"#{args.id} is {meta['status']}, not review or merging")
+    tree = tree_of(args.id)
+    if not tree.exists():
+        sys.exit(f"no worktree {tree}")
+    try:
+        land(args.id, tree)
+    except Conflict as e:
+        with writing(f"#{args.id}: Rebase conflict", always=True):
+            guard(args.id)
+            meta, body, path = find(args.id)
+            meta["status"] = "open"
+            dump(meta, append(body, "Review", [f"- Approved, but {e}; resolve it and finish again."]), path)
+        sys.exit(f"{e}; reopened for the worker")
+
+
+def cmd_reject(args):
+    with writing(f"#{args.id}: Changes requested", always=True):
+        guard(args.id)
+        meta, body, path = find(args.id)
+        if meta["status"] not in ("review", "merging", "in-progress"):
+            sys.exit(f"#{args.id} is {meta['status']}")
+        meta["status"] = "open"
+        dump(meta, append(body, "Review", [f"- Changes requested: {t}" for t in args.text]), path)
+
+
+def busy(tree):
+    for proc in Path("/proc").iterdir():
+        try:
+            cwd = (proc / "cwd").resolve()
+        except OSError:
+            continue
+        if cwd == tree or tree in cwd.parents:
+            return True
+    return False
+
+
+def cmd_prune(args):
+    merged = set(git("branch", "--format=%(refname:short)", "--merged", "master", cwd=MAIN).split())
+    states = {m["id"]: m["status"] for m, _, _ in every()}
+    for tree in sorted(WORKTREES.glob("issue-*")):
+        issue_id = int(tree.name.split("-")[1])
+        branch = f"issue/{issue_id}"
+        if states.get(issue_id) not in ("done", "wontfix") or (branch not in merged and states.get(issue_id) == "done"):
+            continue
+        if busy(tree):
+            print(f"{tree.name}: still in use", file=sys.stderr)
+            continue
+        if git("status", "--porcelain", cwd=tree):
+            print(f"{tree.name}: uncommitted changes, kept", file=sys.stderr)
+            continue
+        git("worktree", "remove", "--force", str(tree), cwd=MAIN)
+        if branch in merged:
+            git("branch", "-q", "-d", branch, cwd=MAIN)
+        print(f"removed {tree.name}")
+
+
 def cmd_check(args):
     errors = validate(Path(args.root) if args.root else LOCAL)
     for e in errors:
@@ -407,7 +574,12 @@ def main():
     cl = sub.add_parser("claim")
     cl.add_argument("id", type=int)
     cl.set_defaults(fn=cmd_claim)
-    for name, fn in (("ask", cmd_ask), ("answer", cmd_answer)):
+    for name, fn in (("finish", cmd_finish), ("approve", cmd_approve)):
+        f = sub.add_parser(name)
+        f.add_argument("id", type=int)
+        f.set_defaults(fn=fn)
+    sub.add_parser("prune").set_defaults(fn=cmd_prune)
+    for name, fn in (("ask", cmd_ask), ("answer", cmd_answer), ("reject", cmd_reject)):
         q = sub.add_parser(name)
         q.add_argument("id", type=int)
         q.add_argument("text", nargs="+")

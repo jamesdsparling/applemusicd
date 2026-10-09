@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+id=${1:?usage: try.sh <issue>   (FAKE=1 for the fake daemon, SIZE="w h", FLOAT=0 to tile)}
+main=$(cd "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
+tree=$main/.claude/worktrees/issue-$id
+[ -d "$tree" ] || { echo "no worktree for #$id ($tree)" >&2; exit 1; }
+echo "#$id on $(git -C "$tree" branch --show-current), $(git -C "$tree" log --oneline master..HEAD | wc -l) commits beyond master"
+cd "$tree"
+AM_HEADLESS=0 FAKE=${FAKE:-0} exec tools/sway/run-gui.sh

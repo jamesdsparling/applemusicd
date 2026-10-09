@@ -9,6 +9,7 @@ if [ "${AM_HEADLESS:-1}" = 1 ]; then
   [ "$AM_INSTANCE" = main ] || AM_APP_ID=$AM_APP_ID.${AM_INSTANCE//-/_}
 else
   AM_APP_ID=dev.applemusicd.Player
+  [ "$AM_INSTANCE" = main ] || AM_APP_ID=$AM_APP_ID.${AM_INSTANCE//-/_}
 fi
 AM_SEL="[app_id=$AM_APP_ID]"
 AM_LOG="$am_tmp/$AM_APP_ID.log"
