@@ -157,3 +157,12 @@ test("a sync requested while another runs is queued, not dropped", async () => {
   assert.deepEqual(await second, ["songs"]);
   assert.equal(db.count("songs"), 90);
 });
+
+test("only a sync of every kind counts as the full sync", async () => {
+  const { db, sync, advance } = setup();
+  await sync.full();
+  const full = db.getMeta("full_at");
+  advance(60_000);
+  await sync.full(["songs", "albums", "artists"]);
+  assert.equal(db.getMeta("full_at"), full);
+});

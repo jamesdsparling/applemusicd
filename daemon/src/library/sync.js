@@ -279,8 +279,8 @@ class LibrarySync extends EventEmitter {
       for (const kind of ["albums", "songs", "artists"])
         if (!changed.includes(kind) && (await this.favourites(kind))) changed.push(kind);
     this.db.setMeta("synced_at", this.now());
+    if (KINDS.every((kind) => kinds.has(kind))) this.db.setMeta("full_at", this.now());
     if (kinds.size) {
-      this.db.setMeta("full_at", this.now());
       this.log("library synced", JSON.stringify(this.status().counts), changed.length ? `changed ${changed}` : "unchanged");
     }
     return changed;
