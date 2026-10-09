@@ -5,6 +5,7 @@ use gtk::{CompositeTemplate, gdk, gio, glib};
 use crate::application::Application;
 use crate::menus;
 use crate::model::Song;
+use crate::song_list;
 use crate::song_row::{Leading, SongRow};
 
 mod imp {
@@ -51,13 +52,6 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-fn subtitle(song: &Song) -> String {
-    match (song.artist(), song.album()) {
-        (artist, album) if album.is_empty() => artist,
-        (artist, album) => format!("{artist} · {album}"),
-    }
-}
-
 fn row_menu(song: &Song) -> gio::Menu {
     let menu = gio::Menu::new();
     let target = song.id().to_variant();
@@ -98,7 +92,11 @@ impl QueuePage {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let song = item.item().and_downcast::<Song>().unwrap();
             let row = item.child().and_downcast::<SongRow>().unwrap();
-            row.bind(&song, &subtitle(&song), Some(row_menu(&song).upcast_ref()));
+            row.bind(
+                &song,
+                &song_list::subtitle(&song, true),
+                Some(row_menu(&song).upcast_ref()),
+            );
         });
         factory.connect_unbind(|_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();

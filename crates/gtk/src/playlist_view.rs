@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -6,11 +6,12 @@ use adw::subclass::prelude::*;
 use applemusicd_client::proto::PlaylistDetail;
 use gtk::{CompositeTemplate, glib};
 
-use crate::album_page::info_line;
-use crate::application::{Application, error_message};
+use crate::application::Application;
 use crate::cover::Cover;
+use crate::format::info_line;
 use crate::menus;
 use crate::model::Song;
+use crate::request::Request;
 use crate::song_list;
 use crate::song_row::Leading;
 
@@ -40,7 +41,7 @@ mod imp {
         pub menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub tracks_bin: TemplateChild<adw::Bin>,
-        pub generation: Cell<u64>,
+        pub request: Request,
         pub uris: RefCell<Rc<[String]>>,
     }
 
@@ -93,27 +94,16 @@ impl Default for PlaylistView {
 
 impl PlaylistView {
     pub fn load(&self, id: &str) {
-        let imp = self.imp();
-        let generation = imp.generation.get() + 1;
-        imp.generation.set(generation);
-        imp.stack.set_visible_child_name("loading");
-        let Some(client) = Application::default().session().client() else {
-            self.show_error("Not connected to applemusicd");
-            return;
-        };
+        self.imp().stack.set_visible_child_name("loading");
         let id = id.to_string();
-        let this = self.downgrade();
-        glib::spawn_future_local(async move {
-            let result = client.library_playlist(id).await;
-            let Some(this) = this.upgrade() else { return };
-            if this.imp().generation.get() != generation {
-                return;
-            }
-            match result {
+        self.imp().request.start(
+            self,
+            move |c| async move { c.library_playlist(id).await },
+            |this, result| match result {
                 Ok(detail) => this.show(detail),
-                Err(e) => this.show_error(&error_message(&e)),
-            }
-        });
+                Err(e) => this.show_error(&e),
+            },
+        );
     }
 
     fn show_error(&self, message: &str) {

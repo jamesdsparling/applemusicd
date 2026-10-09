@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -6,10 +6,10 @@ use applemusicd_client::proto::ArtistDetail;
 use applemusicd_client::proto::uri::{Kind, Uri};
 use gtk::{CompositeTemplate, glib};
 
-use crate::album_page::year;
-use crate::application::{Application, error_message};
 use crate::cover::Cover;
-use crate::search_page::album_tile;
+use crate::format::year;
+use crate::request::Request;
+use crate::tile::album_tile;
 
 mod imp {
     use super::*;
@@ -30,7 +30,7 @@ mod imp {
         pub albums_box: TemplateChild<gtk::FlowBox>,
         #[property(get)]
         pub title: RefCell<String>,
-        pub generation: Cell<u64>,
+        pub request: Request,
     }
 
     #[glib::object_subclass]
@@ -69,33 +69,24 @@ impl Default for ArtistView {
 
 impl ArtistView {
     pub fn load(&self, uri: &str) {
-        let imp = self.imp();
-        let generation = imp.generation.get() + 1;
-        imp.generation.set(generation);
-        imp.stack.set_visible_child_name("loading");
+        self.imp().stack.set_visible_child_name("loading");
         let Some(uri) = Uri::parse(uri) else {
             self.show_error("Not an artist");
             return;
         };
-        let Some(client) = Application::default().session().client() else {
-            self.show_error("Not connected to applemusicd");
-            return;
-        };
-        let this = self.downgrade();
-        glib::spawn_future_local(async move {
-            let result = match uri.kind {
-                Kind::LibraryArtist => client.library_artist(uri.id).await,
-                _ => client.artist(uri.id).await,
-            };
-            let Some(this) = this.upgrade() else { return };
-            if this.imp().generation.get() != generation {
-                return;
-            }
-            match result {
+        self.imp().request.start(
+            self,
+            move |c| async move {
+                match uri.kind {
+                    Kind::LibraryArtist => c.library_artist(uri.id).await,
+                    _ => c.artist(uri.id).await,
+                }
+            },
+            |this, result| match result {
                 Ok(detail) => this.show(detail),
-                Err(e) => this.show_error(&error_message(&e)),
-            }
-        });
+                Err(e) => this.show_error(&e),
+            },
+        );
     }
 
     fn show_error(&self, message: &str) {

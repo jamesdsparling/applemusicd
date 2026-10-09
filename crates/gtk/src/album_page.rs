@@ -6,10 +6,12 @@ use applemusicd_client::proto::AlbumDetail;
 use applemusicd_client::proto::uri::{Kind, Uri};
 use gtk::{CompositeTemplate, glib};
 
-use crate::application::{Application, error_message};
+use crate::application::Application;
 use crate::cover::Cover;
+use crate::format::{info_line, year};
 use crate::menus;
 use crate::model::Song;
+use crate::request::Request;
 use crate::song_list;
 use crate::song_row::Leading;
 
@@ -39,6 +41,7 @@ mod imp {
         pub tracks_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub copyright_label: TemplateChild<gtk::Label>,
+        pub request: Request,
     }
 
     #[glib::object_subclass]
@@ -68,31 +71,6 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-pub fn year(date: Option<&str>) -> Option<&str> {
-    date.and_then(|d| d.get(..4))
-}
-
-pub fn info_line(year: Option<&str>, songs: usize, total_ms: u64) -> String {
-    let mut parts = Vec::new();
-    if let Some(y) = year {
-        parts.push(y.to_string());
-    }
-    parts.push(if songs == 1 {
-        "1 song".to_string()
-    } else {
-        format!("{songs} songs")
-    });
-    let minutes = (total_ms + 30_000) / 60_000;
-    if minutes > 0 {
-        parts.push(match (minutes / 60, minutes % 60) {
-            (0, m) => format!("{m} min"),
-            (h, 0) => format!("{h} h"),
-            (h, m) => format!("{h} h {m} min"),
-        });
-    }
-    parts.join(" · ")
-}
-
 pub fn discs(songs: &[Song]) -> Vec<(u32, Vec<Song>)> {
     let mut out: Vec<(u32, Vec<Song>)> = Vec::new();
     for song in songs {
@@ -118,22 +96,19 @@ impl AlbumPage {
             self.show_error("Not an album");
             return;
         };
-        let Some(client) = Application::default().session().client() else {
-            self.show_error("Not connected to applemusicd");
-            return;
-        };
-        let this = self.downgrade();
-        glib::spawn_future_local(async move {
-            let result = match uri.kind {
-                Kind::LibraryAlbum => client.library_album(uri.id).await,
-                _ => client.album(uri.id).await,
-            };
-            let Some(this) = this.upgrade() else { return };
-            match result {
+        self.imp().request.start(
+            self,
+            move |c| async move {
+                match uri.kind {
+                    Kind::LibraryAlbum => c.library_album(uri.id).await,
+                    _ => c.album(uri.id).await,
+                }
+            },
+            |this, result| match result {
                 Ok(detail) => this.show(detail),
-                Err(e) => this.show_error(&error_message(&e)),
-            }
-        });
+                Err(e) => this.show_error(&e),
+            },
+        );
     }
 
     fn show_error(&self, message: &str) {
@@ -152,9 +127,9 @@ impl AlbumPage {
         imp.artist_button.set_label(&album.artist);
         match &album.artist_uri {
             Some(artist) => {
-                imp.artist_button.set_action_name(Some("win.show-artist"));
                 imp.artist_button
                     .set_action_target_value(Some(&artist.to_variant()));
+                imp.artist_button.set_action_name(Some("win.show-artist"));
             }
             None => imp.artist_button.set_sensitive(false),
         }
@@ -200,21 +175,5 @@ impl AlbumPage {
             offset += count;
         }
         imp.stack.set_visible_child_name("album");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn info_lines() {
-        assert_eq!(
-            info_line(Some("2013"), 13, 4_465_000),
-            "2013 · 13 songs · 1 h 14 min"
-        );
-        assert_eq!(info_line(None, 1, 200_000), "1 song · 3 min");
-        assert_eq!(info_line(None, 2, 3_600_000), "2 songs · 1 h");
-        assert_eq!(year(Some("2013-05-17")), Some("2013"));
     }
 }

@@ -2,18 +2,16 @@ use std::cell::Cell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use applemusicd_client::proto::{Album, Artist, SearchResults};
+use applemusicd_client::proto::SearchResults;
 use gtk::{CompositeTemplate, glib};
 
 use crate::application::{Application, error_message};
 use crate::model::Song;
 use crate::song_list;
 use crate::song_row::Leading;
-use crate::tile::Tile;
+use crate::tile::{album_tile, artist_tile};
 
 const LIMIT: u32 = 25;
-const ALBUM_TILE: i32 = 150;
-const ARTIST_TILE: i32 = 120;
 
 mod imp {
     use super::*;
@@ -64,32 +62,6 @@ glib::wrapper! {
     pub struct SearchPage(ObjectSubclass<imp::SearchPage>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
-    let tile = Tile::new(
-        ALBUM_TILE,
-        false,
-        &album.title,
-        subtitle,
-        album.artwork_url.as_deref(),
-    );
-    tile.set_action_name(Some("win.show-album"));
-    tile.set_action_target_value(Some(&album.uri.to_variant()));
-    tile
-}
-
-fn artist_tile(artist: &Artist) -> Tile {
-    let tile = Tile::new(
-        ARTIST_TILE,
-        true,
-        &artist.name,
-        "",
-        artist.artwork_url.as_deref(),
-    );
-    tile.set_action_name(Some("win.show-artist"));
-    tile.set_action_target_value(Some(&artist.uri.to_variant()));
-    tile
 }
 
 fn clear(container: &gtk::Box) {

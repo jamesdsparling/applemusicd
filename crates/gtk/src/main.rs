@@ -1,3 +1,4 @@
+mod actions;
 mod album_page;
 mod albums_view;
 mod application;
@@ -15,6 +16,7 @@ mod model;
 mod player_bar;
 mod playlist_view;
 mod queue_page;
+mod request;
 mod search_page;
 mod settings;
 mod song_list;

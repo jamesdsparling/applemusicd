@@ -1,10 +1,14 @@
 use std::cell::Cell;
 
 use adw::subclass::prelude::*;
+use applemusicd_client::proto::{Album, Artist};
 use gtk::glib;
 use gtk::prelude::*;
 
 use crate::cover::Cover;
+
+const ALBUM_TILE: i32 = 150;
+const ARTIST_TILE: i32 = 120;
 
 mod imp {
     use super::*;
@@ -95,4 +99,30 @@ impl Tile {
         imp.subtitle.set_visible(!subtitle.is_empty());
         self.set_tooltip_text(Some(title));
     }
+}
+
+pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
+    let tile = Tile::new(
+        ALBUM_TILE,
+        false,
+        &album.title,
+        subtitle,
+        album.artwork_url.as_deref(),
+    );
+    tile.set_action_target_value(Some(&album.uri.to_variant()));
+    tile.set_action_name(Some("win.show-album"));
+    tile
+}
+
+pub fn artist_tile(artist: &Artist) -> Tile {
+    let tile = Tile::new(
+        ARTIST_TILE,
+        true,
+        &artist.name,
+        "",
+        artist.artwork_url.as_deref(),
+    );
+    tile.set_action_target_value(Some(&artist.uri.to_variant()));
+    tile.set_action_name(Some("win.show-artist"));
+    tile
 }
