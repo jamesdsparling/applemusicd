@@ -112,8 +112,16 @@ impl Player {
         update!(self, active, s.state != PlaybackState::Stopped);
         update!(self, has_track, item.is_some());
         update!(self, current_id, s.current_id.unwrap_or(0));
-        update!(self, title, item.map(|i| i.title.clone()).unwrap_or_default());
-        update!(self, artist, item.map(|i| i.artist.clone()).unwrap_or_default());
+        update!(
+            self,
+            title,
+            item.map(|i| i.title.clone()).unwrap_or_default()
+        );
+        update!(
+            self,
+            artist,
+            item.map(|i| i.artist.clone()).unwrap_or_default()
+        );
         update!(
             self,
             album,

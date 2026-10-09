@@ -59,6 +59,10 @@ enum Command {
     },
     Clear,
     Watch,
+    Search {
+        #[arg(required = true)]
+        term: Vec<String>,
+    },
 }
 
 fn now_ms() -> u64 {
@@ -195,6 +199,15 @@ async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
             Ok(())
         }
         Command::Watch => watch(&c, json).await,
+        Command::Search { term } => {
+            let r = c.search(term.join(" "), None).await?;
+            if json {
+                print_json(&r);
+            } else {
+                print!("{}", format::search(&r));
+            }
+            Ok(())
+        }
     }
 }
 

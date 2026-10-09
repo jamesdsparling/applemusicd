@@ -119,7 +119,8 @@ impl PlayerBar {
             let imp = this.imp();
             imp.progress.set_upper(p.duration_ms().max(1) as f64);
             imp.duration_label.set_label(&format::time(p.duration_ms()));
-            imp.progress_scale.set_sensitive(p.active() && p.duration_ms() > 0);
+            imp.progress_scale
+                .set_sensitive(p.active() && p.duration_ms() > 0);
         };
         sync_duration(&player);
         player.connect_duration_ms_notify(sync_duration.clone());
@@ -136,29 +137,34 @@ impl PlayerBar {
         player.connect_position_ms_notify(sync_position);
 
         let this = self.downgrade();
-        imp.progress_scale
-            .connect_change_value(move |_, _, value| {
-                if let Some(this) = this.upgrade() {
-                    this.user_seek(value);
-                }
-                glib::Propagation::Proceed
-            });
-
-        imp.volume_sender.replace(Some(Coalesce::new(|v: u8| async move {
-            let app = Application::default();
-            if let Some(c) = app.session().client() {
-                match c.set_volume(v).await {
-                    Ok(s) => app.player().apply(s),
-                    Err(e) => app.toast(&crate::application::error_message(&e)),
-                }
+        imp.progress_scale.connect_change_value(move |_, _, value| {
+            if let Some(this) = this.upgrade() {
+                this.user_seek(value);
             }
-        })));
+            glib::Propagation::Proceed
+        });
+
+        imp.volume_sender
+            .replace(Some(Coalesce::new(|v: u8| async move {
+                let app = Application::default();
+                if let Some(c) = app.session().client() {
+                    match c.set_volume(v).await {
+                        Ok(s) => app.player().apply(s),
+                        Err(e) => app.toast(&crate::application::error_message(&e)),
+                    }
+                }
+            })));
 
         let this = self.downgrade();
         let sync_volume = move |p: &Player| {
             let Some(this) = this.upgrade() else { return };
             let imp = this.imp();
-            if imp.volume_sender.borrow().as_ref().is_some_and(Coalesce::is_busy) {
+            if imp
+                .volume_sender
+                .borrow()
+                .as_ref()
+                .is_some_and(Coalesce::is_busy)
+            {
                 return;
             }
             imp.syncing_volume.set(true);

@@ -92,7 +92,11 @@ impl QueuePage {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let song = item.item().and_downcast::<Song>().unwrap();
             let row = item.child().and_downcast::<SongRow>().unwrap();
-            row.bind(&song, &subtitle(&song), Some(row_menu(song.id()).upcast_ref()));
+            row.bind(
+                &song,
+                &subtitle(&song),
+                Some(row_menu(song.id()).upcast_ref()),
+            );
         });
         factory.connect_unbind(|_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();

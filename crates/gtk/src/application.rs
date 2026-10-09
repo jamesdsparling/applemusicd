@@ -4,8 +4,8 @@ use std::future::Future;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::{InsertAt, ItemId, PlayerStatus, Topic};
 use applemusicd_client::{Client, Error, Event, RecvError, Session, default_socket_path};
-use gtk::{gio, glib};
 use gtk::prelude::*;
+use gtk::{gio, glib};
 
 use crate::APP_ID;
 use crate::coalesce::Coalesce;
@@ -163,17 +163,20 @@ impl Application {
             return;
         };
         let count = uris.len();
-        self.spawn(async move { client.add(uris, Some(at)).await }, move |app, _| {
-            let what = if count == 1 {
-                "1 song".to_string()
-            } else {
-                format!("{count} songs")
-            };
-            app.toast(&match at {
-                InsertAt::NEXT => format!("Playing {what} next"),
-                _ => format!("Added {what} to the queue"),
-            });
-        });
+        self.spawn(
+            async move { client.add(uris, Some(at)).await },
+            move |app, _| {
+                let what = if count == 1 {
+                    "1 song".to_string()
+                } else {
+                    format!("{count} songs")
+                };
+                app.toast(&match at {
+                    InsertAt::NEXT => format!("Playing {what} next"),
+                    _ => format!("Added {what} to the queue"),
+                });
+            },
+        );
     }
 
     pub fn queue_move_onto(&self, id: ItemId, target: ItemId) {
@@ -183,7 +186,10 @@ impl Application {
         let Some(client) = self.session().client() else {
             return;
         };
-        self.spawn(async move { client.move_item(id, to as u32).await }, |_, _| {});
+        self.spawn(
+            async move { client.move_item(id, to as u32).await },
+            |_, _| {},
+        );
     }
 
     pub fn player_command<F: Future<Output = Result<PlayerStatus, Error>> + 'static>(
@@ -215,10 +221,16 @@ impl Application {
             ("volume-up", &["<Ctrl>plus", "<Ctrl>equal"], |a| {
                 a.change_volume(VOLUME_STEP)
             }),
-            ("volume-down", &["<Ctrl>minus"], |a| a.change_volume(-VOLUME_STEP)),
+            ("volume-down", &["<Ctrl>minus"], |a| {
+                a.change_volume(-VOLUME_STEP)
+            }),
             ("mute", &["<Ctrl>m"], |a| {
                 let p = a.player();
-                let v = if p.volume() == 0 { p.unmuted_volume() } else { 0 };
+                let v = if p.volume() == 0 {
+                    p.unmuted_volume()
+                } else {
+                    0
+                };
                 a.player_command(move |c| async move { c.set_volume(v as u8).await })
             }),
             ("quit", &["<Ctrl>q"], |a| a.quit()),
@@ -289,7 +301,10 @@ impl Application {
         }
         self.add_action(&clear);
 
-        for (name, at) in [("play-next", InsertAt::NEXT), ("add-to-queue", InsertAt::END)] {
+        for (name, at) in [
+            ("play-next", InsertAt::NEXT),
+            ("add-to-queue", InsertAt::END),
+        ] {
             let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING_ARRAY));
             let app = self.downgrade();
             action.connect_activate(move |_, param| {

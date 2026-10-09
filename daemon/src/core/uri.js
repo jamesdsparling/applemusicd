@@ -1,11 +1,20 @@
 const { notFound } = require("./errors");
 
-const SONG = /^am:song:(\d+)$/;
+const URI = /^am:(song|album):(\d+)$/;
 
-function parseSongUri(uri) {
-  const m = SONG.exec(uri);
-  if (!m) throw notFound(`unsupported uri ${JSON.stringify(uri)}; expected am:song:<catalog id>`);
-  return m[1];
+function parseUri(uri) {
+  const m = URI.exec(uri);
+  if (!m) throw notFound(`unsupported uri ${JSON.stringify(uri)}; expected am:song:<id> or am:album:<id>`);
+  return { kind: m[1], id: m[2] };
 }
 
-module.exports = { parseSongUri };
+function parseSongUri(uri) {
+  const { kind, id } = parseUri(uri);
+  if (kind !== "song") throw notFound(`expected a song uri, got ${JSON.stringify(uri)}`);
+  return id;
+}
+
+const songUri = (id) => `am:song:${id}`;
+const albumUri = (id) => `am:album:${id}`;
+
+module.exports = { parseUri, parseSongUri, songUri, albumUri };

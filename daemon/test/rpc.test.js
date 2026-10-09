@@ -255,3 +255,34 @@ test("resolve failures are reported without touching the queue", async (t) => {
   await assert.rejects(c.call("queue.add", { uris: ["am:song:0"] }), { code: schema.errors.not_found });
   assert.equal((await c.call("queue.get")).version, 0);
 });
+
+test("catalog methods return schema-valid results", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  const r = await c.call("catalog.search", { term: "hello", limit: 2 });
+  assert.deepEqual(r.songs.map((s) => s.title), ["hello 1", "hello 2"]);
+  assert.equal(r.albums[0].uri, "am:album:1");
+  const album = await c.call("catalog.album", { id: "7" });
+  assert.deepEqual(album.tracks.map((s) => s.track_number), [1, 2, 3]);
+  const artist = await c.call("catalog.artist", { id: "1" });
+  assert.equal(artist.albums.length, 3);
+  await assert.rejects(c.call("catalog.album", { id: "0" }), { code: schema.errors.not_found });
+  await assert.rejects(c.call("catalog.search", { term: "" }), { code: schema.errors.invalid_params });
+  await assert.rejects(c.call("catalog.search", { term: "x", limit: 26 }), { code: schema.errors.invalid_params });
+});
+
+test("queue.set replaces the queue, expands albums and plays from play_index", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  await c.call("queue.add", { uris: ["am:song:1"] });
+  const s = await c.call("queue.set", { uris: ["am:song:5", "am:album:7"], play_index: 2 });
+  const q = await c.call("queue.get");
+  assert.deepEqual(q.items.map((i) => i.uri), ["am:song:5", "am:song:701", "am:song:702", "am:song:703"]);
+  assert.equal(s.current.uri, "am:song:702");
+  await assert.rejects(c.call("queue.set", { uris: ["am:song:5"], play_index: 1 }), {
+    code: schema.errors.invalid_params,
+  });
+  await c.call("queue.add", { uris: ["am:album:8"], at: "next" });
+  const q2 = await c.call("queue.get");
+  assert.deepEqual(q2.items.slice(3, 6).map((i) => i.uri), ["am:song:801", "am:song:802", "am:song:803"]);
+});

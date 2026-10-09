@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 
-use adw::subclass::prelude::*;
 use adw::prelude::*;
+use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 
 mod imp {

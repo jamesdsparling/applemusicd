@@ -69,9 +69,17 @@ impl Window {
     fn setup(&self) {
         let player = Application::default().player();
         player
-            .bind_property("connected", &*self.imp().connection_stack, "visible-child-name")
+            .bind_property(
+                "connected",
+                &*self.imp().connection_stack,
+                "visible-child-name",
+            )
             .transform_to(|_, connected: bool| {
-                Some(if connected { "connected" } else { "disconnected" })
+                Some(if connected {
+                    "connected"
+                } else {
+                    "disconnected"
+                })
             })
             .sync_create()
             .build();

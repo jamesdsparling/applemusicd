@@ -1,23 +1,77 @@
 const { EventEmitter } = require("node:events");
-const { parseSongUri } = require("./uri");
+const { parseUri, songUri, albumUri } = require("./uri");
 const { notFound } = require("./errors");
+
+const ALBUM_TRACKS = 3;
+
+const fakeSong = (id, album = null) => ({
+  uri: songUri(id),
+  catalog_id: id,
+  title: `Song ${id}`,
+  artist: "Fake Artist",
+  album: album ? `Fake Album ${album}` : "Fake Album",
+  album_id: album,
+  duration_ms: 180000,
+  artwork_url: null,
+  explicit: id.endsWith("3"),
+  track_number: album ? Number(id.slice(-2)) : null,
+  disc_number: album ? 1 : null,
+});
+
+const fakeAlbum = (id) => ({
+  uri: albumUri(id),
+  id,
+  title: `Fake Album ${id}`,
+  artist: "Fake Artist",
+  artist_id: "1",
+  artwork_url: null,
+  release_date: `20${String(id).padStart(2, "0").slice(-2)}-01-01`,
+  track_count: ALBUM_TRACKS,
+  explicit: false,
+});
+
+const albumTracks = (id) =>
+  Array.from({ length: ALBUM_TRACKS }, (_, i) => fakeSong(`${id}${String(i + 1).padStart(2, "0")}`, id));
+
+const toEntry = (s) => ({
+  uri: s.uri,
+  catalog_id: s.catalog_id,
+  title: s.title,
+  artist: s.artist,
+  album: s.album,
+  duration_ms: s.duration_ms,
+  artwork_url: s.artwork_url,
+  explicit: s.explicit,
+});
 
 const fakeResolver = {
   async resolve(uris) {
-    return uris.map((uri) => {
-      const catalog_id = parseSongUri(uri);
-      if (catalog_id === "0") throw notFound(`no catalog song ${catalog_id}`);
-      return {
-        uri,
-        catalog_id,
-        title: `Song ${catalog_id}`,
-        artist: "Fake Artist",
-        album: "Fake Album",
-        duration_ms: 180000,
-        artwork_url: null,
-        explicit: false,
-      };
+    return uris.flatMap((uri) => {
+      const { kind, id } = parseUri(uri);
+      if (id === "0") throw notFound(`no catalog ${kind} ${id}`);
+      return kind === "album" ? albumTracks(id).map(toEntry) : [{ ...toEntry(fakeSong(id)), uri }];
     });
+  },
+
+  async search({ term, limit = 10 }) {
+    if (term === "nothing") return { songs: [], albums: [], artists: [] };
+    const n = Math.min(limit, 5);
+    const ids = Array.from({ length: n }, (_, i) => String(i + 1));
+    return {
+      songs: ids.map((id) => ({ ...fakeSong(id), title: `${term} ${id}` })),
+      albums: ids.slice(0, 3).map(fakeAlbum),
+      artists: [{ id: "1", name: "Fake Artist", artwork_url: null }],
+    };
+  },
+
+  async album({ id }) {
+    if (id === "0") throw notFound(`no catalog album ${id}`);
+    return { album: fakeAlbum(id), tracks: albumTracks(id) };
+  },
+
+  async artist({ id }) {
+    if (id === "0") throw notFound(`no catalog artist ${id}`);
+    return { artist: { id, name: "Fake Artist", artwork_url: null }, albums: ["3", "2", "1"].map(fakeAlbum) };
   },
 };
 

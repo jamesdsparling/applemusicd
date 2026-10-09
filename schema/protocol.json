@@ -15,7 +15,7 @@
           "description": "Insert point; appends when omitted."
         },
         "uris": {
-          "description": "Song URIs of the form am:song:<catalog id>.",
+          "description": "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks.",
           "items": {
             "type": "string"
           },
@@ -50,8 +50,138 @@
       ],
       "type": "object"
     },
+    "Album": {
+      "properties": {
+        "artist": {
+          "type": "string"
+        },
+        "artist_id": {
+          "description": "Catalog id of the album's main artist, when known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artwork_url": {
+          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "explicit": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "release_date": {
+          "description": "Release date as YYYY-MM-DD, or just YYYY when that is all the catalog knows.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "track_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "uri": {
+          "description": "URI to pass to queue.add or queue.set; expands to the album's tracks.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "id",
+        "title",
+        "artist",
+        "explicit"
+      ],
+      "type": "object"
+    },
+    "AlbumDetail": {
+      "properties": {
+        "album": {
+          "$ref": "#/$defs/Album"
+        },
+        "tracks": {
+          "description": "Playable tracks in disc and track order.",
+          "items": {
+            "$ref": "#/$defs/Song"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "album",
+        "tracks"
+      ],
+      "type": "object"
+    },
+    "Artist": {
+      "properties": {
+        "artwork_url": {
+          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ArtistDetail": {
+      "properties": {
+        "albums": {
+          "description": "The artist's albums, newest first.",
+          "items": {
+            "$ref": "#/$defs/Album"
+          },
+          "type": "array"
+        },
+        "artist": {
+          "$ref": "#/$defs/Artist"
+        }
+      },
+      "required": [
+        "artist",
+        "albums"
+      ],
+      "type": "object"
+    },
     "Empty": {
       "additionalProperties": false,
+      "type": "object"
+    },
+    "IdParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Apple Music catalog id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
       "type": "object"
     },
     "InsertAt": {
@@ -324,6 +454,58 @@
       ],
       "type": "object"
     },
+    "SearchParams": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "Results per kind, 1 to 25; 10 when omitted.",
+          "format": "uint32",
+          "maximum": 25,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "term": {
+          "description": "Search text.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "term"
+      ],
+      "type": "object"
+    },
+    "SearchResults": {
+      "properties": {
+        "albums": {
+          "items": {
+            "$ref": "#/$defs/Album"
+          },
+          "type": "array"
+        },
+        "artists": {
+          "items": {
+            "$ref": "#/$defs/Artist"
+          },
+          "type": "array"
+        },
+        "songs": {
+          "items": {
+            "$ref": "#/$defs/Song"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "songs",
+        "albums",
+        "artists"
+      ],
+      "type": "object"
+    },
     "SeekParams": {
       "anyOf": [
         {
@@ -355,6 +537,103 @@
         }
       ],
       "description": "Seek to position_ms, or by offset_ms relative to the current position; clamped to the track."
+    },
+    "SetParams": {
+      "additionalProperties": false,
+      "properties": {
+        "play_index": {
+          "description": "Index into the expanded songs to start playing; 0 when omitted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "uris": {
+          "description": "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uris"
+      ],
+      "type": "object"
+    },
+    "Song": {
+      "properties": {
+        "album": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "album_id": {
+          "description": "Catalog id of the song's album, when known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artist": {
+          "type": "string"
+        },
+        "artwork_url": {
+          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "catalog_id": {
+          "type": "string"
+        },
+        "disc_number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "duration_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "explicit": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "track_number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "uri": {
+          "description": "URI to pass to queue.add or queue.set.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "catalog_id",
+        "title",
+        "artist",
+        "explicit"
+      ],
+      "type": "object"
     },
     "SubscribeParams": {
       "additionalProperties": false,
@@ -430,6 +709,33 @@
     "upstream": -32003
   },
   "methods": {
+    "catalog.album": {
+      "description": "An album and its tracks.",
+      "params": {
+        "$ref": "#/$defs/IdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AlbumDetail"
+      }
+    },
+    "catalog.artist": {
+      "description": "An artist and their albums.",
+      "params": {
+        "$ref": "#/$defs/IdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ArtistDetail"
+      }
+    },
+    "catalog.search": {
+      "description": "Search the Apple Music catalog for songs, albums and artists.",
+      "params": {
+        "$ref": "#/$defs/SearchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SearchResults"
+      }
+    },
     "player.next": {
       "description": "Go to the next item; stops at the end of the queue.",
       "params": {
@@ -554,6 +860,15 @@
       },
       "result": {
         "$ref": "#/$defs/QueueVersion"
+      }
+    },
+    "queue.set": {
+      "description": "Replace the queue with the given songs and start playing at play_index.",
+      "params": {
+        "$ref": "#/$defs/SetParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
       }
     },
     "system.ping": {

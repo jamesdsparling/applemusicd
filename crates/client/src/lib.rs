@@ -232,8 +232,7 @@ impl Client {
     }
 
     pub async fn add(&self, uris: Vec<String>, at: Option<InsertAt>) -> Result<AddResult, Error> {
-        self.call::<methods::QueueAdd>(AddParams { uris, at })
-            .await
+        self.call::<methods::QueueAdd>(AddParams { uris, at }).await
     }
 
     pub async fn remove(&self, ids: Vec<ItemId>) -> Result<QueueVersion, Error> {
@@ -247,6 +246,28 @@ impl Client {
 
     pub async fn clear(&self) -> Result<QueueVersion, Error> {
         self.call::<methods::QueueClear>(Empty {}).await
+    }
+
+    pub async fn set_queue(
+        &self,
+        uris: Vec<String>,
+        play_index: Option<u32>,
+    ) -> Result<PlayerStatus, Error> {
+        self.call::<methods::QueueSet>(SetParams { uris, play_index })
+            .await
+    }
+
+    pub async fn search(&self, term: String, limit: Option<u32>) -> Result<SearchResults, Error> {
+        self.call::<methods::CatalogSearch>(SearchParams { term, limit })
+            .await
+    }
+
+    pub async fn album(&self, id: String) -> Result<AlbumDetail, Error> {
+        self.call::<methods::CatalogAlbum>(IdParams { id }).await
+    }
+
+    pub async fn artist(&self, id: String) -> Result<ArtistDetail, Error> {
+        self.call::<methods::CatalogArtist>(IdParams { id }).await
     }
 
     pub async fn status(&self) -> Result<PlayerStatus, Error> {

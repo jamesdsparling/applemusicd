@@ -88,7 +88,8 @@ impl Queue {
                         .unwrap_or_else(|| Song::from_queue_item(item))
                 })
                 .collect();
-            imp.store.splice(sp.position as u32, sp.removed as u32, &added);
+            imp.store
+                .splice(sp.position as u32, sp.removed as u32, &added);
         }
         self.refresh_current();
     }

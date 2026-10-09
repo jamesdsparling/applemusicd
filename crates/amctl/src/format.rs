@@ -1,5 +1,5 @@
 use applemusicd_client::proto::{
-    ItemId, PlaybackState, PlayerStatus, QueueItem, QueueState, SeekParams,
+    ItemId, PlaybackState, PlayerStatus, QueueItem, QueueState, SearchResults, SeekParams,
 };
 
 pub fn time(ms: u64) -> String {
@@ -71,10 +71,35 @@ pub fn parse_uri(s: &str) -> Result<String, String> {
         {
             return Ok(format!("am:song:{id}"));
         }
+        if let Some(i) = segs.iter().position(|s| *s == "album")
+            && let Some(id) = segs
+                .last()
+                .filter(|id| id.chars().all(|c| c.is_ascii_digit()))
+            && segs.len() > i + 1
+        {
+            return Ok(format!("am:album:{id}"));
+        }
     }
     Err(format!(
-        "cannot use {s:?}: expected a catalog song id, am:song:<id> or a music.apple.com song link"
+        "cannot use {s:?}: expected a catalog song id, am:song:<id>, am:album:<id> or a music.apple.com link"
     ))
+}
+
+pub fn search(r: &SearchResults) -> String {
+    let mut out = String::new();
+    for s in &r.songs {
+        out += &format!("{}  {} – {}\n", s.uri, s.artist, s.title);
+    }
+    for a in &r.albums {
+        out += &format!("{}  {} – {}\n", a.uri, a.artist, a.title);
+    }
+    for a in &r.artists {
+        out += &format!("artist {}  {}\n", a.id, a.name);
+    }
+    if out.is_empty() {
+        out = "no results\n".into();
+    }
+    out
 }
 
 pub fn item_line(item: &QueueItem) -> String {
@@ -191,7 +216,10 @@ mod tests {
             parse_uri("https://music.apple.com/gb/song/get-lucky/636968288").unwrap(),
             "am:song:636968288"
         );
-        assert!(parse_uri("https://music.apple.com/gb/album/x/636967993").is_err());
+        assert_eq!(
+            parse_uri("https://music.apple.com/gb/album/x/636967993").unwrap(),
+            "am:album:636967993"
+        );
         assert!(parse_uri("spotify:track:1").is_err());
     }
 }

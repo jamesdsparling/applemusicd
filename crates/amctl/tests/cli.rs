@@ -98,6 +98,16 @@ fn queue_and_transport() {
         "{q}"
     );
     ok(s, &["rm", "4", "5"]);
+    assert_eq!(
+        ok(s, &["search", "x"]).lines().next(),
+        Some("am:song:1  Fake Artist – x 1")
+    );
+    let album = ok(
+        s,
+        &["add", "--next", "https://music.apple.com/gb/album/y/7"],
+    );
+    assert_eq!(album.lines().count(), 3, "{album}");
+    ok(s, &["rm", "6", "7", "8"]);
     ok(s, &["mv", "3", "0"]);
     ok(s, &["rm", "1"]);
     assert!(ok(s, &["queue"]).starts_with("  3  Fake Artist – Song 33"));

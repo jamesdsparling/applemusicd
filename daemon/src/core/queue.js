@@ -39,6 +39,11 @@ class Queue {
     return this.bump();
   }
 
+  replace(entries) {
+    this.items = entries.map((e) => ({ ...e, id: this.nextId++ }));
+    return this.bump();
+  }
+
   clear() {
     this.items = [];
     return this.bump();

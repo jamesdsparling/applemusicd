@@ -161,7 +161,9 @@ impl InsertAt {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddParams {
-    #[schemars(description = "Song URIs of the form am:song:<catalog id>.")]
+    #[schemars(
+        description = "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks."
+    )]
     pub uris: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(description = "Insert point; appends when omitted.")]
@@ -230,6 +232,112 @@ pub struct MixerState {
     pub volume: u8,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetParams {
+    #[schemars(
+        description = "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks."
+    )]
+    pub uris: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Index into the expanded songs to start playing; 0 when omitted.")]
+    pub play_index: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchParams {
+    #[schemars(description = "Search text.", length(min = 1))]
+    pub term: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Results per kind, 1 to 25; 10 when omitted.",
+        range(min = 1, max = 25)
+    )]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IdParams {
+    #[schemars(description = "Apple Music catalog id.")]
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Song {
+    #[schemars(description = "URI to pass to queue.add or queue.set.")]
+    pub uri: String,
+    pub catalog_id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    #[schemars(description = "Catalog id of the song's album, when known.")]
+    pub album_id: Option<String>,
+    pub duration_ms: Option<u64>,
+    #[schemars(
+        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
+    )]
+    pub artwork_url: Option<String>,
+    pub explicit: bool,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Album {
+    #[schemars(
+        description = "URI to pass to queue.add or queue.set; expands to the album's tracks."
+    )]
+    pub uri: String,
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    #[schemars(description = "Catalog id of the album's main artist, when known.")]
+    pub artist_id: Option<String>,
+    #[schemars(
+        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
+    )]
+    pub artwork_url: Option<String>,
+    #[schemars(
+        description = "Release date as YYYY-MM-DD, or just YYYY when that is all the catalog knows."
+    )]
+    pub release_date: Option<String>,
+    pub track_count: Option<u32>,
+    pub explicit: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Artist {
+    pub id: String,
+    pub name: String,
+    #[schemars(
+        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
+    )]
+    pub artwork_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SearchResults {
+    pub songs: Vec<Song>,
+    pub albums: Vec<Album>,
+    pub artists: Vec<Artist>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AlbumDetail {
+    pub album: Album,
+    #[schemars(description = "Playable tracks in disc and track order.")]
+    pub tracks: Vec<Song>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtistDetail {
+    pub artist: Artist,
+    #[schemars(description = "The artist's albums, newest first.")]
+    pub albums: Vec<Album>,
+}
+
 macro_rules! methods {
     ($($ty:ident = $name:literal : $params:ty => $result:ty, $desc:literal;)*) => {
         pub mod methods {
@@ -282,6 +390,10 @@ methods! {
     QueueRemove = "queue.remove": RemoveParams => QueueVersion, "Remove queue items; removing the playing item plays the next one.";
     QueueMove = "queue.move": MoveParams => QueueVersion, "Move a queue item to a new position.";
     QueueClear = "queue.clear": Empty => QueueVersion, "Remove every queue item and stop playback.";
+    QueueSet = "queue.set": SetParams => PlayerStatus, "Replace the queue with the given songs and start playing at play_index.";
+    CatalogSearch = "catalog.search": SearchParams => SearchResults, "Search the Apple Music catalog for songs, albums and artists.";
+    CatalogAlbum = "catalog.album": IdParams => AlbumDetail, "An album and its tracks.";
+    CatalogArtist = "catalog.artist": IdParams => ArtistDetail, "An artist and their albums.";
     Status = "player.status": Empty => PlayerStatus, "Current player status.";
     Play = "player.play": PlayParams => PlayerStatus, "Start an item, resume when paused, or start at the cursor when stopped.";
     Pause = "player.pause": Empty => PlayerStatus, "Pause playback.";

@@ -150,3 +150,25 @@ fn every_listener_sees_every_event() {
         }
     });
 }
+
+#[test]
+fn catalog_and_queue_set() {
+    let d = Daemon::start("catalog");
+    run(&d, async |c| {
+        let r = c.search("abba".into(), Some(2)).await.unwrap();
+        assert_eq!(r.songs[1].title, "abba 2");
+        let album = c.album(r.albums[0].id.clone()).await.unwrap();
+        assert_eq!(album.tracks.len(), 3);
+        let artist = c.artist("1".into()).await.unwrap();
+        assert_eq!(artist.albums[0].id, "3");
+        let s = c
+            .set_queue(vec![album.album.uri.clone()], Some(1))
+            .await
+            .unwrap();
+        assert_eq!(s.current.unwrap().uri, album.tracks[1].uri);
+        match c.album("0".into()).await {
+            Err(Error::Rpc(e)) => assert_eq!(e.code, error_codes::NOT_FOUND),
+            other => panic!("{other:?}"),
+        }
+    });
+}

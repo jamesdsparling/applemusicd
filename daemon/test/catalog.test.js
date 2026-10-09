@@ -97,3 +97,86 @@ test("large requests are batched", async () => {
   assert.equal(out.length, 250);
   assert.equal(requests.length, 3);
 });
+
+function routed(routes) {
+  const requests = [];
+  const tokens = { get: async () => "t", refresh: async () => "t" };
+  const fetch = async (url) => {
+    const u = new URL(url);
+    requests.push(u.pathname + u.search);
+    const body = routes[u.pathname];
+    return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body };
+  };
+  return { resolver: new CatalogResolver({ tokens, storefront: async () => "gb", fetch }), requests };
+}
+
+const playableSong = (id, attrs = {}) => song(id, { playParams: { id, kind: "song" }, ...attrs });
+
+const albumBody = {
+  data: [
+    {
+      id: "50",
+      type: "albums",
+      attributes: {
+        name: "Record",
+        artistName: "Band",
+        releaseDate: "2013-05-17",
+        trackCount: 3,
+        artwork: { url: "art/{w}x{h}" },
+      },
+      relationships: {
+        artists: { data: [{ id: "9", type: "artists" }] },
+        tracks: {
+          data: [
+            playableSong("3", { trackNumber: 1, discNumber: 2 }),
+            playableSong("1", { trackNumber: 1, discNumber: 1 }),
+            { id: "v1", type: "music-videos", attributes: { playParams: {} } },
+            playableSong("2", { trackNumber: 2, discNumber: 1 }),
+          ],
+        },
+      },
+    },
+  ],
+};
+
+test("albums expand to playable tracks in disc order", async () => {
+  const { resolver, requests } = routed({ "/v1/catalog/gb/albums/50": albumBody });
+  const detail = await resolver.album({ id: "50" });
+  assert.equal(detail.album.title, "Record");
+  assert.equal(detail.album.artist_id, "9");
+  assert.equal(detail.album.release_date, "2013-05-17");
+  assert.deepEqual(detail.tracks.map((t) => t.catalog_id), ["1", "2", "3"]);
+  assert.equal(detail.tracks[0].album_id, "50");
+  const entries = await resolver.resolve(["am:album:50", "am:song:2"]);
+  assert.deepEqual(entries.map((e) => e.uri), ["am:song:1", "am:song:2", "am:song:3", "am:song:2"]);
+  assert.equal(requests.length, 1);
+  await assert.rejects(resolver.resolve(["am:album:51"]), { code: codes.not_found });
+});
+
+test("search maps songs, albums and artists", async () => {
+  const { resolver, requests } = routed({
+    "/v1/catalog/gb/search": {
+      results: {
+        songs: { data: [playableSong("4", { url: "https://music.apple.com/gb/album/x/77?i=4" }), song("5")] },
+        albums: { data: albumBody.data },
+        artists: { data: [{ id: "9", type: "artists", attributes: { name: "Band" } }] },
+      },
+    },
+  });
+  const r = await resolver.search({ term: "a b", limit: 3 });
+  assert.deepEqual(r.songs.map((s) => [s.catalog_id, s.album_id]), [["4", "77"]]);
+  assert.equal(r.albums[0].uri, "am:album:50");
+  assert.deepEqual(r.artists, [{ id: "9", name: "Band", artwork_url: null }]);
+  assert.match(requests[0], /term=a\+b&types=songs%2Calbums%2Cartists&limit=3/);
+});
+
+test("artist albums are sorted newest first", async () => {
+  const album = (id, date) => ({ id, type: "albums", attributes: { name: id, releaseDate: date } });
+  const { resolver } = routed({
+    "/v1/catalog/gb/artists/9": { data: [{ id: "9", type: "artists", attributes: { name: "Band" } }] },
+    "/v1/catalog/gb/artists/9/albums": { data: [album("old", "2001-01-01"), album("new", "2020-01-01")] },
+  });
+  const r = await resolver.artist({ id: "9" });
+  assert.deepEqual(r.albums.map((a) => a.id), ["new", "old"]);
+  await assert.rejects(resolver.artist({ id: "8" }), { code: codes.not_found });
+});

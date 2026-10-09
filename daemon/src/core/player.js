@@ -118,6 +118,20 @@ class Player extends EventEmitter {
     return { ids, version: this.queue.version };
   }
 
+  async replace(entries, { play_index = 0 }) {
+    if (entries.length && play_index >= entries.length)
+      throw new RpcError(codes.invalid_params, `play_index ${play_index} out of range 0..${entries.length - 1}`);
+    this.queue.replace(entries);
+    this.queueChanged();
+    const item = this.queue.at(play_index);
+    if (item) await this.startItem(item);
+    else {
+      if (this.isActive()) await this.engine.stop();
+      this.stopAt(null);
+    }
+    return this.status();
+  }
+
   async remove({ ids }) {
     const oldItems = this.queue.items;
     const dropping = new Set(ids);
