@@ -144,7 +144,12 @@ impl SongRow {
             .transform_to(|_, on: bool| Some(if on { 1.0f64 } else { 0.0 }))
             .sync_create()
             .build();
-        imp.bindings.replace(vec![binding, bold, favourite]);
+        let tooltip = song
+            .bind_property("favourite", &*imp.favourite_icon, "has-tooltip")
+            .sync_create()
+            .build();
+        imp.bindings
+            .replace(vec![binding, bold, favourite, tooltip]);
         imp.song.replace(Some(song.clone()));
     }
 
