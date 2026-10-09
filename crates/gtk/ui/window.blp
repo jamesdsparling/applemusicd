@@ -8,6 +8,18 @@ template $AmWindow: Adw.ApplicationWindow {
   height-request: 294;
   title: _("Music");
 
+  Adw.Breakpoint {
+    condition ("max-width: 640sp")
+
+    setters {
+      switcher.visible: false;
+      switcher_bar.reveal: true;
+      player_bar.compact: true;
+      artists_split.collapsed: true;
+      playlists_split.collapsed: true;
+    }
+  }
+
   content: Adw.ToastOverlay toast_overlay {
     child: Gtk.Stack connection_stack {
       transition-type: crossfade;
@@ -39,7 +51,7 @@ template $AmWindow: Adw.ApplicationWindow {
               child: Adw.ToolbarView {
                 [top]
                 Adw.HeaderBar {
-                  title-widget: Adw.ViewSwitcher {
+                  title-widget: Adw.ViewSwitcher switcher {
                     stack: stack;
                     policy: wide;
                   };
@@ -94,7 +106,7 @@ template $AmWindow: Adw.ApplicationWindow {
                         title: _("Artists");
                         icon-name: "avatar-default-symbolic";
 
-                        child: $AmLibrarySplit {
+                        child: $AmLibrarySplit artists_split {
                           kind: "artists";
                         };
                       }
@@ -104,7 +116,7 @@ template $AmWindow: Adw.ApplicationWindow {
                         title: _("Playlists");
                         icon-name: "view-list-bullet-symbolic";
 
-                        child: $AmLibrarySplit {
+                        child: $AmLibrarySplit playlists_split {
                           kind: "playlists";
                         };
                       }
@@ -125,6 +137,11 @@ template $AmWindow: Adw.ApplicationWindow {
                     child: $AmSearchPage search_page {};
                   }
                 };
+
+                [bottom]
+                Adw.ViewSwitcherBar switcher_bar {
+                  stack: stack;
+                }
               };
             }
           };

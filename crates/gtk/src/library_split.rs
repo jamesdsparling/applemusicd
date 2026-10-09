@@ -43,6 +43,8 @@ mod imp {
     pub struct LibrarySplit {
         #[property(get, set = Self::set_kind_name, construct_only, name = "kind", type = String)]
         pub kind_name: RefCell<String>,
+        #[property(get, set = Self::set_collapsed)]
+        pub collapsed: Cell<bool>,
         pub kind: Cell<Kind>,
         pub loader: Loader,
         pub status: OnceCell<StatusStack>,
@@ -59,6 +61,13 @@ mod imp {
     }
 
     impl LibrarySplit {
+        fn set_collapsed(&self, collapsed: bool) {
+            self.collapsed.set(collapsed);
+            if let Some(split) = self.split.get() {
+                split.set_collapsed(collapsed);
+            }
+        }
+
         fn set_kind_name(&self, name: String) {
             self.kind.set(if name == "playlists" {
                 Kind::Playlists
@@ -148,11 +157,33 @@ impl LibrarySplit {
                 view.upcast()
             }
         };
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&content));
+        let show_sidebar = gtk::ToggleButton::builder()
+            .icon_name("sidebar-show-symbolic")
+            .tooltip_text("Show Sidebar")
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Start)
+            .margin_start(12)
+            .margin_top(12)
+            .css_classes(["osd", "circular"])
+            .build();
+        overlay.add_overlay(&show_sidebar);
         let split = adw::OverlaySplitView::builder()
             .sidebar(&sidebar)
-            .content(&content)
+            .content(&overlay)
             .min_sidebar_width(220.0)
             .max_sidebar_width(300.0)
+            .collapsed(imp.collapsed.get())
+            .build();
+        split
+            .bind_property("collapsed", &show_sidebar, "visible")
+            .sync_create()
+            .build();
+        split
+            .bind_property("show-sidebar", &show_sidebar, "active")
+            .bidirectional()
+            .sync_create()
             .build();
         let _ = imp.split.set(split.clone());
 

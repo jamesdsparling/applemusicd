@@ -17,8 +17,9 @@ const SEEK_DEBOUNCE: Duration = Duration::from_millis(200);
 mod imp {
     use super::*;
 
-    #[derive(CompositeTemplate, Default)]
+    #[derive(CompositeTemplate, glib::Properties, Default)]
     #[template(file = "ui/player-bar.blp")]
+    #[properties(wrapper_type = super::PlayerBar)]
     pub struct PlayerBar {
         #[template_child]
         pub cover: TemplateChild<Cover>,
@@ -40,6 +41,12 @@ mod imp {
         pub volume_button: TemplateChild<gtk::ScaleButton>,
         #[template_child]
         pub shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub info_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub end_box: TemplateChild<gtk::Box>,
+        #[property(get, set = Self::set_compact)]
+        pub compact: Cell<bool>,
         #[template_child]
         pub repeat_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -66,6 +73,19 @@ mod imp {
         }
     }
 
+    impl PlayerBar {
+        fn set_compact(&self, compact: bool) {
+            self.compact.set(compact);
+            self.end_box.set_visible(!compact);
+            self.info_box
+                .set_width_request(if compact { 0 } else { 160 });
+            self.progress_scale
+                .set_width_request(if compact { 100 } else { 200 });
+            self.artist_label.set_visible(!compact);
+        }
+    }
+
+    #[glib::derived_properties]
     impl ObjectImpl for PlayerBar {
         fn constructed(&self) {
             self.parent_constructed();
