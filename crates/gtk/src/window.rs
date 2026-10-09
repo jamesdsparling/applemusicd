@@ -58,7 +58,7 @@ mod imp {
         #[template_child]
         pub incompatible_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub split: TemplateChild<adw::NavigationSplitView>,
+        pub split: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub sidebar: TemplateChild<gtk::ListBox>,
         #[template_child]
@@ -215,7 +215,7 @@ impl Window {
         let this = self.downgrade();
         imp.sidebar.connect_row_activated(move |_, _| {
             if let Some(this) = this.upgrade() {
-                this.imp().split.set_show_content(true);
+                this.hide_overlay_sidebar();
             }
         });
 
@@ -270,7 +270,7 @@ impl Window {
             row = r.next_sibling();
         }
         self.show_section(name);
-        imp.split.set_show_content(true);
+        self.hide_overlay_sidebar();
     }
 
     fn show_section(&self, name: &str) {
@@ -303,7 +303,7 @@ impl Window {
             "albums".into()
         };
         self.select_section(&last);
-        self.imp().split.set_show_content(true);
+        self.hide_overlay_sidebar();
     }
 
     fn save_state(&self) {
@@ -328,7 +328,14 @@ impl Window {
             return;
         }
         nav.push(&page);
-        imp.split.set_show_content(true);
+        self.hide_overlay_sidebar();
+    }
+
+    fn hide_overlay_sidebar(&self) {
+        let split = &self.imp().split;
+        if split.is_collapsed() {
+            split.set_show_sidebar(false);
+        }
     }
 
     pub fn toast(&self, message: &str) {
