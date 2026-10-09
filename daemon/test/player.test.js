@@ -367,6 +367,19 @@ test("an engine reset pauses at the current position and play reloads from there
   assert.equal(ctx.player.status().state, "playing");
 });
 
+test("a load cut short by an engine reload stays on the same item", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  ctx.engine.load = () => Promise.reject(Object.assign(new Error("engine page reloading: crashed"), { reset: true }));
+  await ctx.player.play();
+  await flush();
+  ctx.engine.emit("reset", { reason: "crashed" });
+  const s = ctx.player.status();
+  assert.equal(s.current_id, 1);
+  assert.equal(s.state, "paused");
+  assert.equal(s.error, null);
+});
+
 test("an engine reset while stopped changes nothing", async () => {
   const ctx = setup();
   await withSongs(ctx, 1);

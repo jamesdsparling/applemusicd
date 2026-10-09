@@ -12,6 +12,8 @@ const TOKEN_RELOAD_MARGIN_S = Number(process.env.APPLEMUSICD_TOKEN_RELOAD_MARGIN
 const IDLE_CHECK_MS = 5 * 60_000;
 const CRASH_WINDOW_MS = 5 * 60_000;
 const MAX_CRASHES = 3;
+const RETRY_BASE_MS = 30_000;
+const RETRY_MAX_MS = 10 * 60_000;
 const WEB_DIR = path.join(__dirname, "web");
 const FILES = { "/": ["index.html", "text/html"], "/engine.js": ["engine.js", "text/javascript"] };
 
@@ -26,11 +28,13 @@ function deferred() {
 }
 
 class MusicKitEngine extends EventEmitter {
-  constructor({ tokens, log = () => {}, now = Date.now }) {
+  constructor({ tokens, log = () => {}, now = Date.now, schedule = setTimeout }) {
     super();
     this.tokens = tokens;
     this.log = log;
     this.now = now;
+    this.schedule = schedule;
+    this.giveUps = 0;
     this.window = null;
     this.seq = 0;
     this.pending = new Map();
@@ -163,7 +167,7 @@ class MusicKitEngine extends EventEmitter {
   rejectPending(reason) {
     for (const [seq, p] of this.pending) {
       clearTimeout(p.timer);
-      p.reject(new Error(reason));
+      p.reject(Object.assign(new Error(reason), { reset: true }));
       this.pending.delete(seq);
     }
   }
@@ -190,6 +194,7 @@ class MusicKitEngine extends EventEmitter {
     if (this.quitting) return;
     const now = this.now();
     this.crashes = this.crashes.filter((t) => now - t < CRASH_WINDOW_MS);
+    if (!this.crashes.length) this.giveUps = 0;
     this.crashes.push(now);
     this.log("engine page failed:", reason);
     if (this.crashes.length > MAX_CRASHES) {
@@ -197,6 +202,10 @@ class MusicKitEngine extends EventEmitter {
       this.gate.reject(err);
       this.rejectPending(err.message);
       this.emit("reset", { reason });
+      const wait = Math.min(RETRY_BASE_MS * 2 ** this.giveUps++, RETRY_MAX_MS);
+      this.crashes = [];
+      this.log(`retrying the engine page in ${wait / 1000} s`);
+      this.schedule(() => this.reload(`retry after ${reason}`).catch((e) => this.log("engine reload failed:", e.message)), wait);
       return;
     }
     this.reload(`page ${reason}`).catch((e) => this.log("engine reload failed:", e.message));

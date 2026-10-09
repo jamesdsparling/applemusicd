@@ -114,7 +114,9 @@ class Player extends EventEmitter {
     );
     this.engine
       .load(item, { startMs })
-      .catch((e) => this.onEngineError({ item_id: item.id, message: e.message ?? String(e) }));
+      .catch((e) => {
+        if (!e?.reset) this.onEngineError({ item_id: item.id, message: e.message ?? String(e) });
+      });
   }
 
   stopAt(currentId) {
