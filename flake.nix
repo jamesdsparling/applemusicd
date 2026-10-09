@@ -51,7 +51,13 @@
         packages = with pkgs; [
           nodejs_22
           git
+          cargo
+          rustc
+          clippy
+          rustfmt
+          rust-analyzer
         ];
+        RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
         NIX_LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath electronLibs;
       };
     };

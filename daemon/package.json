@@ -2,9 +2,12 @@
   "name": "applemusicd",
   "version": "0.0.1",
   "private": true,
-  "main": "main.js",
+  "main": "src/main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "smoke": "electron smoke/main.js",
+    "test": "node --test test/",
+    "postinstall": "node node_modules/electron/install.js"
   },
   "devDependencies": {
     "electron": "github:castlabs/electron-releases#v44.5.1+wvcus"
