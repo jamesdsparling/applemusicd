@@ -22,10 +22,6 @@ class Lru {
     while (this.map.size > this.limit) this.map.delete(this.map.keys().next().value);
     return this;
   }
-
-  get size() {
-    return this.map.size;
-  }
 }
 
 module.exports = { Lru };

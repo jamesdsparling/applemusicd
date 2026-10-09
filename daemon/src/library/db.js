@@ -113,6 +113,8 @@ function playlistRow(r) {
   };
 }
 
+const ROW = { songs: songRow, albums: albumRow, artists: artistRow };
+
 function ftsQuery(term) {
   const tokens = term
     .normalize("NFKC")
@@ -284,31 +286,23 @@ class LibraryDb {
     return this.page("playlists", playlistRow, { order: "position", offset, limit });
   }
 
-  song(id) {
-    const r = this.stmt("select * from songs where library_id = ?").get(id);
-    return r ? songRow(r) : null;
-  }
-
   songsByCatalog(ids) {
     const out = new Map();
-    const q = this.stmt("select * from songs where catalog_id = ? limit 1");
     for (const id of ids) {
-      const r = q.get(id);
-      if (r) out.set(id, songRow(r));
+      const song = this.byCatalog("songs", id);
+      if (song) out.set(id, song);
     }
     return out;
   }
 
   row(table, id) {
-    const map = { songs: songRow, albums: albumRow, artists: artistRow }[table];
     const r = this.stmt(`select * from ${table} where library_id = ?`).get(id);
-    return r ? map(r) : null;
+    return r ? ROW[table](r) : null;
   }
 
   byCatalog(table, catalogId) {
-    const map = { songs: songRow, albums: albumRow, artists: artistRow }[table];
     const r = this.stmt(`select * from ${table} where catalog_id = ? limit 1`).get(catalogId);
-    return r ? map(r) : null;
+    return r ? ROW[table](r) : null;
   }
 
   remove(table, ids) {
@@ -324,11 +318,6 @@ class LibraryDb {
         }
       }
     });
-  }
-
-  albumByCatalog(catalogId) {
-    const r = this.stmt("select * from albums where catalog_id = ? limit 1").get(catalogId);
-    return r ? albumRow(r) : null;
   }
 
   album(id) {

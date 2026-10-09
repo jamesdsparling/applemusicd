@@ -38,7 +38,7 @@ test("a full sync fills every collection and reports what changed", async () => 
   assert.deepEqual(await sync.full(), ["songs", "albums", "artists", "playlists"]);
   assert.equal(db.count("songs"), 90);
   assert.equal(db.songs({ sort: "added_newest", limit: 1 }).items[0].title, "Song 30.1");
-  assert.equal(db.song("i.3001").uri, "am:library-song:i.3001");
+  assert.equal(db.row("songs", "i.3001").uri, "am:library-song:i.3001");
   assert.equal(db.album("l.30").album.catalog_id, null);
   assert.equal(sync.status().state, "idle");
   assert.deepEqual(await sync.full(), []);
@@ -84,7 +84,7 @@ test("the quick check picks up additions and favourite changes cheaply", async (
 
   apple.state.songs[0].attributes.inFavorites = !apple.state.songs[0].attributes.inFavorites;
   assert.deepEqual(await sync.quick(), ["songs"]);
-  assert.equal(db.song(apple.state.songs[0].id).favourite, apple.state.songs[0].attributes.inFavorites);
+  assert.equal(db.row("songs", apple.state.songs[0].id).favourite, apple.state.songs[0].attributes.inFavorites);
 });
 
 test("signing out is reported as its own state", async () => {
@@ -192,5 +192,5 @@ test("a removal made while a sync is fetching is not undone by it", async () => 
   await running;
   mirror.stop();
   assert.equal(mirror.db.album("l.5"), null);
-  assert.equal(mirror.db.song("i.501"), null);
+  assert.equal(mirror.db.row("songs", "i.501"), null);
 });

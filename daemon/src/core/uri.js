@@ -13,4 +13,4 @@ function parseUri(uri, allowed = PLAYABLE) {
 
 const uriOf = (kind, id) => (id == null ? null : `am:${kind}:${id}`);
 
-module.exports = { parseUri, uriOf, PLAYABLE };
+module.exports = { parseUri, uriOf };

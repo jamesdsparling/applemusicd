@@ -205,4 +205,4 @@ class CatalogResolver {
   }
 }
 
-module.exports = { CatalogResolver, songInfo, albumInfo, artistInfo };
+module.exports = { CatalogResolver };

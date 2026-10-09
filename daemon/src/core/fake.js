@@ -190,4 +190,4 @@ function fakeServices({ db, now, delay = async () => {} } = {}) {
 
 const fakeResolver = require("./resolve").combinedResolver({ catalog: fakeCatalog, library: null });
 
-module.exports = { FakeEngine, fakeResolver, fakeCatalog, fakeServices };
+module.exports = { FakeEngine, fakeResolver, fakeServices };

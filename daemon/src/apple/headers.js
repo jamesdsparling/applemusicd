@@ -12,4 +12,4 @@ function installAppleHeaders(session) {
   });
 }
 
-module.exports = { appleHeaders, installAppleHeaders, APPLE_ORIGIN };
+module.exports = { appleHeaders, installAppleHeaders };

@@ -96,7 +96,7 @@ async function startServer({ player, library, socketPath, log = () => {}, maxBuf
   });
 
   function errorObject(e, method) {
-    if (e instanceof RpcError) return { code: e.code, message: e.message, ...(e.data !== undefined ? { data: e.data } : {}) };
+    if (e instanceof RpcError) return { code: e.code, message: e.message };
     log("internal error", method, e);
     return { code: codes.internal_error, message: String(e?.message ?? e) };
   }

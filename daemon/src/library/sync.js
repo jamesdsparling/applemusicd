@@ -46,8 +46,6 @@ const SOURCES = {
   },
 };
 
-class IncompleteError extends Error {}
-
 class LibrarySync extends EventEmitter {
   constructor({ db, get, log = () => {}, now = Date.now, delay = sleep, concurrency = CONCURRENCY }) {
     super();
@@ -59,7 +57,6 @@ class LibrarySync extends EventEmitter {
     this.concurrency = concurrency;
     this.state = "idle";
     this.error = null;
-    this.progress = null;
     this.running = null;
     this.pinned = new Map();
     this.removed = new Map();
@@ -152,14 +149,13 @@ class LibrarySync extends EventEmitter {
       pages.push(...rest);
     }
     const items = pages.flatMap((p) => p?.data ?? []);
-    if (total != null && total - items.length >= PAGE) throw new IncompleteError(`${kind}: got ${items.length} of ${total}`);
-    if (total != null && total > 0 && items.length === 0) throw new IncompleteError(`${kind}: empty listing`);
+    if (total != null && total - items.length >= PAGE) throw new Error(`${kind}: got ${items.length} of ${total}`);
+    if (total != null && total > 0 && items.length === 0) throw new Error(`${kind}: empty listing`);
     return items;
   }
 
   async syncKind(kind) {
     const src = SOURCES[kind];
-    this.progress = kind;
     const items = await this.fetchAll(kind);
     const seen = new Set();
     const rows = items
@@ -200,7 +196,6 @@ class LibrarySync extends EventEmitter {
         return [];
       } finally {
         this.running = null;
-        this.progress = null;
         const q = this.queued;
         this.queued = null;
         if (q) this.launch(q.kinds, q.quick).then((changed) => q.waiters.forEach((w) => w(changed)));
@@ -280,4 +275,4 @@ class LibrarySync extends EventEmitter {
   }
 }
 
-module.exports = { LibrarySync, KINDS, IncompleteError };
+module.exports = { LibrarySync };

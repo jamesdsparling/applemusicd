@@ -269,4 +269,4 @@ class MusicKitEngine extends EventEmitter {
   }
 }
 
-module.exports = { MusicKitEngine, PAGE_PORT };
+module.exports = { MusicKitEngine };

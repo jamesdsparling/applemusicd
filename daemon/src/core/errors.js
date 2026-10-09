@@ -4,10 +4,9 @@ const schema = require(path.join(__dirname, "..", "..", "..", "schema", "protoco
 const codes = schema.errors;
 
 class RpcError extends Error {
-  constructor(code, message, data) {
+  constructor(code, message) {
     super(message);
     this.code = code;
-    this.data = data;
   }
 }
 
