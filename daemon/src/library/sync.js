@@ -141,10 +141,29 @@ class LibrarySync extends EventEmitter {
     this.progress = null;
     this.running = null;
     this.pinned = new Map();
+    this.removed = new Map();
   }
 
   pin(ids, favourite) {
     for (const id of ids) this.pinned.set(id, { favourite, until: this.now() + PIN_MS });
+  }
+
+  pinRemoved(ids, catalogId) {
+    for (const id of ids) this.removed.set(id, { catalogId, until: this.now() + PIN_MS });
+  }
+
+  unpinRemoved(catalogId) {
+    for (const [id, p] of this.removed) if (p.catalogId === catalogId) this.removed.delete(id);
+  }
+
+  isRemoved(id) {
+    const p = id && this.removed.get(id);
+    if (!p) return false;
+    if (p.until < this.now()) {
+      this.removed.delete(id);
+      return false;
+    }
+    return true;
   }
 
   pinnedValue(id) {
@@ -224,7 +243,8 @@ class LibrarySync extends EventEmitter {
     const seen = new Set();
     const rows = items
       .map((item, i) => src.map(item, i))
-      .filter((row) => row && !seen.has(row.library_id) && seen.add(row.library_id));
+      .filter((row) => row && !seen.has(row.library_id) && seen.add(row.library_id))
+      .filter((row) => !this.isRemoved(row.library_id) && !this.isRemoved(row.library_album_id));
     for (const row of rows) {
       const pinned = this.pinnedValue(row.library_id);
       if (pinned !== undefined) row.favourite = pinned;

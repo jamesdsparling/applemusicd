@@ -216,10 +216,12 @@ class MirrorLibrary extends EventEmitter {
     if (in_library) {
       if (!t.catalogId) return { uri, in_library: t.libraryIds.length > 0 };
       await this.send("POST", "/v1/me/library", { [`ids[${t.type}]`]: t.catalogId }, "add to the library");
+      this.sync.unpinRemoved(t.catalogId);
     } else {
       for (const id of t.libraryIds)
         await this.send("DELETE", `/v1/me/library/${t.type}/${encodeURIComponent(id)}`, {}, "remove from the library");
       this.db.remove(t.type, t.libraryIds);
+      this.sync.pinRemoved(t.libraryIds, t.catalogId);
     }
     if (t.catalogId) this.pending.set(t.catalogId, { inLibrary: in_library, until: this.now() + PENDING_MS });
     this.changed(t.type === "albums" ? ["albums", "songs"] : ["songs"]);

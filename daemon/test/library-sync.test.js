@@ -166,3 +166,23 @@ test("only a sync of every kind counts as the full sync", async () => {
   await sync.full(["songs", "albums", "artists"]);
   assert.equal(db.getMeta("full_at"), full);
 });
+
+test("a removal made while a sync is fetching is not undone by it", async () => {
+  const { MirrorLibrary } = require("../src/library");
+  const apple = fakeAppleLibrary();
+  const live = new PageLibrary({ engine: { api: (p, q) => apple.get(p, q) } });
+  const mirror = new MirrorLibrary({ live, write: apple.write, delay: async () => {}, resyncDelay: 60_000 });
+  await mirror.sync.full();
+  assert.ok(mirror.db.album("l.5"));
+  apple.state.albums[0].attributes.name = "Renamed";
+  const g = gated(mirror.sync, (p) => p === "/v1/me/library/albums");
+  const running = mirror.sync.full(["songs", "albums"]);
+  await g.arrived;
+  await mirror.setInLibrary({ uri: "am:library-album:l.5", in_library: false });
+  g.restore();
+  g.open();
+  await running;
+  mirror.stop();
+  assert.equal(mirror.db.album("l.5"), null);
+  assert.equal(mirror.db.song("i.501"), null);
+});
