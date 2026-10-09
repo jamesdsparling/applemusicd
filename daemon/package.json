@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "electron": "github:castlabs/electron-releases#v44.5.1+wvcus"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0"
   }
 }
