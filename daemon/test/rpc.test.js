@@ -342,6 +342,11 @@ test("library detail, uploads in the queue and favourites", async (t) => {
   await library.sync.full();
   const album = await c.call("library.album", { id: "l.4" });
   assert.equal(album.album.uri, "am:library-album:l.4");
+  await c.call("queue.add", { uris: ["am:song:402"] });
+  const local = (await c.call("queue.get")).items.at(-1);
+  assert.equal(local.library_id, "i.402");
+  assert.equal(local.album_uri, "am:library-album:l.4");
+  await c.call("queue.clear");
   assert.deepEqual(album.tracks.map((s) => s.uri), ["am:song:401", "am:song:402", "am:song:403"]);
   const artist = await c.call("library.artist", { id: "r.1" });
   assert.equal(artist.artist.name, "The Beatles");

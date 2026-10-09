@@ -264,6 +264,16 @@ class LibraryDb {
     return r ? songRow(r) : null;
   }
 
+  songsByCatalog(ids) {
+    const out = new Map();
+    const q = this.db.prepare("select * from songs where catalog_id = ? limit 1");
+    for (const id of ids) {
+      const r = q.get(id);
+      if (r) out.set(id, songRow(r));
+    }
+    return out;
+  }
+
   album(id) {
     const r = this.db.prepare("select * from albums where library_id = ?").get(id);
     if (!r) return null;

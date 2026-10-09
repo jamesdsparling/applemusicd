@@ -67,6 +67,10 @@ class MirrorLibrary extends EventEmitter {
     return this.live.playlist(p);
   }
 
+  catalogSongs(ids) {
+    return this.db.songsByCatalog(ids);
+  }
+
   async expand(parsed) {
     const missing = parsed.filter((p) => (p.kind === "library-song" ? !this.db.song(p.id) : !this.db.album(p.id)));
     const live = missing.length ? await this.live.expand(missing) : [];
