@@ -7,6 +7,18 @@ template $AmSongRow: Gtk.Box {
   margin-start: 6;
   margin-end: 6;
 
+  Gtk.Image favourite_icon {
+    icon-name: "starred-symbolic";
+    tooltip-text: _("Favourite");
+    pixel-size: 12;
+    valign: center;
+    opacity: 0;
+
+    styles [
+      "favourite-mark",
+    ]
+  }
+
   Gtk.Overlay {
     valign: center;
 
@@ -67,16 +79,6 @@ template $AmSongRow: Gtk.Box {
         ]
       }
 
-      Gtk.Image favourite_icon {
-        icon-name: "starred-symbolic";
-        tooltip-text: _("Favourite");
-        pixel-size: 12;
-        visible: false;
-
-        styles [
-          "favourite-mark",
-        ]
-      }
     }
 
     Gtk.Label subtitle_label {

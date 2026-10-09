@@ -137,7 +137,8 @@ impl SongRow {
             .sync_create()
             .build();
         let favourite = song
-            .bind_property("favourite", &*imp.favourite_icon, "visible")
+            .bind_property("favourite", &*imp.favourite_icon, "opacity")
+            .transform_to(|_, on: bool| Some(if on { 1.0f64 } else { 0.0 }))
             .sync_create()
             .build();
         imp.bindings.replace(vec![binding, bold, favourite]);
