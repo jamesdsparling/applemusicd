@@ -87,13 +87,10 @@ class Player extends EventEmitter {
     for (const k of ["state", "currentId", "durationMs", "volume", "error", "repeat", "shuffle"])
       if (k in patch) this[k] = patch[k];
     this.updatedAt = this.now();
-    const s = this.status();
-    const key = JSON.stringify([s.state, s.current_id, s.duration_ms, s.volume, s.error, s.repeat, s.shuffle]);
-    if (force || key !== this.lastNotified) {
-      this.lastNotified = key;
-      this.notify("player.changed", s);
-    }
-    return s;
+    const key = JSON.stringify([this.state, this.currentId, this.durationMs, this.volume, this.error, this.repeat, this.shuffle]);
+    if (!force && key === this.lastNotified) return;
+    this.lastNotified = key;
+    this.notify("player.changed", this.status());
   }
 
   queueChanged() {
@@ -121,7 +118,7 @@ class Player extends EventEmitter {
 
   stopAt(currentId) {
     this.resumeAt = null;
-    return this.update({ state: "stopped", currentId, positionMs: 0, durationMs: null }, { force: true });
+    this.update({ state: "stopped", currentId, positionMs: 0, durationMs: null }, { force: true });
   }
 
   resolve({ uris }) {
@@ -269,7 +266,8 @@ class Player extends EventEmitter {
 
   async setMode({ repeat, shuffle }) {
     if (shuffle !== undefined) this.setShuffle(shuffle);
-    return this.update(repeat !== undefined ? { repeat } : {});
+    this.update(repeat !== undefined ? { repeat } : {});
+    return this.status();
   }
 
   following({ wrap }) {
@@ -306,15 +304,16 @@ class Player extends EventEmitter {
     if (this.durationMs != null) target = Math.min(target, this.durationMs);
     if (this.resumeAt != null) this.resumeAt = target;
     else await this.engine.seek(target);
-    return this.update({ positionMs: target }, { force: true });
+    this.update({ positionMs: target }, { force: true });
+    return this.status();
   }
 
   async setVolume({ volume }) {
     await this.engine.setVolume(volume / 100);
     const changed = volume !== this.volume;
-    const s = this.update({ volume });
+    this.update({ volume });
     if (changed) this.notify("mixer.changed", { volume });
-    return s;
+    return this.status();
   }
 
   onEngineReset({ reason }) {

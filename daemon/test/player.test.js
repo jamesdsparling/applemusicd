@@ -380,6 +380,17 @@ test("a load cut short by an engine reload stays on the same item", async () => 
   assert.equal(s.error, null);
 });
 
+test("repeated engine states do not rebuild the status", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await ctx.player.play();
+  await flush();
+  let annotated = 0;
+  ctx.player.resolver = { annotate: (item) => (annotated++, item) };
+  for (let i = 0; i < 5; i++) ctx.engine.emit("state", { item_id: 1, state: "playing", position_ms: 1000 });
+  assert.equal(annotated, 0);
+});
+
 test("an engine reset while stopped changes nothing", async () => {
   const ctx = setup();
   await withSongs(ctx, 1);
