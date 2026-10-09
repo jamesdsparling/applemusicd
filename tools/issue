@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+import argparse
+import datetime
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent / "issues"
+CLOSED = ROOT / "closed"
+TYPES = ["bug", "feature", "change", "chore"]
+STATUSES = ["open", "in-progress", "blocked", "done", "wontfix"]
+PRIORITIES = ["highest", "high", "normal", "low"]
+FIELDS = ["id", "title", "type", "status", "area", "priority", "related", "created"]
+TEMPLATE = """## Report
+
+## Repro / measurement
+
+## Notes / attempts
+
+## Resolution
+"""
+
+
+def slug(title):
+    words = re.sub(r"[^a-z0-9]+", " ", title.lower().replace("'", "")).split()
+    out = []
+    for w in words:
+        if out and len("-".join(out + [w])) > 48:
+            break
+        out.append(w)
+    return "-".join(out)
+
+
+def parse(path):
+    text = path.read_text()
+    m = re.match(r"---\n(.*?)\n---\n?(.*)", text, re.S)
+    if not m:
+        raise ValueError(f"{path}: missing frontmatter")
+    meta = {}
+    for line in m.group(1).splitlines():
+        key, sep, value = line.partition(":")
+        if not sep:
+            raise ValueError(f"{path}: bad frontmatter line {line!r}")
+        meta[key.strip()] = value.strip()
+    meta["related"] = [int(x) for x in re.findall(r"\d+", meta.get("related", ""))]
+    meta["id"] = int(meta.get("id", "0") or 0)
+    return meta, m.group(2), path
+
+
+def dump(meta, body, path):
+    lines = []
+    for key in FIELDS:
+        value = meta.get(key, "")
+        if key == "related":
+            value = ", ".join(str(x) for x in sorted(set(value)))
+        lines.append(f"{key}: {value}".rstrip())
+    path.write_text("---\n" + "\n".join(lines) + "\n---\n" + body)
+
+
+def every():
+    files = sorted(ROOT.glob("*.md")) + sorted(CLOSED.glob("*.md"))
+    return [parse(p) for p in files]
+
+
+def find(issue_id):
+    for meta, body, path in every():
+        if meta["id"] == issue_id:
+            return meta, body, path
+    sys.exit(f"no issue {issue_id}")
+
+
+def validate():
+    errors = []
+    seen = {}
+    try:
+        issues = every()
+    except ValueError as e:
+        return [str(e)]
+    ids = {m["id"] for m, _, _ in issues}
+    for meta, _, path in issues:
+        where = path.relative_to(ROOT.parent)
+        for key in FIELDS:
+            if key != "related" and not str(meta.get(key, "")).strip():
+                errors.append(f"{where}: missing {key}")
+        if meta["id"] in seen:
+            errors.append(f"{where}: duplicate id {meta['id']} (also {seen[meta['id']]})")
+        seen[meta["id"]] = where
+        if not path.name.startswith(f"{meta['id']:04d}-"):
+            errors.append(f"{where}: file name does not match id {meta['id']}")
+        for key, allowed in (("type", TYPES), ("status", STATUSES), ("priority", PRIORITIES)):
+            if meta.get(key) not in allowed:
+                errors.append(f"{where}: {key} {meta.get(key)!r} not in {allowed}")
+        closed = meta.get("status") in ("done", "wontfix")
+        if closed != (path.parent == CLOSED):
+            errors.append(f"{where}: status {meta.get('status')} but file is in {path.parent.name}/")
+        for other in meta["related"]:
+            if other not in ids:
+                errors.append(f"{where}: related to unknown issue {other}")
+    return errors
+
+
+def cmd_new(args):
+    ROOT.mkdir(exist_ok=True)
+    next_id = max([m["id"] for m, _, _ in every()] + [0]) + 1
+    meta = {
+        "id": next_id,
+        "title": args.title,
+        "type": args.type,
+        "status": "open",
+        "area": args.area,
+        "priority": args.priority,
+        "related": args.related or [],
+        "created": datetime.date.today().isoformat(),
+    }
+    path = ROOT / f"{next_id:04d}-{slug(args.title)}.md"
+    dump(meta, TEMPLATE, path)
+    for other in meta["related"]:
+        link(other, next_id)
+    print(path.relative_to(ROOT.parent))
+
+
+def link(a, b):
+    meta, body, path = find(a)
+    if b not in meta["related"]:
+        meta["related"].append(b)
+        dump(meta, body, path)
+
+
+def cmd_relate(args):
+    group = args.ids
+    for a in group:
+        for b in group:
+            if a != b:
+                find(b)
+                link(a, b)
+
+
+def cmd_ls(args):
+    order = {p: i for i, p in enumerate(PRIORITIES)}
+    rows = []
+    for meta, _, _ in every():
+        if args.all or args.status:
+            if args.status and meta["status"] != args.status:
+                continue
+        elif meta["status"] in ("done", "wontfix"):
+            continue
+        if args.area and not meta["area"].startswith(args.area):
+            continue
+        if args.type and meta["type"] != args.type:
+            continue
+        rows.append(meta)
+    rows.sort(key=lambda m: (order.get(m["priority"], 9), m["id"]))
+    for m in rows:
+        rel = " ~" + ",".join(map(str, m["related"])) if m["related"] else ""
+        print(f"{m['id']:>4} {m['priority']:<7} {m['status']:<11} {m['type']:<7} {m['area']:<14} {m['title']}{rel}")
+
+
+def cmd_show(args):
+    print(find(args.id)[2].read_text(), end="")
+
+
+def set_status(issue_id, status, note=None):
+    meta, body, path = find(issue_id)
+    meta["status"] = status
+    if note:
+        body = body.rstrip("\n") + "\n" + note + "\n"
+    target = (CLOSED if status in ("done", "wontfix") else ROOT) / path.name
+    target.parent.mkdir(exist_ok=True)
+    dump(meta, body, target)
+    if target != path:
+        path.unlink()
+    print(target.relative_to(ROOT.parent))
+
+
+def cmd_status(args):
+    note = None
+    if args.commits:
+        note = "\n".join(f"- {c}" for c in args.commits)
+    set_status(args.id, args.status, note)
+
+
+def cmd_check(args):
+    errors = validate()
+    for e in errors:
+        print(e)
+    sys.exit(1 if errors else 0)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="issue")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new")
+    n.add_argument("type", choices=TYPES)
+    n.add_argument("title")
+    n.add_argument("--area", required=True)
+    n.add_argument("--priority", choices=PRIORITIES, default="normal")
+    n.add_argument("--related", type=int, nargs="*")
+    n.set_defaults(fn=cmd_new)
+    r = sub.add_parser("relate")
+    r.add_argument("ids", type=int, nargs="+")
+    r.set_defaults(fn=cmd_relate)
+    ls = sub.add_parser("ls")
+    ls.add_argument("--all", action="store_true")
+    ls.add_argument("--status", choices=STATUSES)
+    ls.add_argument("--area")
+    ls.add_argument("--type", choices=TYPES)
+    ls.set_defaults(fn=cmd_ls)
+    s = sub.add_parser("show")
+    s.add_argument("id", type=int)
+    s.set_defaults(fn=cmd_show)
+    st = sub.add_parser("status")
+    st.add_argument("id", type=int)
+    st.add_argument("status", choices=STATUSES)
+    st.add_argument("commits", nargs="*")
+    st.set_defaults(fn=cmd_status)
+    c = sub.add_parser("check")
+    c.set_defaults(fn=cmd_check)
+    args = p.parse_args()
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()
