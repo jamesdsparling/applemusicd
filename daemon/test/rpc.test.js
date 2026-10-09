@@ -145,7 +145,7 @@ test("full flow with schema-valid results", async (t) => {
   assert.equal((await c.call("player.play")).current_id, 1);
   await flush();
   assert.equal((await c.call("player.status")).state, "playing");
-  assert.equal((await c.call("player.seek", { offset_ms: 30_000 })).position_ms, 30_000);
+  assert.equal((await c.call("player.seek", { position_ms: 30_000 })).position_ms, 30_000);
   assert.equal((await c.call("player.pause")).state, "paused");
   assert.equal((await c.call("player.next")).current_id, 2);
   assert.equal((await c.call("player.set_volume", { volume: 25 })).volume, 25);
