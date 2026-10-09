@@ -6,6 +6,7 @@
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       inherit (pkgs) lib;
+      cargoVersion = (lib.importTOML ./Cargo.toml).workspace.package.version;
       electronLibs = with pkgs; [
         alsa-lib
         at-spi2-atk
@@ -172,7 +173,7 @@
 
         applemusic-gtk = pkgs.rustPlatform.buildRustPackage {
           pname = "applemusic-gtk";
-          version = "0.0.1";
+          version = cargoVersion;
           src = source rustSources;
           cargoLock.lockFile = ./Cargo.lock;
           cargoBuildFlags = [
@@ -205,7 +206,7 @@
 
         rust-tests = pkgs.rustPlatform.buildRustPackage {
           pname = "applemusicd-rust-tests";
-          version = "0.0.1";
+          version = cargoVersion;
           src = source (rustSources ++ daemonSources);
           cargoLock.lockFile = ./Cargo.lock;
           nativeBuildInputs = guiNativeInputs ++ [ pkgs.nodejs_22 ];
