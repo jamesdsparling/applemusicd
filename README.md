@@ -32,6 +32,10 @@ State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run fr
 
 ## Development notes
 
+- `tools/check.sh` runs formatting, clippy and all tests; `tools/dev-daemon.sh` and `tools/fake-daemon.sh`
+  start the real or fake daemon; `tools/rpc.js` and `tools/page-eval.js` talk to the daemon and its MusicKit
+  page. `CLAUDE.md` has the full working notes.
+
 - `APPLEMUSICD_DEBUG_PORT=9333` exposes DevTools on localhost for the playback page.
 - `docs/apple-music-api.md` records what the Apple Music API actually does for the library, favourites
   and sync.
