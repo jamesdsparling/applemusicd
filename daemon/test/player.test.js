@@ -35,6 +35,27 @@ test("add rejects unsupported uris without touching the queue", async () => {
   assert.equal(ctx.player.queue.version, 0);
 });
 
+test("add next stacks after the current item, newest first", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2, 3);
+  await ctx.player.play({ id: 2 });
+  await ctx.player.addUris({ uris: ["am:song:4"], at: "next" });
+  await ctx.player.addUris({ uris: ["am:song:5", "am:song:6"], at: "next" });
+  await ctx.player.addUris({ uris: ["am:song:7"], at: "end" });
+  await ctx.player.addUris({ uris: ["am:song:8"], at: 0 });
+  assert.deepEqual(
+    ctx.player.queue.items.map((i) => i.catalog_id),
+    ["8", "1", "2", "5", "6", "4", "3", "7"],
+  );
+});
+
+test("add next without a current item goes to the front", async () => {
+  const ctx = setup();
+  await ctx.player.addUris({ uris: ["am:song:1"], at: "next" });
+  await ctx.player.addUris({ uris: ["am:song:2"], at: "next" });
+  assert.deepEqual(ctx.player.queue.items.map((i) => i.catalog_id), ["2", "1"]);
+});
+
 test("play from stopped starts the first item", async () => {
   const ctx = setup();
   await withSongs(ctx, 1, 2);

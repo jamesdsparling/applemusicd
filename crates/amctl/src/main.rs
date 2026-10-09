@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use applemusicd_client::proto::{ItemId, PlayerStatus, Topic};
+use applemusicd_client::proto::{InsertAt, ItemId, PlayerStatus, Topic};
 use applemusicd_client::{Client, Error, Event, connect, default_socket_path};
 use clap::{Parser, Subcommand};
 use futures_lite::future;
@@ -28,8 +28,10 @@ enum Command {
     Add {
         #[arg(required = true)]
         songs: Vec<String>,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "next")]
         at: Option<u32>,
+        #[arg(long)]
+        next: bool,
     },
     Play {
         id: Option<ItemId>,
@@ -113,12 +115,17 @@ async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
             }
             Ok(())
         }
-        Command::Add { songs, at } => {
+        Command::Add { songs, at, next } => {
             let uris = songs
                 .iter()
                 .map(|s| format::parse_uri(s))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(Failure::Usage)?;
+            let at = if next {
+                Some(InsertAt::NEXT)
+            } else {
+                at.map(InsertAt::Index)
+            };
             let r = c.add(uris, at).await?;
             if json {
                 print_json(&r);

@@ -106,8 +106,14 @@ class Player extends EventEmitter {
     return this.insert(await this.resolve(params), params);
   }
 
-  insert(entries, { position }) {
-    const ids = this.queue.add(entries, position);
+  insertIndex(at) {
+    if (at === undefined || at === "end") return this.queue.items.length;
+    if (at === "next") return this.queue.indexOf(this.currentId) + 1;
+    return at;
+  }
+
+  insert(entries, { at }) {
+    const ids = this.queue.add(entries, this.insertIndex(at));
     this.queueChanged();
     return { ids, version: this.queue.version };
   }

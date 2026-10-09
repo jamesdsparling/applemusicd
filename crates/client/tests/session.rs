@@ -27,7 +27,7 @@ async fn next_matching(
 fn add_params(n: u32) -> AddParams {
     AddParams {
         uris: vec![format!("am:song:{n}")],
-        position: None,
+        at: None,
     }
 }
 

@@ -90,6 +90,14 @@ fn queue_and_transport() {
         q,
         "  1  Fake Artist – Song 11  3:00\n▶ 2  Fake Artist – Song 22  3:00\n  3  Fake Artist – Song 33  3:00\n"
     );
+    ok(s, &["add", "--next", "44"]);
+    ok(s, &["add", "--next", "55"]);
+    let q = ok(s, &["queue"]);
+    assert!(
+        q.contains("▶ 2  Fake Artist – Song 22  3:00\n  5  Fake Artist – Song 55  3:00\n  4  Fake Artist – Song 44"),
+        "{q}"
+    );
+    ok(s, &["rm", "4", "5"]);
     ok(s, &["mv", "3", "0"]);
     ok(s, &["rm", "1"]);
     assert!(ok(s, &["queue"]).starts_with("  3  Fake Artist – Song 33"));

@@ -231,8 +231,8 @@ impl Client {
         self.call::<methods::QueueGet>(Empty {}).await
     }
 
-    pub async fn add(&self, uris: Vec<String>, position: Option<u32>) -> Result<AddResult, Error> {
-        self.call::<methods::QueueAdd>(AddParams { uris, position })
+    pub async fn add(&self, uris: Vec<String>, at: Option<InsertAt>) -> Result<AddResult, Error> {
+        self.call::<methods::QueueAdd>(AddParams { uris, at })
             .await
     }
 

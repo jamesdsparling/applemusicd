@@ -136,14 +136,36 @@ pub struct SubscribeParams {
     pub topics: Vec<Topic>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InsertPoint {
+    Next,
+    End,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Where to insert: next (right after the current item, or at the front when there is none), end, or a 0-based queue position."
+)]
+#[serde(untagged)]
+pub enum InsertAt {
+    Point(InsertPoint),
+    Index(u32),
+}
+
+impl InsertAt {
+    pub const NEXT: InsertAt = InsertAt::Point(InsertPoint::Next);
+    pub const END: InsertAt = InsertAt::Point(InsertPoint::End);
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddParams {
     #[schemars(description = "Song URIs of the form am:song:<catalog id>.")]
     pub uris: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(description = "Insert at this queue position; appends when omitted.")]
-    pub position: Option<u32>,
+    #[schemars(description = "Insert point; appends when omitted.")]
+    pub at: Option<InsertAt>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

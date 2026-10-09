@@ -12,7 +12,7 @@ fn request_envelope() {
         7,
         AddParams {
             uris: vec!["am:song:1".into()],
-            position: None,
+            at: None,
         },
     );
     assert_eq!(
@@ -21,6 +21,16 @@ fn request_envelope() {
     );
     let req = Request::new::<methods::Ping>(1, Empty {});
     assert_eq!(to_value(&req)["params"], json!({}));
+}
+
+#[test]
+fn insert_points() {
+    assert_eq!(to_value(&InsertAt::NEXT), json!("next"));
+    assert_eq!(to_value(&InsertAt::END), json!("end"));
+    assert_eq!(to_value(&InsertAt::Index(3)), json!(3));
+    let back: InsertAt = serde_json::from_value(json!("next")).unwrap();
+    assert_eq!(back, InsertAt::NEXT);
+    assert!(serde_json::from_value::<InsertAt>(json!("later")).is_err());
 }
 
 #[test]

@@ -122,6 +122,8 @@ test("params are validated against the schema", async (t) => {
   const c = await connect();
   await assert.rejects(c.call("queue.add", { uris: "am:song:1" }), { code: schema.errors.invalid_params });
   await assert.rejects(c.call("queue.add", { uris: [], extra: 1 }), { code: schema.errors.invalid_params });
+  await assert.rejects(c.call("queue.add", { uris: ["am:song:1"], at: "later" }), { code: schema.errors.invalid_params });
+  await assert.rejects(c.call("queue.add", { uris: ["am:song:1"], at: 5 }), { code: schema.errors.invalid_params });
   await assert.rejects(c.call("player.set_volume", { volume: 101 }), { code: schema.errors.invalid_params });
   await assert.rejects(c.call("player.seek", { position_ms: -1 }), { code: schema.errors.invalid_params });
   await assert.rejects(c.call("system.ping", { x: 1 }), { code: schema.errors.invalid_params });

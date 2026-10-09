@@ -3,14 +3,16 @@
     "AddParams": {
       "additionalProperties": false,
       "properties": {
-        "position": {
-          "description": "Insert at this queue position; appends when omitted.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InsertAt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Insert point; appends when omitted."
         },
         "uris": {
           "description": "Song URIs of the form am:song:<catalog id>.",
@@ -51,6 +53,26 @@
     "Empty": {
       "additionalProperties": false,
       "type": "object"
+    },
+    "InsertAt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InsertPoint"
+        },
+        {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Where to insert: next (right after the current item, or at the front when there is none), end, or a 0-based queue position."
+    },
+    "InsertPoint": {
+      "enum": [
+        "next",
+        "end"
+      ],
+      "type": "string"
     },
     "MixerState": {
       "properties": {
