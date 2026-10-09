@@ -5,9 +5,9 @@ use adw::subclass::prelude::*;
 use applemusicd_client::proto::{Album, LibraryQuery};
 use gtk::glib;
 
-use crate::application::{Application, connected};
+use crate::application::connected;
 use crate::model::Item;
-use crate::paged::PagedModel;
+use crate::paged::{PagedModel, page_items};
 use crate::settings::{library_sort, settings};
 use crate::status_stack::StatusStack;
 use crate::tile::Tile;
@@ -47,10 +47,8 @@ mod imp {
     impl WidgetImpl for LibraryGrid {
         fn map(&self) {
             self.parent_map();
-            let model = self.model.get().unwrap();
-            if model.needs_load() {
-                self.obj().reload();
-            }
+            let obj = self.obj();
+            self.model.get().unwrap().load_if_needed(|| obj.reload());
         }
     }
 
@@ -135,36 +133,13 @@ impl LibraryGrid {
         );
         self.set_child(Some(&status.stack));
         status.follow(&model);
+        let keys: &[&str] = if self.recent() {
+            &[]
+        } else {
+            &["album-sort", "album-favourites"]
+        };
+        model.watch(self, keys, "albums", Self::reload);
         let _ = imp.model.set(model);
-
-        let s = settings();
-        for key in ["album-sort", "album-favourites"] {
-            let this = self.downgrade();
-            s.connect_changed(Some(key), move |_, _| {
-                if let Some(this) = this.upgrade()
-                    && !this.recent()
-                {
-                    this.reload_when_visible();
-                }
-            });
-        }
-
-        let this = self.downgrade();
-        Application::default()
-            .library()
-            .connect_albums_notify(move |_| {
-                if let Some(this) = this.upgrade() {
-                    this.reload_when_visible();
-                }
-            });
-    }
-
-    fn reload_when_visible(&self) {
-        self.imp()
-            .model
-            .get()
-            .unwrap()
-            .reload_when_visible(self, || self.reload());
     }
 
     pub fn reload(&self) {
@@ -194,10 +169,7 @@ impl LibraryGrid {
                         ..query
                     })
                     .await?;
-                Ok((
-                    page.items.iter().map(album_item).collect::<Vec<_>>(),
-                    page.total.unwrap_or(0),
-                ))
+                Ok(page_items(page, album_item))
             });
     }
 }

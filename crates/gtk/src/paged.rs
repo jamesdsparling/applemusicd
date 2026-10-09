@@ -5,7 +5,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use applemusicd_client::Error;
-use applemusicd_client::proto::error_codes;
+use applemusicd_client::proto::{Page, error_codes};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
@@ -93,6 +93,10 @@ mod imp {
     }
 }
 
+pub fn page_items<T, U>(page: Page<T>, f: impl Fn(&T) -> U) -> (Vec<U>, u32) {
+    (page.items.iter().map(f).collect(), page.total.unwrap_or(0))
+}
+
 glib::wrapper! {
     pub struct PagedModel(ObjectSubclass<imp::PagedModel>)
         @implements gio::ListModel;
@@ -142,6 +146,36 @@ impl PagedModel {
 
     pub fn needs_load(&self) -> bool {
         !self.is_loaded() || self.imp().stale.get()
+    }
+
+    pub fn load_if_needed(&self, reload: impl FnOnce()) {
+        if self.needs_load() {
+            reload();
+        }
+    }
+
+    pub fn watch<W: IsA<gtk::Widget>>(
+        &self,
+        widget: &W,
+        keys: &[&str],
+        library_count: &str,
+        reload: impl Fn(&W) + 'static,
+    ) {
+        let model = self.downgrade();
+        let widget = widget.downgrade();
+        let on_change = Rc::new(move || {
+            if let (Some(model), Some(widget)) = (model.upgrade(), widget.upgrade()) {
+                model.reload_when_visible(&widget, || reload(&widget));
+            }
+        });
+        let settings = crate::settings::settings();
+        for key in keys {
+            let on_change = on_change.clone();
+            settings.connect_changed(Some(key), move |_, _| on_change());
+        }
+        crate::application::Application::default()
+            .library()
+            .connect_notify_local(Some(library_count), move |_, _| on_change());
     }
 
     pub fn reload_when_visible(&self, widget: &impl IsA<gtk::Widget>, reload: impl FnOnce()) {

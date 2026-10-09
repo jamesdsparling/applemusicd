@@ -8,7 +8,7 @@ use gtk::glib;
 use crate::application::{Application, connected};
 use crate::menus;
 use crate::model::Song;
-use crate::paged::PagedModel;
+use crate::paged::{PagedModel, page_items};
 use crate::settings::{library_sort, settings};
 use crate::song_list;
 use crate::song_row::{Leading, SongRow};
@@ -64,9 +64,8 @@ mod imp {
     impl WidgetImpl for SongsView {
         fn map(&self) {
             self.parent_map();
-            if self.model.get().unwrap().needs_load() {
-                self.obj().reload();
-            }
+            let obj = self.obj();
+            self.model.get().unwrap().load_if_needed(|| obj.reload());
         }
     }
 
@@ -144,32 +143,13 @@ impl SongsView {
         let status = StatusStack::new(&scroller, "folder-music-symbolic", "No Songs Here");
         self.set_child(Some(&status.stack));
         status.follow(&model);
+        model.watch(
+            self,
+            &["song-sort", "song-favourites"],
+            "songs",
+            Self::reload,
+        );
         let _ = imp.model.set(model);
-
-        for key in ["song-sort", "song-favourites"] {
-            let this = self.downgrade();
-            settings().connect_changed(Some(key), move |_, _| {
-                if let Some(this) = this.upgrade() {
-                    this.reload_when_visible();
-                }
-            });
-        }
-        let this = self.downgrade();
-        Application::default()
-            .library()
-            .connect_songs_notify(move |_| {
-                if let Some(this) = this.upgrade() {
-                    this.reload_when_visible();
-                }
-            });
-    }
-
-    fn reload_when_visible(&self) {
-        self.imp()
-            .model
-            .get()
-            .unwrap()
-            .reload_when_visible(self, || self.reload());
     }
 
     pub fn reload(&self) {
@@ -187,13 +167,7 @@ impl SongsView {
                         ..query
                     })
                     .await?;
-                Ok((
-                    page.items
-                        .iter()
-                        .map(Song::from_catalog)
-                        .collect::<Vec<_>>(),
-                    page.total.unwrap_or(0),
-                ))
+                Ok(page_items(page, Song::from_catalog))
             });
     }
 

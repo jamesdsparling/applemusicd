@@ -5,13 +5,13 @@ use adw::subclass::prelude::*;
 use applemusicd_client::proto::{Artist, LibraryQuery, PageParams, Playlist};
 use gtk::glib;
 
-use crate::application::{Application, connected};
+use crate::application::connected;
 use crate::artist_page::ArtistView;
 use crate::context::ContextBin;
 use crate::cover::Cover;
 use crate::menus;
 use crate::model::Item;
-use crate::paged::PagedModel;
+use crate::paged::{PagedModel, page_items};
 use crate::playlist_view::PlaylistView;
 use crate::settings::settings;
 use crate::status_stack::StatusStack;
@@ -90,9 +90,8 @@ mod imp {
     impl WidgetImpl for LibrarySplit {
         fn map(&self) {
             self.parent_map();
-            if self.model.needs_load() {
-                self.obj().reload();
-            }
+            let obj = self.obj();
+            self.model.load_if_needed(|| obj.reload());
         }
     }
 
@@ -232,30 +231,12 @@ impl LibrarySplit {
         let status = StatusStack::new(&split, icon, empty);
         self.set_child(Some(&status.stack));
         status.follow(&imp.model);
-
-        let this = self.downgrade();
-        let reload = move |_: &crate::model::Library| {
-            if let Some(this) = this.upgrade() {
-                this.reload_when_visible();
-            }
-        };
-        if kind == Kind::Artists {
-            let this = self.downgrade();
-            settings().connect_changed(Some("artist-favourites"), move |_, _| {
-                if let Some(this) = this.upgrade() {
-                    this.reload_when_visible();
-                }
-            });
-        }
-        let library = Application::default().library();
         match kind {
-            Kind::Artists => library.connect_artists_notify(reload),
-            Kind::Playlists => library.connect_playlists_notify(reload),
-        };
-    }
-
-    fn reload_when_visible(&self) {
-        self.imp().model.reload_when_visible(self, || self.reload());
+            Kind::Artists => imp
+                .model
+                .watch(self, &["artist-favourites"], "artists", Self::reload),
+            Kind::Playlists => imp.model.watch(self, &[], "playlists", Self::reload),
+        }
     }
 
     fn reload(&self) {
@@ -271,10 +252,7 @@ impl LibrarySplit {
                         ..Default::default()
                     })
                     .await?;
-                Ok((
-                    page.items.iter().map(artist_item).collect::<Vec<_>>(),
-                    page.total.unwrap_or(0),
-                ))
+                Ok(page_items(page, artist_item))
             }),
             Kind::Playlists => model.set_fetch(|offset, limit| async move {
                 let c = connected()?;
@@ -284,10 +262,7 @@ impl LibrarySplit {
                         limit: Some(limit),
                     })
                     .await?;
-                Ok((
-                    page.items.iter().map(playlist_item).collect::<Vec<_>>(),
-                    page.total.unwrap_or(0),
-                ))
+                Ok(page_items(page, playlist_item))
             }),
         }
     }
