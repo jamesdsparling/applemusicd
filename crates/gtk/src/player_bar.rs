@@ -11,7 +11,8 @@ use crate::coalesce::Coalesce;
 use crate::context::{FAVOURITE, LIBRARY, show_state};
 use crate::cover::Cover;
 use crate::format;
-use crate::model::Player;
+use crate::menus;
+use crate::model::{Player, Song};
 
 const SEEK_DEBOUNCE: Duration = Duration::from_millis(200);
 
@@ -22,6 +23,8 @@ mod imp {
     #[template(file = "ui/player-bar.blp")]
     #[properties(wrapper_type = super::PlayerBar)]
     pub struct PlayerBar {
+        #[template_child]
+        pub track_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub cover: TemplateChild<Cover>,
         #[template_child]
@@ -126,6 +129,15 @@ impl PlayerBar {
             .bind_property("artwork-url", &*imp.cover, "url")
             .sync_create()
             .build();
+
+        crate::context::attach(&*imp.track_box, |_, _, _| {
+            let player = Application::default().player();
+            let item = player.status()?.current?;
+            let song = Song::from_queue_item(&item);
+            song.set_favourite(player.favourite());
+            song.set_library_state(player.in_library_known().then(|| player.in_library()));
+            Some(menus::song_menu(&song, true).upcast())
+        });
 
         let this = self.downgrade();
         let sync_play = move |p: &Player| {
