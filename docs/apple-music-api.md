@@ -16,6 +16,30 @@ Electron window, so it falls back to `PlaybackBitrate.STANDARD` (64 kbps, `*.rms
 The engine pins `mk.bitrate = PlaybackBitrate.HIGH` (256 kbps AAC, `*.rmhq.aac.wa.mp4`) and re-applies it on
 `playbackBitrateDidChange`.
 
+## Seamless transitions
+
+MusicKit JS v3 (3.2526) plays songs through `AudioPlayer`, which feeds an `MseBuffer` (MSE `SourceBuffer`,
+segments of 430 AAC frames). With the `seamless-audio-transitions` bag feature (on), it appends the next queue
+item's segments to the same buffer and switches `nowPlayingItem` at the boundary without `ended`/`loading`. Each
+fresh `setQueue` + `play()` instead costs about 1 s of silence.
+
+- The next item's manifest is set by `AudioPlayer.preloadItem(item)`, which returns early when the player has
+  no `MseBuffer` yet. The `Preloader` calls it ~15 ms before the buffer exists when a queue starts, and nobody
+  retries, so a queue of `[a, b]` still gaps (~470 ms).
+- `preloadItem` needs a prepared item (`mediaItemPlayback.prepareToPlay(item)` fetches its playback info first);
+  on an unprepared item it loads a manifest without segments, the buffer runs dry and MusicKit stops.
+- Two concurrent `preloadItem` calls for one item both load it; the second goes through
+  `revertSeamlessTransition(true)`, which leaves `isAtEndOfStream` set so no segment of the next item is fetched
+  and playback stalls at the boundary. Swapping an armed next item for another stalls the same way.
+- Seeking while a transition is armed is fine. After the switch, `currentPlaybackTime`/`Duration` are relative to
+  the new item; `nowPlayingItemIndex` gives its queue position.
+- Chromium MSE ignores AAC encoder priming. The HIGH init segments have no `edts/elst` and the playlist has no
+  `iTunSMPB`, so the engine assumes Apple's 2112 samples (at the `mdhd` timescale) and moves the next item's
+  `timestampOffset` back by that with `appendWindowStart` at the boundary, like Cider 2. Trailing padding of the
+  outgoing item (~30 ms between Brain Damage and Eclipse) remains: the catalog duration includes it, so there is
+  no sample-accurate end to cut at.
+- Debug logs: set `localStorage` `mk-console-logging=1` and `mk-logging-levels=*=debug`, then reload the page.
+
 ## Library albums `/v1/me/library/albums`
 
 - `extend=inFavorites,dateAdded` adds `inFavorites` (explicit album favourite) and `dateAdded`.
