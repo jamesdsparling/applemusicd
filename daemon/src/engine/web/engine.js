@@ -2,6 +2,7 @@
   const bridge = window.bridge;
   const TIME_EVENT_INTERVAL_MS = 1000;
   const ARM_REMAINING_S = 10;
+  const AAC_PRIMING_SAMPLES = 2112;
   let mk = null;
   let currentId = null;
   let current = null;
@@ -69,6 +70,82 @@
     proto.preloadItem.deduped = true;
   }
 
+  function boxes(view, start, end) {
+    const out = {};
+    for (let at = start; at + 8 <= end; ) {
+      const size = view.getUint32(at);
+      if (size < 8 || at + size > end) break;
+      const type = String.fromCharCode(view.getUint8(at + 4), view.getUint8(at + 5), view.getUint8(at + 6), view.getUint8(at + 7));
+      (out[type] ??= []).push([at + 8, at + size]);
+      at += size;
+    }
+    return out;
+  }
+
+  function primingSeconds(data) {
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const moov = boxes(view, 0, view.byteLength).moov?.[0];
+    if (!moov) return null;
+    for (const [ts, te] of boxes(view, ...moov).trak ?? []) {
+      const trak = boxes(view, ts, te);
+      const mdhd = trak.mdia && boxes(view, ...trak.mdia[0]).mdhd?.[0];
+      if (!mdhd) continue;
+      const timescale = view.getUint32(mdhd[0] + (view.getUint8(mdhd[0]) === 1 ? 20 : 12));
+      if (!(timescale > 0)) continue;
+      const elst = trak.edts && boxes(view, ...trak.edts[0]).elst?.[0];
+      if (!elst || view.getUint32(elst[0] + 4) < 1) return AAC_PRIMING_SAMPLES / timescale;
+      const mediaTime = view.getUint8(elst[0]) === 1 ? Number(view.getBigInt64(elst[0] + 16)) : view.getInt32(elst[0] + 12);
+      return Math.max(mediaTime, 0) / timescale;
+    }
+    return null;
+  }
+
+  function trimPriming(buffer) {
+    const sb = buffer.sourceBuffer;
+    if (!sb || sb.trimsPriming) return;
+    sb.trimsPriming = true;
+    const appendBuffer = sb.appendBuffer;
+    sb.appendBuffer = function (data) {
+      const boundary = buffer.primingBoundary;
+      if (boundary != null) {
+        const priming = primingSeconds(data);
+        if (priming != null) {
+          buffer.primingBoundary = null;
+          buffer.appendWindowFrom = boundary;
+          this.timestampOffset = boundary - priming;
+        }
+      }
+      const from = buffer.appendWindowFrom ?? 0;
+      if (this.appendWindowStart !== from) this.appendWindowStart = from;
+      return appendBuffer.call(this, data);
+    };
+  }
+
+  function patchBuffers() {
+    const buffer = mk._services.mediaItemPlayback._currentPlayer?._buffer;
+    const proto = buffer && Object.getPrototypeOf(buffer);
+    if (!proto?.transitionToNextManifest || proto.transitionToNextManifest.trimsPriming) return;
+    const transition = proto.transitionToNextManifest;
+    proto.transitionToNextManifest = function (...args) {
+      const result = transition.apply(this, args);
+      if (this.nextSeamlessTransition != null) {
+        trimPriming(this);
+        this.primingBoundary = this.nextSeamlessTransition;
+      }
+      return result;
+    };
+    proto.transitionToNextManifest.trimsPriming = true;
+    const revert = proto.revertSeamlessTransition;
+    proto.revertSeamlessTransition = function (...args) {
+      if (this.nextSeamlessTransition != null) {
+        this.primingBoundary = null;
+        this.appendWindowFrom = 0;
+      }
+      return revert.apply(this, args);
+    };
+  }
+
   function maybeArm() {
     if (!next || armed || arming || switching || current == null) return;
     const duration = mk.currentPlaybackDuration;
@@ -77,6 +154,7 @@
     const owner = current;
     arming = (async () => {
       dedupePreloads();
+      patchBuffers();
       await mk.playLater({ song: target.play_id });
       const index = mk.queue.length - 1;
       const item = mk.queue.item(index);
