@@ -50,7 +50,6 @@ mod imp {
         pub kind: Cell<Kind>,
         pub model: PagedModel,
         pub settings: OnceCell<gtk::gio::Settings>,
-        pub status: OnceCell<StatusStack>,
         pub split: OnceCell<adw::OverlaySplitView>,
         pub artist_view: OnceCell<ArtistView>,
         pub playlist_view: OnceCell<PlaylistView>,
@@ -237,16 +236,8 @@ impl LibrarySplit {
         };
         let status = StatusStack::new(&split, icon, empty);
         self.set_child(Some(&status.stack));
-        let _ = imp.status.set(status);
+        status.follow(&imp.model);
 
-        let this = self.downgrade();
-        let model = imp.model.clone();
-        model.connect_status(move |s| {
-            if let Some(this) = this.upgrade() {
-                let has = this.imp().model.n_items() > 0;
-                this.imp().status.get().unwrap().set(s, has);
-            }
-        });
         let this = self.downgrade();
         let reload = move |_: &crate::model::Library| {
             if let Some(this) = this.upgrade() {

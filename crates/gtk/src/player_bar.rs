@@ -8,6 +8,7 @@ use gtk::{CompositeTemplate, glib};
 
 use crate::application::Application;
 use crate::coalesce::Coalesce;
+use crate::context::{FAVOURITE, LIBRARY, show_state};
 use crate::cover::Cover;
 use crate::format;
 use crate::model::Player;
@@ -145,25 +146,8 @@ impl PlayerBar {
         let sync_toggles = move |p: &Player| {
             let Some(this) = this.upgrade() else { return };
             let imp = this.imp();
-            let (icon, tip) = if p.favourite() {
-                ("starred-symbolic", "Remove from Favourites")
-            } else {
-                ("non-starred-symbolic", "Favourite")
-            };
-            imp.favourite_button.set_icon_name(icon);
-            imp.favourite_button.set_tooltip_text(Some(tip));
-            if p.favourite() {
-                imp.favourite_button.add_css_class("mode-on");
-            } else {
-                imp.favourite_button.remove_css_class("mode-on");
-            }
-            let (icon, tip) = if p.in_library() {
-                ("object-select-symbolic", "Remove from Library")
-            } else {
-                ("list-add-symbolic", "Add to Library")
-            };
-            imp.library_button.set_icon_name(icon);
-            imp.library_button.set_tooltip_text(Some(tip));
+            show_state(&*imp.favourite_button, &FAVOURITE, p.favourite());
+            show_state(&*imp.library_button, &LIBRARY, p.in_library());
             imp.library_button.set_visible(p.in_library_known());
         };
         sync_toggles(&player);

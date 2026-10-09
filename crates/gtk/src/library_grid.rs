@@ -27,7 +27,6 @@ mod imp {
         #[property(get, set, construct_only)]
         pub recent: std::cell::Cell<bool>,
         pub model: OnceCell<PagedModel>,
-        pub status: OnceCell<StatusStack>,
         pub settings: OnceCell<gio::Settings>,
         pub grid: RefCell<Option<gtk::GridView>>,
     }
@@ -137,14 +136,7 @@ impl LibraryGrid {
             "No Albums Here",
         );
         self.set_child(Some(&status.stack));
-        let _ = imp.status.set(status);
-        let this = self.downgrade();
-        model.connect_status(move |s| {
-            if let Some(this) = this.upgrade() {
-                let has = this.imp().model.get().map_or(0, |m| m.n_items()) > 0;
-                this.imp().status.get().unwrap().set(s, has);
-            }
-        });
+        status.follow(&model);
         let _ = imp.model.set(model);
         imp.grid.replace(Some(grid));
 

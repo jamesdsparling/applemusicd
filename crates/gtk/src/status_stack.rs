@@ -1,7 +1,7 @@
 use gtk::prelude::*;
 
 use crate::application::Application;
-use crate::paged::Status;
+use crate::paged::{PagedModel, Status};
 
 pub struct StatusStack {
     pub stack: gtk::Stack,
@@ -54,6 +54,16 @@ impl StatusStack {
         );
         stack.add_named(content, Some("content"));
         Self { stack }
+    }
+
+    pub fn follow(&self, model: &PagedModel) {
+        let stack = self.stack.downgrade();
+        let weak = model.downgrade();
+        model.connect_status(move |status| {
+            if let (Some(stack), Some(model)) = (stack.upgrade(), weak.upgrade()) {
+                StatusStack { stack }.set(status, model.n_items() > 0);
+            }
+        });
     }
 
     pub fn set(&self, status: Status, has_items: bool) {

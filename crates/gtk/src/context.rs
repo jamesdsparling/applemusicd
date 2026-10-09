@@ -129,20 +129,43 @@ impl ContextBin {
     }
 }
 
+pub struct ToggleLook {
+    on: (&'static str, &'static str),
+    off: (&'static str, &'static str),
+    highlight: bool,
+}
+
+pub const FAVOURITE: ToggleLook = ToggleLook {
+    on: ("starred-symbolic", "Remove from Favourites"),
+    off: ("non-starred-symbolic", "Favourite"),
+    highlight: true,
+};
+
+pub const LIBRARY: ToggleLook = ToggleLook {
+    on: ("object-select-symbolic", "Remove from Library"),
+    off: ("list-add-symbolic", "Add to Library"),
+    highlight: false,
+};
+
+pub fn show_state(button: &impl IsA<gtk::Button>, look: &ToggleLook, on: bool) {
+    let button = button.as_ref();
+    let (icon, tip) = if on { look.on } else { look.off };
+    button.set_icon_name(icon);
+    button.set_tooltip_text(Some(tip));
+    if look.highlight && on {
+        button.add_css_class("mode-on");
+    } else {
+        button.remove_css_class("mode-on");
+    }
+}
+
+pub fn look_toggle(button: &gtk::ToggleButton, look: &'static ToggleLook) {
+    show_state(button, look, button.is_active());
+    button.connect_toggled(move |b| show_state(b, look, b.is_active()));
+}
+
 pub fn star_toggle(button: &gtk::ToggleButton) {
-    let sync = |b: &gtk::ToggleButton| {
-        if b.is_active() {
-            b.set_icon_name("starred-symbolic");
-            b.set_tooltip_text(Some("Remove from Favourites"));
-            b.add_css_class("mode-on");
-        } else {
-            b.set_icon_name("non-starred-symbolic");
-            b.set_tooltip_text(Some("Favourite"));
-            b.remove_css_class("mode-on");
-        }
-    };
-    sync(button);
-    button.connect_toggled(sync);
+    look_toggle(button, &FAVOURITE);
 }
 
 pub fn on_click(button: &impl IsA<gtk::Button>, action: &'static str, target: String) {
