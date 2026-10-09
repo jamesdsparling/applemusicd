@@ -1,0 +1,159 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $AmPlayerBar: Adw.Bin {
+  child: Gtk.ActionBar {
+    [start]
+    Gtk.Box {
+      spacing: 12;
+      valign: center;
+
+      Gtk.Image cover {
+        pixel-size: 48;
+        icon-name: "audio-x-generic-symbolic";
+        overflow: hidden;
+
+        styles [
+          "cover",
+          "card",
+        ]
+      }
+
+      Gtk.Box {
+        orientation: vertical;
+        valign: center;
+        width-request: 160;
+
+        Gtk.Label title_label {
+          xalign: 0;
+          ellipsize: end;
+          max-width-chars: 30;
+
+          styles [
+            "heading",
+          ]
+        }
+
+        Gtk.Label artist_label {
+          xalign: 0;
+          ellipsize: end;
+          max-width-chars: 30;
+
+          styles [
+            "dim-label",
+          ]
+        }
+      }
+    }
+
+    [center]
+    Gtk.Box {
+      orientation: vertical;
+      spacing: 2;
+
+      Gtk.Box {
+        halign: center;
+        spacing: 12;
+
+        Gtk.Button {
+          icon-name: "media-skip-backward-symbolic";
+          tooltip-text: _("Previous");
+          action-name: "app.previous";
+          valign: center;
+
+          styles [
+            "circular",
+            "flat",
+          ]
+        }
+
+        Gtk.Button play_button {
+          icon-name: "media-playback-start-symbolic";
+          tooltip-text: _("Play");
+          action-name: "app.play-pause";
+          width-request: 42;
+          height-request: 42;
+
+          styles [
+            "circular",
+            "suggested-action",
+          ]
+        }
+
+        Gtk.Button {
+          icon-name: "media-skip-forward-symbolic";
+          tooltip-text: _("Next");
+          action-name: "app.next";
+          valign: center;
+
+          styles [
+            "circular",
+            "flat",
+          ]
+        }
+      }
+
+      Adw.Clamp {
+        maximum-size: 600;
+        tightening-threshold: 400;
+
+        Gtk.Box {
+          spacing: 6;
+
+          Gtk.Label position_label {
+            label: "0:00";
+            width-chars: 5;
+            xalign: 1;
+
+            styles [
+              "numeric",
+              "caption",
+            ]
+          }
+
+          Gtk.Scale progress_scale {
+            hexpand: true;
+            width-request: 200;
+
+            adjustment: Gtk.Adjustment progress {
+              lower: 0;
+              upper: 1;
+              step-increment: 5000;
+              page-increment: 10000;
+            };
+          }
+
+          Gtk.Label duration_label {
+            label: "0:00";
+            width-chars: 5;
+            xalign: 0;
+
+            styles [
+              "numeric",
+              "caption",
+            ]
+          }
+        }
+      }
+    }
+
+    [end]
+    Gtk.ScaleButton volume_button {
+      valign: center;
+      tooltip-text: _("Volume");
+      icons: [
+        "audio-volume-muted-symbolic",
+        "audio-volume-high-symbolic",
+        "audio-volume-low-symbolic",
+        "audio-volume-medium-symbolic",
+      ];
+
+      adjustment: Gtk.Adjustment volume {
+        lower: 0;
+        upper: 100;
+        step-increment: 5;
+        page-increment: 10;
+      };
+    }
+  };
+}

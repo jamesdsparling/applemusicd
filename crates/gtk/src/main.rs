@@ -1,5 +1,8 @@
 mod application;
+mod coalesce;
+mod format;
 mod model;
+mod player_bar;
 mod window;
 
 use gtk::glib;

@@ -1,0 +1,229 @@
+use std::cell::{Cell, RefCell};
+use std::time::Duration;
+
+use adw::subclass::prelude::*;
+use applemusicd_client::proto::SeekParams;
+use gtk::prelude::*;
+use gtk::{CompositeTemplate, glib};
+
+use crate::application::Application;
+use crate::coalesce::Coalesce;
+use crate::format;
+use crate::model::Player;
+
+const SEEK_DEBOUNCE: Duration = Duration::from_millis(200);
+
+mod imp {
+    use super::*;
+
+    #[derive(CompositeTemplate, Default)]
+    #[template(file = "ui/player-bar.blp")]
+    pub struct PlayerBar {
+        #[template_child]
+        pub cover: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub title_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub artist_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub play_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub position_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub duration_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub progress_scale: TemplateChild<gtk::Scale>,
+        #[template_child]
+        pub progress: TemplateChild<gtk::Adjustment>,
+        #[template_child]
+        pub volume_button: TemplateChild<gtk::ScaleButton>,
+        #[template_child]
+        pub volume: TemplateChild<gtk::Adjustment>,
+        pub seek_timer: RefCell<Option<glib::SourceId>>,
+        pub seeks_in_flight: Cell<u32>,
+        pub syncing_volume: Cell<bool>,
+        pub volume_sender: RefCell<Option<Coalesce<u8>>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PlayerBar {
+        const NAME: &'static str = "AmPlayerBar";
+        type Type = super::PlayerBar;
+        type ParentType = adw::Bin;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for PlayerBar {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().setup();
+        }
+    }
+
+    impl WidgetImpl for PlayerBar {}
+    impl BinImpl for PlayerBar {}
+}
+
+glib::wrapper! {
+    pub struct PlayerBar(ObjectSubclass<imp::PlayerBar>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl PlayerBar {
+    fn setup(&self) {
+        let imp = self.imp();
+        let player = Application::default().player();
+
+        player
+            .bind_property("title", &*imp.title_label, "label")
+            .sync_create()
+            .build();
+        player
+            .bind_property("artist", &*imp.artist_label, "label")
+            .sync_create()
+            .build();
+
+        let this = self.downgrade();
+        let sync_play = move |p: &Player| {
+            let Some(this) = this.upgrade() else { return };
+            let button = &this.imp().play_button;
+            if p.playing() || p.loading() {
+                button.set_icon_name("media-playback-pause-symbolic");
+                button.set_tooltip_text(Some("Pause"));
+            } else {
+                button.set_icon_name("media-playback-start-symbolic");
+                button.set_tooltip_text(Some("Play"));
+            }
+        };
+        sync_play(&player);
+        player.connect_playing_notify(sync_play.clone());
+        player.connect_loading_notify(sync_play);
+
+        let this = self.downgrade();
+        let sync_duration = move |p: &Player| {
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            imp.progress.set_upper(p.duration_ms().max(1) as f64);
+            imp.duration_label.set_label(&format::time(p.duration_ms()));
+            imp.progress_scale.set_sensitive(p.active() && p.duration_ms() > 0);
+        };
+        sync_duration(&player);
+        player.connect_duration_ms_notify(sync_duration.clone());
+        player.connect_active_notify(sync_duration);
+
+        let this = self.downgrade();
+        let sync_position = move |p: &Player| {
+            let Some(this) = this.upgrade() else { return };
+            if !this.is_seeking() {
+                this.show_position(p.position_ms());
+            }
+        };
+        sync_position(&player);
+        player.connect_position_ms_notify(sync_position);
+
+        let this = self.downgrade();
+        imp.progress_scale
+            .connect_change_value(move |_, _, value| {
+                if let Some(this) = this.upgrade() {
+                    this.user_seek(value);
+                }
+                glib::Propagation::Proceed
+            });
+
+        imp.volume_sender.replace(Some(Coalesce::new(|v: u8| async move {
+            let app = Application::default();
+            if let Some(c) = app.session().client() {
+                match c.set_volume(v).await {
+                    Ok(s) => app.player().apply(s),
+                    Err(e) => app.toast(&crate::application::error_message(&e)),
+                }
+            }
+        })));
+
+        let this = self.downgrade();
+        let sync_volume = move |p: &Player| {
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            if imp.volume_sender.borrow().as_ref().is_some_and(Coalesce::is_busy) {
+                return;
+            }
+            imp.syncing_volume.set(true);
+            imp.volume.set_value(p.volume() as f64);
+            imp.syncing_volume.set(false);
+        };
+        sync_volume(&player);
+        player.connect_volume_notify(sync_volume);
+
+        let this = self.downgrade();
+        imp.volume.connect_value_changed(move |adj| {
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            if imp.syncing_volume.get() {
+                return;
+            }
+            if let Some(sender) = imp.volume_sender.borrow().as_ref() {
+                sender.push(adj.value().round().clamp(0.0, 100.0) as u8);
+            }
+        });
+    }
+
+    fn is_seeking(&self) -> bool {
+        let imp = self.imp();
+        imp.seek_timer.borrow().is_some() || imp.seeks_in_flight.get() > 0
+    }
+
+    fn show_position(&self, ms: u64) {
+        let imp = self.imp();
+        imp.progress.set_value(ms as f64);
+        imp.position_label.set_label(&format::time(ms));
+    }
+
+    fn user_seek(&self, value: f64) {
+        let imp = self.imp();
+        let ms = value.clamp(0.0, imp.progress.upper()) as u64;
+        imp.position_label.set_label(&format::time(ms));
+        if let Some(id) = imp.seek_timer.take() {
+            id.remove();
+        }
+        let this = self.downgrade();
+        let id = glib::timeout_add_local_once(SEEK_DEBOUNCE, move || {
+            let Some(this) = this.upgrade() else { return };
+            this.imp().seek_timer.take();
+            this.send_seek(ms);
+        });
+        imp.seek_timer.replace(Some(id));
+    }
+
+    fn send_seek(&self, ms: u64) {
+        let imp = self.imp();
+        imp.seeks_in_flight.set(imp.seeks_in_flight.get() + 1);
+        let this = self.downgrade();
+        glib::spawn_future_local(async move {
+            let app = Application::default();
+            let result = app
+                .session()
+                .call::<applemusicd_client::proto::methods::Seek>(SeekParams::Absolute {
+                    position_ms: ms,
+                })
+                .await;
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            imp.seeks_in_flight.set(imp.seeks_in_flight.get() - 1);
+            match result {
+                Ok(s) => app.player().apply(s),
+                Err(e) => app.toast(&crate::application::error_message(&e)),
+            }
+            if !this.is_seeking() {
+                this.show_position(app.player().position_ms());
+            }
+        });
+    }
+}

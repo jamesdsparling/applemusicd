@@ -1,8 +1,12 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use applemusicd_client::proto::{PlaybackState, PlayerStatus};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
+
+const TICK: Duration = Duration::from_millis(250);
 
 mod imp {
     use super::*;
@@ -12,6 +16,35 @@ mod imp {
     pub struct Player {
         #[property(get)]
         pub connected: Cell<bool>,
+        #[property(get)]
+        pub playing: Cell<bool>,
+        #[property(get)]
+        pub loading: Cell<bool>,
+        #[property(get)]
+        pub active: Cell<bool>,
+        #[property(get)]
+        pub has_track: Cell<bool>,
+        #[property(get)]
+        pub current_id: Cell<u64>,
+        #[property(get)]
+        pub title: RefCell<String>,
+        #[property(get)]
+        pub artist: RefCell<String>,
+        #[property(get)]
+        pub album: RefCell<String>,
+        #[property(get)]
+        pub artwork_url: RefCell<String>,
+        #[property(get)]
+        pub position_ms: Cell<u64>,
+        #[property(get)]
+        pub duration_ms: Cell<u64>,
+        #[property(get)]
+        pub volume: Cell<u32>,
+        #[property(get)]
+        pub error: RefCell<String>,
+        pub status: RefCell<Option<PlayerStatus>>,
+        pub tick: RefCell<Option<glib::SourceId>>,
+        pub unmuted_volume: Cell<u32>,
     }
 
     #[glib::object_subclass]
@@ -34,10 +67,118 @@ impl Default for Player {
     }
 }
 
+macro_rules! update {
+    ($self:ident, $field:ident, $value:expr) => {{
+        let value = $value;
+        let imp = $self.imp();
+        if imp.$field.replace(value.clone()) != value {
+            $self.notify(&stringify!($field).replace('_', "-"));
+        }
+    }};
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
 impl Player {
     pub fn set_connected(&self, connected: bool) {
-        if self.imp().connected.replace(connected) != connected {
-            self.notify_connected();
+        update!(self, connected, connected);
+        if !connected {
+            self.stop_tick();
+            self.imp().status.replace(None);
+        }
+    }
+
+    pub fn status(&self) -> Option<PlayerStatus> {
+        self.imp().status.borrow().clone()
+    }
+
+    pub fn apply(&self, s: PlayerStatus) {
+        if self
+            .imp()
+            .status
+            .borrow()
+            .as_ref()
+            .is_some_and(|old| old.updated_at > s.updated_at)
+        {
+            return;
+        }
+        let item = s.current.as_ref();
+        update!(self, playing, s.state == PlaybackState::Playing);
+        update!(self, loading, s.state == PlaybackState::Loading);
+        update!(self, active, s.state != PlaybackState::Stopped);
+        update!(self, has_track, item.is_some());
+        update!(self, current_id, s.current_id.unwrap_or(0));
+        update!(self, title, item.map(|i| i.title.clone()).unwrap_or_default());
+        update!(self, artist, item.map(|i| i.artist.clone()).unwrap_or_default());
+        update!(
+            self,
+            album,
+            item.and_then(|i| i.album.clone()).unwrap_or_default()
+        );
+        update!(
+            self,
+            artwork_url,
+            item.and_then(|i| i.artwork_url.clone()).unwrap_or_default()
+        );
+        update!(self, duration_ms, s.duration_ms.unwrap_or(0));
+        update!(self, error, s.error.clone().unwrap_or_default());
+        self.set_volume(s.volume.into());
+        let ticking = s.rate > 0.0;
+        self.imp().status.replace(Some(s));
+        self.refresh_position();
+        if ticking {
+            self.start_tick();
+        } else {
+            self.stop_tick();
+        }
+    }
+
+    pub fn set_volume(&self, volume: u32) {
+        if volume > 0 {
+            self.imp().unmuted_volume.set(volume);
+        }
+        update!(self, volume, volume);
+    }
+
+    pub fn unmuted_volume(&self) -> u32 {
+        match self.imp().unmuted_volume.get() {
+            0 => 100,
+            v => v,
+        }
+    }
+
+    fn refresh_position(&self) {
+        let pos = self
+            .imp()
+            .status
+            .borrow()
+            .as_ref()
+            .map_or(0, |s| s.position_at(now_ms()));
+        update!(self, position_ms, pos);
+    }
+
+    fn start_tick(&self) {
+        if self.imp().tick.borrow().is_some() {
+            return;
+        }
+        let this = self.downgrade();
+        let id = glib::timeout_add_local(TICK, move || {
+            let Some(this) = this.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            this.refresh_position();
+            glib::ControlFlow::Continue
+        });
+        self.imp().tick.replace(Some(id));
+    }
+
+    fn stop_tick(&self) {
+        if let Some(id) = self.imp().tick.take() {
+            id.remove();
         }
     }
 }

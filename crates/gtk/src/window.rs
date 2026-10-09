@@ -3,6 +3,7 @@ use adw::subclass::prelude::*;
 use gtk::{CompositeTemplate, glib};
 
 use crate::application::Application;
+use crate::player_bar::PlayerBar;
 
 mod imp {
     use super::*;
@@ -18,6 +19,8 @@ mod imp {
         pub navigation_view: TemplateChild<adw::NavigationView>,
         #[template_child]
         pub stack: TemplateChild<adw::ViewStack>,
+        #[template_child]
+        pub player_bar: TemplateChild<PlayerBar>,
     }
 
     #[glib::object_subclass]
@@ -27,6 +30,7 @@ mod imp {
         type ParentType = adw::ApplicationWindow;
 
         fn class_init(klass: &mut Self::Class) {
+            PlayerBar::ensure_type();
             klass.bind_template();
         }
 
@@ -67,6 +71,10 @@ impl Window {
             .transform_to(|_, connected: bool| {
                 Some(if connected { "connected" } else { "disconnected" })
             })
+            .sync_create()
+            .build();
+        player
+            .bind_property("has-track", &*self.imp().player_bar, "visible")
             .sync_create()
             .build();
     }
