@@ -37,6 +37,8 @@ mod imp {
         pub artist_uri: RefCell<String>,
         #[property(get, set)]
         pub current: Cell<bool>,
+        #[property(get, set)]
+        pub favourite: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -72,6 +74,7 @@ impl Song {
             .replace(s.album_uri.clone().unwrap_or_default());
         imp.artist_uri
             .replace(s.artist_uri.clone().unwrap_or_default());
+        imp.favourite.set(s.favourite.unwrap_or(false));
         song
     }
 

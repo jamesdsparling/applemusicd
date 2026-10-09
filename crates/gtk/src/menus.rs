@@ -38,9 +38,21 @@ pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
     (nav.n_items() > 0).then_some(nav)
 }
 
+pub fn favourite_item(uri: &str, favourite: bool) -> gio::MenuItem {
+    let label = if favourite {
+        "Remove from Favourites"
+    } else {
+        "Favourite"
+    };
+    item(label, "app.favourite", &(uri, !favourite).to_variant())
+}
+
 pub fn catalog_song(song: &Song, show_album: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_section(None, &enqueue_section(&[song.uri()]));
+    let fav = gio::Menu::new();
+    fav.append_item(&favourite_item(&song.uri(), song.favourite()));
+    menu.append_section(None, &fav);
     if let Some(nav) = navigation_section(song, show_album) {
         menu.append_section(None, &nav);
     }

@@ -53,14 +53,31 @@ template $AmArtistView: Adw.Bin {
                 ]
               }
 
-              Gtk.Label name_label {
-                wrap: true;
-                xalign: 0;
+              Gtk.Box {
+                orientation: vertical;
+                valign: center;
+                spacing: 6;
                 hexpand: true;
 
-                styles [
-                  "title-1",
-                ]
+                Gtk.Label name_label {
+                  wrap: true;
+                  xalign: 0;
+
+                  styles [
+                    "title-1",
+                  ]
+                }
+
+                Gtk.Button catalog_button {
+                  label: _("View on Apple Music");
+                  halign: start;
+                  visible: false;
+
+                  styles [
+                    "flat",
+                    "catalog-link",
+                  ]
+                }
               }
             }
 

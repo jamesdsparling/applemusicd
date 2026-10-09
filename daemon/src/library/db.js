@@ -274,6 +274,11 @@ class LibraryDb {
     return out;
   }
 
+  albumByCatalog(catalogId) {
+    const r = this.db.prepare("select * from albums where catalog_id = ? limit 1").get(catalogId);
+    return r ? albumRow(r) : null;
+  }
+
   album(id) {
     const r = this.db.prepare("select * from albums where library_id = ?").get(id);
     if (!r) return null;

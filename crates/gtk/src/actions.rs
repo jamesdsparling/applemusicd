@@ -124,6 +124,23 @@ impl Application {
             self.add_action(&action);
         }
 
+        let favourite =
+            gio::SimpleAction::new("favourite", Some(glib::VariantTy::new("(sb)").unwrap()));
+        let app = self.downgrade();
+        favourite.connect_activate(move |_, param| {
+            if let (Some(app), Some((uri, on))) = (
+                app.upgrade(),
+                param.and_then(<(String, bool)>::from_variant),
+            ) {
+                app.set_favourite(uri, on, |_| {});
+            }
+        });
+        player
+            .bind_property("connected", &favourite, "enabled")
+            .sync_create()
+            .build();
+        self.add_action(&favourite);
+
         let sync = gio::SimpleAction::new("library-sync", None);
         let app = self.downgrade();
         sync.connect_activate(move |_, _| {

@@ -198,6 +198,24 @@ impl Application {
         );
     }
 
+    pub fn set_favourite(&self, uri: String, favourite: bool, done: impl FnOnce(bool) + 'static) {
+        let Some(client) = self.session().client() else {
+            self.toast(&error_message(&Error::Disconnected));
+            return;
+        };
+        self.spawn(
+            async move { client.set_favourite(uri, favourite).await },
+            move |app, r| {
+                app.toast(if r.favourite {
+                    "Added to Favourites"
+                } else {
+                    "Removed from Favourites"
+                });
+                done(r.favourite);
+            },
+        );
+    }
+
     pub fn play_uris(&self, uris: Vec<String>, index: u32) {
         self.player_command(move |c| async move { c.set_queue(uris, Some(index)).await });
     }

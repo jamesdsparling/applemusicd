@@ -67,6 +67,18 @@ class MirrorLibrary extends EventEmitter {
     return this.live.playlist(p);
   }
 
+  annotateAlbum(detail) {
+    const local = detail.album.catalog_id ? this.db.albumByCatalog(detail.album.catalog_id) : null;
+    const songs = this.db.songsByCatalog(detail.tracks.map((t) => t.catalog_id).filter(Boolean));
+    return {
+      album: { ...detail.album, favourite: local?.favourite ?? detail.album.favourite, library_id: local?.library_id ?? null },
+      tracks: detail.tracks.map((t) => {
+        const s = songs.get(t.catalog_id);
+        return s ? { ...t, library_id: s.library_id, favourite: s.favourite } : t;
+      }),
+    };
+  }
+
   catalogSongs(ids) {
     return this.db.songsByCatalog(ids);
   }

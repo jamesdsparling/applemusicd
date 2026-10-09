@@ -17,7 +17,10 @@ function combinedResolver({ catalog, library }) {
       return parsed.flatMap((p) => (p.library ? libOut[li++] : known(p) ? [local.get(p.id)] : catOut[ci++]));
     },
     search: (p) => catalog.search(p),
-    album: (p) => catalog.album(p),
+    album: async (p) => {
+      const detail = await catalog.album(p);
+      return library?.annotateAlbum ? library.annotateAlbum(detail) : detail;
+    },
     artist: (p) => catalog.artist(p),
   };
 }

@@ -28,6 +28,8 @@ mod imp {
         pub name_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub albums_box: TemplateChild<gtk::FlowBox>,
+        #[template_child]
+        pub catalog_button: TemplateChild<gtk::Button>,
         #[property(get)]
         pub title: RefCell<String>,
         pub request: Request,
@@ -102,6 +104,17 @@ impl ArtistView {
         imp.name_label.set_label(&detail.artist.name);
         imp.cover
             .set_url(detail.artist.artwork_url.clone().unwrap_or_default());
+        let catalog = detail
+            .artist
+            .catalog_id
+            .as_ref()
+            .filter(|_| detail.artist.uri.starts_with("am:library-artist:"));
+        imp.catalog_button.set_visible(catalog.is_some());
+        if let Some(id) = catalog {
+            imp.catalog_button
+                .set_action_target_value(Some(&format!("am:artist:{id}").to_variant()));
+            imp.catalog_button.set_action_name(Some("win.show-artist"));
+        }
         imp.albums_box.remove_all();
         for album in &detail.albums {
             let tile = album_tile(album, year(album.release_date.as_deref()).unwrap_or(""));

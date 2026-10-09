@@ -38,6 +38,11 @@ mod imp {
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
+        pub favourite_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub catalog_button: TemplateChild<gtk::Button>,
+        pub syncing_favourite: std::cell::Cell<bool>,
+        #[template_child]
         pub tracks_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub copyright_label: TemplateChild<gtk::Label>,
@@ -125,6 +130,36 @@ impl AlbumPage {
         imp.cover
             .set_url(album.artwork_url.clone().unwrap_or_default());
         imp.artist_button.set_label(&album.artist);
+        imp.syncing_favourite.set(true);
+        imp.favourite_button
+            .set_active(album.favourite.unwrap_or(false));
+        imp.syncing_favourite.set(false);
+        let uri = album.uri.clone();
+        let this = self.downgrade();
+        imp.favourite_button.connect_toggled(move |b| {
+            let Some(this) = this.upgrade() else { return };
+            if this.imp().syncing_favourite.get() {
+                return;
+            }
+            let weak = this.downgrade();
+            Application::default().set_favourite(uri.clone(), b.is_active(), move |on| {
+                if let Some(this) = weak.upgrade() {
+                    let imp = this.imp();
+                    imp.syncing_favourite.set(true);
+                    imp.favourite_button.set_active(on);
+                    imp.syncing_favourite.set(false);
+                }
+            });
+        });
+        if album.library_id.is_some()
+            && let Some(catalog) = &album.catalog_id
+            && album.uri.starts_with("am:library-album:")
+        {
+            imp.catalog_button
+                .set_action_target_value(Some(&format!("am:album:{catalog}").to_variant()));
+            imp.catalog_button.set_action_name(Some("win.show-album"));
+            imp.catalog_button.set_visible(true);
+        }
         match &album.artist_uri {
             Some(artist) => {
                 imp.artist_button

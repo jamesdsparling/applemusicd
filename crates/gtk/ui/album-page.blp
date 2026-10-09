@@ -94,6 +94,17 @@ template $AmAlbumPage: Adw.NavigationPage {
                       ]
                     }
 
+                    Gtk.Button catalog_button {
+                      label: _("View on Apple Music");
+                      halign: start;
+                      visible: false;
+
+                      styles [
+                        "flat",
+                        "catalog-link",
+                      ]
+                    }
+
                     Gtk.Label info_label {
                       xalign: 0;
                       wrap: true;
@@ -117,6 +128,16 @@ template $AmAlbumPage: Adw.NavigationPage {
                           icon-name: "media-playback-start-symbolic";
                           label: _("Play");
                         };
+                      }
+
+                      Gtk.ToggleButton favourite_button {
+                        icon-name: "starred-symbolic";
+                        tooltip-text: _("Favourite");
+                        valign: center;
+
+                        styles [
+                          "circular",
+                        ]
                       }
 
                       Gtk.MenuButton menu_button {
