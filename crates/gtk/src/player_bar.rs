@@ -39,6 +39,10 @@ mod imp {
         #[template_child]
         pub volume_button: TemplateChild<gtk::ScaleButton>,
         #[template_child]
+        pub shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub repeat_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub volume: TemplateChild<gtk::Adjustment>,
         pub seek_timer: RefCell<Option<glib::SourceId>>,
         pub seeks_in_flight: Cell<u32>,
@@ -112,6 +116,37 @@ impl PlayerBar {
         sync_play(&player);
         player.connect_playing_notify(sync_play.clone());
         player.connect_loading_notify(sync_play);
+
+        let this = self.downgrade();
+        let sync_modes = move |p: &Player| {
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            let set = |b: &gtk::Button, on: bool| {
+                if on {
+                    b.add_css_class("mode-on");
+                } else {
+                    b.remove_css_class("mode-on");
+                }
+            };
+            set(&imp.shuffle_button, p.shuffle());
+            let repeat = p.repeat();
+            set(&imp.repeat_button, repeat == "one" || repeat == "all");
+            let (icon, tip) = match repeat.as_str() {
+                "one" => ("media-playlist-repeat-song-symbolic", "Repeat Song"),
+                "all" => ("media-playlist-repeat-symbolic", "Repeat All"),
+                _ => ("media-playlist-repeat-symbolic", "Repeat Off"),
+            };
+            imp.repeat_button.set_icon_name(icon);
+            imp.repeat_button.set_tooltip_text(Some(tip));
+            imp.shuffle_button.set_tooltip_text(Some(if p.shuffle() {
+                "Shuffle On"
+            } else {
+                "Shuffle Off"
+            }));
+        };
+        sync_modes(&player);
+        player.connect_shuffle_notify(sync_modes.clone());
+        player.connect_repeat_notify(sync_modes);
 
         let this = self.downgrade();
         let sync_duration = move |p: &Player| {

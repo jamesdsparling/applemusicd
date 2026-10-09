@@ -315,6 +315,15 @@
           "format": "double",
           "type": "number"
         },
+        "repeat": {
+          "$ref": "#/$defs/RepeatMode",
+          "default": "off"
+        },
+        "shuffle": {
+          "default": false,
+          "description": "True while the items after the current one are in shuffled order; turning it off restores the original order.",
+          "type": "boolean"
+        },
         "state": {
           "$ref": "#/$defs/PlaybackState",
           "description": "Player state; loading covers buffering and track loads."
@@ -454,6 +463,15 @@
       ],
       "type": "object"
     },
+    "RepeatMode": {
+      "description": "off: stop after the last item; one: repeat the current item when it ends; all: wrap from the last item to the first.",
+      "enum": [
+        "off",
+        "one",
+        "all"
+      ],
+      "type": "string"
+    },
     "SearchParams": {
       "additionalProperties": false,
       "properties": {
@@ -537,6 +555,29 @@
         }
       ],
       "description": "Seek to position_ms, or by offset_ms relative to the current position; clamped to the track."
+    },
+    "SetModeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "repeat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepeatMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shuffle": {
+          "description": "Shuffle the items after the current one, or restore their original order.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "SetParams": {
       "additionalProperties": false,
@@ -781,6 +822,15 @@
         "$ref": "#/$defs/PlayerStatus"
       }
     },
+    "player.set_mode": {
+      "description": "Change the repeat mode and/or shuffle; omitted fields are left unchanged.",
+      "params": {
+        "$ref": "#/$defs/SetModeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
     "player.set_volume": {
       "description": "Set the volume.",
       "params": {
@@ -907,7 +957,7 @@
       }
     },
     "player.changed": {
-      "description": "Player state, cursor, track, volume or error changed, or the position jumped.",
+      "description": "Player state, cursor, track, volume, error, repeat or shuffle changed, or the position jumped.",
       "params": {
         "$ref": "#/$defs/PlayerStatus"
       }

@@ -43,6 +43,18 @@ pub enum PlaybackState {
     Paused,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "off: stop after the last item; one: repeat the current item when it ends; all: wrap from the last item to the first."
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    One,
+    All,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueItem {
     #[schemars(
@@ -109,6 +121,13 @@ pub struct PlayerStatus {
     #[serde(default)]
     #[schemars(description = "The queue item at the cursor, or null.")]
     pub current: Option<QueueItem>,
+    #[serde(default)]
+    pub repeat: RepeatMode,
+    #[serde(default)]
+    #[schemars(
+        description = "True while the items after the current one are in shuffled order; turning it off restores the original order."
+    )]
+    pub shuffle: bool,
 }
 
 impl PlayerStatus {
@@ -223,6 +242,18 @@ pub struct VolumeParams {
     #[schemars(range(max = 100))]
     #[schemars(description = "Volume, 0 to 100.")]
     pub volume: u8,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetModeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<RepeatMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Shuffle the items after the current one, or restore their original order."
+    )]
+    pub shuffle: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -403,10 +434,11 @@ methods! {
     Previous = "player.previous": Empty => PlayerStatus, "Restart the track when more than 3 s in, otherwise go to the previous item.";
     Seek = "player.seek": SeekParams => PlayerStatus, "Seek within the current track.";
     SetVolume = "player.set_volume": VolumeParams => PlayerStatus, "Set the volume.";
+    SetMode = "player.set_mode": SetModeParams => PlayerStatus, "Change the repeat mode and/or shuffle; omitted fields are left unchanged.";
 }
 
 notifications! {
-    PlayerChanged = "player.changed": PlayerStatus, "Player state, cursor, track, volume or error changed, or the position jumped.";
+    PlayerChanged = "player.changed": PlayerStatus, "Player state, cursor, track, volume, error, repeat or shuffle changed, or the position jumped.";
     QueueChanged = "queue.changed": QueueVersion, "The queue changed.";
     MixerChanged = "mixer.changed": MixerState, "The volume changed.";
 }

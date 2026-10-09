@@ -48,3 +48,7 @@ cover.circular {
   font-size: 1.2em;
   color: var(--accent-color);
 }
+
+button.mode-on {
+  color: var(--accent-color);
+}

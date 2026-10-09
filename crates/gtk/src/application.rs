@@ -9,7 +9,7 @@ use gtk::{gio, glib};
 
 use crate::APP_ID;
 use crate::coalesce::Coalesce;
-use crate::model::{Player, Queue};
+use crate::model::{Player, Queue, next_repeat};
 use crate::window::Window;
 
 const VOLUME_STEP: i32 = 5;
@@ -209,7 +209,15 @@ impl Application {
 
     fn setup_actions(&self) {
         let player = self.player();
-        let actions: [ActionSpec; 8] = [
+        let actions: [ActionSpec; 10] = [
+            ("shuffle", &["<Ctrl>s"], |a| {
+                let on = !a.player().shuffle();
+                a.player_command(move |c| async move { c.set_mode(None, Some(on)).await })
+            }),
+            ("repeat", &["<Ctrl>r"], |a| {
+                let mode = next_repeat(&a.player().repeat());
+                a.player_command(move |c| async move { c.set_mode(Some(mode), None).await })
+            }),
             ("play-pause", &["<Ctrl>space"], |a| {
                 a.player_command(|c| async move { c.toggle().await })
             }),

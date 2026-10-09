@@ -131,22 +131,49 @@ template $AmPlayerBar: Adw.Bin {
     }
 
     [end]
-    Gtk.ScaleButton volume_button {
+    Gtk.Box {
+      spacing: 6;
       valign: center;
-      tooltip-text: _("Volume");
-      icons: [
-        "audio-volume-muted-symbolic",
-        "audio-volume-high-symbolic",
-        "audio-volume-low-symbolic",
-        "audio-volume-medium-symbolic",
-      ];
 
-      adjustment: Gtk.Adjustment volume {
-        lower: 0;
-        upper: 100;
-        step-increment: 5;
-        page-increment: 10;
-      };
+      Gtk.Button shuffle_button {
+        icon-name: "media-playlist-shuffle-symbolic";
+        tooltip-text: _("Shuffle");
+        action-name: "app.shuffle";
+
+        styles [
+          "flat",
+          "circular",
+        ]
+      }
+
+      Gtk.Button repeat_button {
+        icon-name: "media-playlist-repeat-symbolic";
+        tooltip-text: _("Repeat");
+        action-name: "app.repeat";
+
+        styles [
+          "flat",
+          "circular",
+        ]
+      }
+
+      Gtk.ScaleButton volume_button {
+        valign: center;
+        tooltip-text: _("Volume");
+        icons: [
+          "audio-volume-muted-symbolic",
+          "audio-volume-high-symbolic",
+          "audio-volume-low-symbolic",
+          "audio-volume-medium-symbolic",
+        ];
+
+        adjustment: Gtk.Adjustment volume {
+          lower: 0;
+          upper: 100;
+          step-increment: 5;
+          page-increment: 10;
+        };
+      }
     }
   };
 }

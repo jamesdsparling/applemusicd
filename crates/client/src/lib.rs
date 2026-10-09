@@ -270,6 +270,15 @@ impl Client {
         self.call::<methods::CatalogArtist>(IdParams { id }).await
     }
 
+    pub async fn set_mode(
+        &self,
+        repeat: Option<RepeatMode>,
+        shuffle: Option<bool>,
+    ) -> Result<PlayerStatus, Error> {
+        self.call::<methods::SetMode>(SetModeParams { repeat, shuffle })
+            .await
+    }
+
     pub async fn status(&self) -> Result<PlayerStatus, Error> {
         self.call::<methods::Status>(Empty {}).await
     }

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use applemusicd_client::proto::{InsertAt, ItemId, PlayerStatus, Topic};
+use applemusicd_client::proto::{InsertAt, ItemId, PlayerStatus, RepeatMode, Topic};
 use applemusicd_client::{Client, Error, Event, connect, default_socket_path};
 use clap::{Parser, Subcommand};
 use futures_lite::future;
@@ -63,6 +63,25 @@ enum Command {
         #[arg(required = true)]
         term: Vec<String>,
     },
+    Repeat {
+        mode: RepeatArg,
+    },
+    Shuffle {
+        state: OnOff,
+    },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum RepeatArg {
+    Off,
+    One,
+    All,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum OnOff {
+    On,
+    Off,
 }
 
 fn now_ms() -> u64 {
@@ -199,6 +218,19 @@ async fn run(c: Client, cmd: Command, json: bool) -> Result<(), Failure> {
             Ok(())
         }
         Command::Watch => watch(&c, json).await,
+        Command::Repeat { mode } => {
+            let mode = match mode {
+                RepeatArg::Off => RepeatMode::Off,
+                RepeatArg::One => RepeatMode::One,
+                RepeatArg::All => RepeatMode::All,
+            };
+            let s = c.set_mode(Some(mode), None).await?;
+            after_player_command(json, s)
+        }
+        Command::Shuffle { state } => {
+            let s = c.set_mode(None, Some(matches!(state, OnOff::On))).await?;
+            after_player_command(json, s)
+        }
         Command::Search { term } => {
             let r = c.search(term.join(" "), None).await?;
             if json {

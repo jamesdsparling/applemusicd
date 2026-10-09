@@ -1,5 +1,6 @@
 use applemusicd_client::proto::{
-    ItemId, PlaybackState, PlayerStatus, QueueItem, QueueState, SearchResults, SeekParams,
+    ItemId, PlaybackState, PlayerStatus, QueueItem, QueueState, RepeatMode, SearchResults,
+    SeekParams,
 };
 
 pub fn time(ms: u64) -> String {
@@ -135,8 +136,17 @@ pub fn status(s: &PlayerStatus, now_ms: u64) -> String {
     }
     let pos = time(s.position_at(now_ms));
     let dur = s.duration_ms.map(time).unwrap_or_else(|| "-:--".into());
+    let mut modes = String::new();
+    match s.repeat {
+        RepeatMode::Off => {}
+        RepeatMode::One => modes.push_str("  repeat one"),
+        RepeatMode::All => modes.push_str("  repeat all"),
+    }
+    if s.shuffle {
+        modes.push_str("  shuffle");
+    }
     out.push_str(&format!(
-        "  {pos} / {dur}  [{}]  vol {}%\n",
+        "  {pos} / {dur}  [{}]  vol {}%{modes}\n",
         state_name(s.state),
         s.volume
     ));

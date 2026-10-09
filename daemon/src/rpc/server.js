@@ -33,6 +33,7 @@ function handlers(player) {
     "player.previous": () => player.previous(),
     "player.seek": (p) => player.seek(p),
     "player.set_volume": (p) => player.setVolume(p),
+    "player.set_mode": (p) => player.setMode(p),
   };
 }
 

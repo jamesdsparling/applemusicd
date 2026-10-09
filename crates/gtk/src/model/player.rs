@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use applemusicd_client::proto::{PlaybackState, PlayerStatus};
+use applemusicd_client::proto::{PlaybackState, PlayerStatus, RepeatMode};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -42,6 +42,10 @@ mod imp {
         pub volume: Cell<u32>,
         #[property(get)]
         pub error: RefCell<String>,
+        #[property(get)]
+        pub repeat: RefCell<String>,
+        #[property(get)]
+        pub shuffle: Cell<bool>,
         pub status: RefCell<Option<PlayerStatus>>,
         pub tick: RefCell<Option<glib::SourceId>>,
         pub unmuted_volume: Cell<u32>,
@@ -75,6 +79,22 @@ macro_rules! update {
             $self.notify(&stringify!($field).replace('_', "-"));
         }
     }};
+}
+
+pub fn repeat_name(mode: RepeatMode) -> &'static str {
+    match mode {
+        RepeatMode::Off => "off",
+        RepeatMode::One => "one",
+        RepeatMode::All => "all",
+    }
+}
+
+pub fn next_repeat(mode: &str) -> RepeatMode {
+    match mode {
+        "off" | "" => RepeatMode::All,
+        "all" => RepeatMode::One,
+        _ => RepeatMode::Off,
+    }
 }
 
 pub fn now_ms() -> u64 {
@@ -134,6 +154,8 @@ impl Player {
         );
         update!(self, duration_ms, s.duration_ms.unwrap_or(0));
         update!(self, error, s.error.clone().unwrap_or_default());
+        update!(self, repeat, repeat_name(s.repeat).to_string());
+        update!(self, shuffle, s.shuffle);
         self.set_volume(s.volume.into());
         let ticking = s.rate > 0.0;
         self.imp().status.replace(Some(s));
@@ -188,5 +210,17 @@ impl Player {
         if let Some(id) = self.imp().tick.take() {
             id.remove();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeat_cycles_off_all_one() {
+        assert_eq!(next_repeat("off"), RepeatMode::All);
+        assert_eq!(next_repeat(repeat_name(RepeatMode::All)), RepeatMode::One);
+        assert_eq!(next_repeat("one"), RepeatMode::Off);
     }
 }

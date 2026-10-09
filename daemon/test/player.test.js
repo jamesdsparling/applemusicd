@@ -10,7 +10,8 @@ function setup(opts = {}) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: (ms) => (t += ms) };
   const engine = new FakeEngine(opts);
-  const player = new Player({ engine, resolver: fakeResolver, now: clock.now });
+  const random = opts.random ?? (() => 0);
+  const player = new Player({ engine, resolver: fakeResolver, now: clock.now, random });
   const events = [];
   player.on("notification", (method, params) => events.push([method, params]));
   return { player, engine, clock, events };
@@ -284,4 +285,63 @@ test("status carries the current item", async () => {
   assert.equal(ctx.player.status().current.title, "Song 5");
   const changed = ctx.events.filter(([m]) => m === "player.changed").at(-1)[1];
   assert.equal(changed.current.catalog_id, "5");
+});
+
+const order = (ctx) => ctx.player.queue.items.map((i) => i.catalog_id);
+
+test("repeat one restarts the item when it ends but next still advances", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  await ctx.player.setMode({ repeat: "one" });
+  ctx.engine.finish();
+  assert.equal(ctx.player.status().current_id, 1);
+  assert.deepEqual(ctx.engine.calls.filter((c) => c[0] === "load"), [["load", 1], ["load", 1]]);
+  assert.equal((await ctx.player.next()).current_id, 2);
+});
+
+test("repeat all wraps next, previous and the end of the queue", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.setMode({ repeat: "all" });
+  await ctx.player.play({ id: 2 });
+  ctx.engine.finish();
+  assert.equal(ctx.player.status().current_id, 1);
+  assert.equal((await ctx.player.previous()).current_id, 2);
+  assert.equal((await ctx.player.next()).current_id, 1);
+});
+
+test("repeat all does not loop over items that all fail", async () => {
+  const ctx = setup({ failCatalogIds: ["1", "2"] });
+  await withSongs(ctx, 1, 2);
+  await ctx.player.setMode({ repeat: "all" });
+  await ctx.player.play();
+  for (let i = 0; i < 5; i++) await flush();
+  assert.equal(ctx.player.status().state, "stopped");
+});
+
+test("shuffle reorders items after the current one and restores the order", async () => {
+  const ctx = setup({ random: () => 0 });
+  await withSongs(ctx, 1, 2, 3, 4, 5);
+  await ctx.player.play({ id: 2 });
+  ctx.events.length = 0;
+  const s = await ctx.player.setMode({ shuffle: true });
+  assert.equal(s.shuffle, true);
+  assert.deepEqual(order(ctx), ["1", "2", "4", "5", "3"]);
+  assert.deepEqual(ctx.events.map((e) => e[0]), ["queue.changed", "player.changed"]);
+  await ctx.player.addUris({ uris: ["am:song:6"], at: "next" });
+  await ctx.player.setMode({ shuffle: false });
+  assert.deepEqual(order(ctx), ["1", "2", "3", "4", "5", "6"]);
+});
+
+test("queue.set with shuffle on starts at the chosen item and shuffles the rest", async () => {
+  const ctx = setup({ random: () => 0 });
+  await ctx.player.setMode({ shuffle: true, repeat: "all" });
+  const entries = await ctx.player.resolve({ uris: ["am:song:1", "am:song:2", "am:song:3"] });
+  const s = await ctx.player.replace(entries, { play_index: 1 });
+  assert.equal(s.current.catalog_id, "2");
+  assert.equal(s.repeat, "all");
+  assert.deepEqual(order(ctx), ["2", "3", "1"]);
+  await ctx.player.setMode({ shuffle: false });
+  assert.deepEqual(order(ctx), ["1", "2", "3"]);
 });

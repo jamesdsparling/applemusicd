@@ -286,3 +286,13 @@ test("queue.set replaces the queue, expands albums and plays from play_index", a
   const q2 = await c.call("queue.get");
   assert.deepEqual(q2.items.slice(3, 6).map((i) => i.uri), ["am:song:801", "am:song:802", "am:song:803"]);
 });
+
+test("player.set_mode validates and reports modes", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  const s = await c.call("player.set_mode", { repeat: "one", shuffle: true });
+  assert.equal(s.repeat, "one");
+  assert.equal(s.shuffle, true);
+  assert.equal((await c.call("player.set_mode", {})).repeat, "one");
+  await assert.rejects(c.call("player.set_mode", { repeat: "twice" }), { code: schema.errors.invalid_params });
+});

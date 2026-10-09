@@ -108,6 +108,8 @@ fn position_interpolation() {
         volume: 100,
         error: None,
         current: None,
+        repeat: RepeatMode::Off,
+        shuffle: false,
     };
     assert_eq!(s.position_at(12_000), 3000);
     assert_eq!(s.position_at(99_000), 5000);

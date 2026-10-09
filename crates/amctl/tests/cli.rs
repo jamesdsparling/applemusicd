@@ -98,6 +98,10 @@ fn queue_and_transport() {
         "{q}"
     );
     ok(s, &["rm", "4", "5"]);
+    assert!(ok(s, &["repeat", "all"]).contains("vol 25%  repeat all\n"));
+    assert!(ok(s, &["shuffle", "on"]).contains("repeat all  shuffle\n"));
+    ok(s, &["shuffle", "off"]);
+    ok(s, &["repeat", "off"]);
     assert_eq!(
         ok(s, &["search", "x"]).lines().next(),
         Some("am:song:1  Fake Artist – x 1")

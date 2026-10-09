@@ -6,12 +6,16 @@ const RESTART_THRESHOLD_MS = 3000;
 const ACTIVE = new Set(["loading", "playing", "paused"]);
 
 class Player extends EventEmitter {
-  constructor({ engine, resolver, now = Date.now, log = () => {} }) {
+  constructor({ engine, resolver, now = Date.now, random = Math.random, log = () => {} }) {
     super();
     this.engine = engine;
     this.resolver = resolver;
     this.now = now;
+    this.random = random;
     this.log = log;
+    this.repeat = "off";
+    this.shuffle = false;
+    this.unshuffled = [];
     this.queue = new Queue();
     this.state = "stopped";
     this.currentId = null;
@@ -43,6 +47,8 @@ class Player extends EventEmitter {
       volume: this.volume,
       error: this.error,
       current: this.currentItem(),
+      repeat: this.repeat,
+      shuffle: this.shuffle,
     };
   }
 
@@ -63,10 +69,11 @@ class Player extends EventEmitter {
 
   update(patch, { force = false } = {}) {
     if ("positionMs" in patch || this.state === "playing") this.positionMs = patch.positionMs ?? this.currentPosition();
-    for (const k of ["state", "currentId", "durationMs", "volume", "error"]) if (k in patch) this[k] = patch[k];
+    for (const k of ["state", "currentId", "durationMs", "volume", "error", "repeat", "shuffle"])
+      if (k in patch) this[k] = patch[k];
     this.updatedAt = this.now();
     const s = this.status();
-    const key = JSON.stringify([s.state, s.current_id, s.duration_ms, s.volume, s.error]);
+    const key = JSON.stringify([s.state, s.current_id, s.duration_ms, s.volume, s.error, s.repeat, s.shuffle]);
     if (force || key !== this.lastNotified) {
       this.lastNotified = key;
       this.notify("player.changed", s);
@@ -114,6 +121,7 @@ class Player extends EventEmitter {
 
   insert(entries, { at }) {
     const ids = this.queue.add(entries, this.insertIndex(at));
+    if (this.shuffle) this.unshuffled.push(...ids);
     this.queueChanged();
     return { ids, version: this.queue.version };
   }
@@ -122,8 +130,12 @@ class Player extends EventEmitter {
     if (entries.length && play_index >= entries.length)
       throw new RpcError(codes.invalid_params, `play_index ${play_index} out of range 0..${entries.length - 1}`);
     this.queue.replace(entries);
-    this.queueChanged();
     const item = this.queue.at(play_index);
+    if (this.shuffle && item) {
+      this.unshuffled = this.queue.items.map((i) => i.id);
+      this.queue.items = [item, ...this.shuffled(this.queue.items.filter((i) => i !== item))];
+    }
+    this.queueChanged();
     if (item) await this.startItem(item);
     else {
       if (this.isActive()) await this.engine.stop();
@@ -202,9 +214,50 @@ class Player extends EventEmitter {
     return this.status();
   }
 
-  async next() {
+  shuffled(items) {
+    const out = [...items];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+
+  setShuffle(on) {
+    if (on === this.shuffle) return;
+    const items = this.queue.items;
+    if (on) {
+      this.unshuffled = items.map((i) => i.id);
+      const idx = this.queue.indexOf(this.currentId);
+      this.queue.items = [...items.slice(0, idx + 1), ...this.shuffled(items.slice(idx + 1))];
+    } else {
+      const rank = new Map(this.unshuffled.map((id, i) => [id, i]));
+      const order = (i) => rank.get(i.id) ?? Infinity;
+      this.queue.items = items
+        .map((item, i) => [item, i])
+        .sort(([a, ai], [b, bi]) => order(a) - order(b) || ai - bi)
+        .map(([item]) => item);
+      this.unshuffled = [];
+    }
+    this.shuffle = on;
+    if (items.length) {
+      this.queue.bump();
+      this.queueChanged();
+    }
+  }
+
+  async setMode({ repeat, shuffle }) {
+    if (shuffle !== undefined) this.setShuffle(shuffle);
+    return this.update(repeat !== undefined ? { repeat } : {});
+  }
+
+  following({ wrap }) {
     const idx = this.queue.indexOf(this.currentId);
-    const item = this.queue.at(idx + 1);
+    return this.queue.at(idx + 1) ?? (wrap && this.repeat === "all" ? this.queue.at(0) : undefined);
+  }
+
+  async next() {
+    const item = this.following({ wrap: true });
     if (!item) {
       if (this.isActive()) await this.engine.stop();
       this.stopAt(null);
@@ -217,7 +270,8 @@ class Player extends EventEmitter {
     if (this.isActive() && this.currentPosition() > RESTART_THRESHOLD_MS)
       return this.seek({ position_ms: 0 });
     const idx = this.queue.indexOf(this.currentId);
-    const item = idx > 0 ? this.queue.at(idx - 1) : undefined;
+    const last = this.repeat === "all" ? this.queue.at(this.queue.items.length - 1) : undefined;
+    const item = idx > 0 ? this.queue.at(idx - 1) : last;
     if (!item) return this.isActive() ? this.seek({ position_ms: 0 }) : this.status();
     if (this.isActive()) await this.startItem(item);
     else this.update({ currentId: item.id, positionMs: 0, durationMs: null });
@@ -256,23 +310,24 @@ class Player extends EventEmitter {
     if (duration_ms != null && duration_ms !== this.durationMs) this.update({ durationMs: duration_ms });
   }
 
-  advance(opts) {
-    const idx = this.queue.indexOf(this.currentId);
-    const item = this.queue.at(idx + 1);
+  advance({ wrap = true, ...opts } = {}) {
+    const item = this.following({ wrap });
     if (item) this.startItem(item, opts);
     else this.stopAt(null);
   }
 
   onEngineEnded({ item_id }) {
     if (item_id !== this.currentId) return;
-    this.advance();
+    const current = this.queue.get(this.currentId);
+    if (this.repeat === "one" && current) this.startItem(current);
+    else this.advance();
   }
 
   onEngineError({ item_id, message }) {
     if (item_id !== this.currentId) return;
     this.log("playback error", item_id, message);
     this.update({ error: message });
-    this.advance({ clearError: false });
+    this.advance({ wrap: false, clearError: false });
   }
 }
 
