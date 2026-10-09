@@ -3,30 +3,12 @@ const { app, components, session } = require("electron");
 const { TokenSource } = require("./apple/token");
 const { installAppleHeaders } = require("./apple/headers");
 const { MusicKitEngine } = require("./engine/musickit");
-const { parseSongUri } = require("./core/uri");
+const { CatalogResolver } = require("./apple/catalog");
 const { startDaemon, log } = require("./daemon");
 
 app.setPath("userData", path.join(__dirname, "..", ".state"));
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("ozone-platform-hint", "auto");
-
-const placeholderResolver = {
-  async resolve(uris) {
-    return uris.map((uri) => {
-      const catalog_id = parseSongUri(uri);
-      return {
-        uri,
-        catalog_id,
-        title: uri,
-        artist: "",
-        album: null,
-        duration_ms: null,
-        artwork_url: null,
-        explicit: false,
-      };
-    });
-  },
-};
 
 if (!app.requestSingleInstanceLock()) {
   log("applemusicd is already running");
@@ -41,8 +23,10 @@ app.whenReady().then(async () => {
     log("widevine", JSON.stringify(components.status()));
     installAppleHeaders(session.defaultSession);
     const tokens = new TokenSource({ log });
+    await tokens.get();
     const engine = new MusicKitEngine({ tokens, log });
-    await startDaemon({ engine, resolver: placeholderResolver, onShutdown: () => engine.close() });
+    const resolver = new CatalogResolver({ tokens, storefront: async () => (await engine.ready).storefront ?? "us", log });
+    await startDaemon({ engine, resolver, onShutdown: () => engine.close() });
     await engine.start();
   } catch (e) {
     log("startup failed:", e.message ?? e);
