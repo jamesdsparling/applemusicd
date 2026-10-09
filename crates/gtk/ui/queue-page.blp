@@ -1,0 +1,39 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $AmQueuePage: Adw.Bin {
+  child: Gtk.Stack stack {
+    transition-type: crossfade;
+
+    Gtk.StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage {
+        icon-name: "view-list-symbolic";
+        title: _("Queue Is Empty");
+        description: _("Songs you play or add appear here.");
+      };
+    }
+
+    Gtk.StackPage {
+      name: "list";
+
+      child: Gtk.ScrolledWindow {
+        hscrollbar-policy: never;
+
+        child: Adw.ClampScrollable {
+          maximum-size: 900;
+
+          child: Gtk.ListView list_view {
+            single-click-activate: true;
+
+            styles [
+              "navigation-sidebar",
+              "song-list",
+            ]
+          };
+        };
+      };
+    }
+  };
+}

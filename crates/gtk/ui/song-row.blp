@@ -1,0 +1,101 @@
+using Gtk 4.0;
+
+template $AmSongRow: Gtk.Box {
+  spacing: 12;
+  margin-top: 4;
+  margin-bottom: 4;
+  margin-start: 6;
+  margin-end: 6;
+
+  Gtk.Overlay {
+    valign: center;
+
+    Gtk.Stack leading {
+      Gtk.StackPage {
+        name: "number";
+
+        child: Gtk.Label number_label {
+          width-chars: 3;
+
+          styles [
+            "dim-label",
+            "numeric",
+          ]
+        };
+      }
+
+      Gtk.StackPage {
+        name: "cover";
+
+        child: $AmCover cover {
+          size: 40;
+        };
+      }
+    }
+
+    [overlay]
+    Gtk.Image playing_icon {
+      icon-name: "media-playback-start-symbolic";
+      visible: false;
+
+      styles [
+        "playing-indicator",
+      ]
+    }
+  }
+
+  Gtk.Box {
+    orientation: vertical;
+    valign: center;
+    hexpand: true;
+
+    Gtk.Box {
+      spacing: 6;
+
+      Gtk.Label title_label {
+        xalign: 0;
+        ellipsize: end;
+      }
+
+      Gtk.Label explicit_label {
+        label: "E";
+        tooltip-text: _("Explicit");
+        valign: center;
+
+        styles [
+          "explicit-badge",
+        ]
+      }
+    }
+
+    Gtk.Label subtitle_label {
+      xalign: 0;
+      ellipsize: end;
+
+      styles [
+        "dim-label",
+        "caption",
+      ]
+    }
+  }
+
+  Gtk.Label duration_label {
+    valign: center;
+
+    styles [
+      "dim-label",
+      "numeric",
+    ]
+  }
+
+  Gtk.MenuButton menu_button {
+    icon-name: "view-more-symbolic";
+    tooltip-text: _("More");
+    valign: center;
+
+    styles [
+      "flat",
+      "circular",
+    ]
+  }
+}

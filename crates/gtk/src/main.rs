@@ -1,8 +1,13 @@
 mod application;
+mod artwork;
 mod coalesce;
+mod cover;
+mod diff;
 mod format;
 mod model;
 mod player_bar;
+mod queue_page;
+mod song_row;
 mod window;
 
 use gtk::glib;

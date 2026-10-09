@@ -43,6 +43,14 @@ template $AmWindow: Adw.ApplicationWindow {
                     stack: stack;
                     policy: wide;
                   };
+
+                  [end]
+                  Gtk.MenuButton {
+                    icon-name: "open-menu-symbolic";
+                    tooltip-text: _("Main Menu");
+                    primary: true;
+                    menu-model: primary_menu;
+                  }
                 }
 
                 content: Adw.ViewStack stack {
@@ -51,10 +59,7 @@ template $AmWindow: Adw.ApplicationWindow {
                     title: _("Queue");
                     icon-name: "view-list-symbolic";
 
-                    child: Adw.StatusPage {
-                      icon-name: "view-list-symbolic";
-                      title: _("Queue Is Empty");
-                    };
+                    child: $AmQueuePage {};
                   }
                 };
               };
@@ -67,4 +72,13 @@ template $AmWindow: Adw.ApplicationWindow {
       }
     };
   };
+}
+
+menu primary_menu {
+  section {
+    item {
+      label: _("_Clear Queue");
+      action: "app.queue-clear";
+    }
+  }
 }

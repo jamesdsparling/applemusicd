@@ -4,6 +4,7 @@ use gtk::{CompositeTemplate, glib};
 
 use crate::application::Application;
 use crate::player_bar::PlayerBar;
+use crate::queue_page::QueuePage;
 
 mod imp {
     use super::*;
@@ -31,6 +32,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             PlayerBar::ensure_type();
+            QueuePage::ensure_type();
             klass.bind_template();
         }
 
