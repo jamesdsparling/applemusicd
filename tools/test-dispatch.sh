@@ -15,6 +15,7 @@ case "$1" in
 agents) cat "$cd_state/agents.json" 2>/dev/null || echo '[]' ;;
 stop) echo "$2" >>"$cd_state/stopped"; echo "stopped $2" ;;
 --bg)
+  if [ -n "${FAKE_FAIL:-}" ] && [[ "$PWD" == *"$FAKE_FAIL" ]]; then echo "Workspace not trusted."; exit 1; fi
   n=$(($(cat "$cd_state/n" 2>/dev/null || echo 0) + 1)); echo $n >"$cd_state/n"
   id=$(printf 'abc%05x' "$n")
   echo "$id $PWD AM_WORKER=${AM_WORKER:-} $*" >>"$cd_state/launched"
@@ -99,5 +100,13 @@ rm "$(git rev-parse --git-common-dir)/am-dispatch/STOP"
 dispatch --max 3 --allow-playback
 [ -n "$(session 5)" ] || fail "--allow-playback starts needs:playback issues"
 python3 -I tools/dispatch status >/dev/null || fail "status"
+issue new chore "Seven" --area build --priority highest >/dev/null
+issue new chore "Eight" --area build --priority highest --related 7 >/dev/null
+git add -A && git commit -qm more
+n=$(wc -l <"$FAKE_CLAUDE/launched")
+FAKE_FAIL=issue-7 dispatch --max 5 --allow-playback
+grep -q '^status: blocked' issues/0007-*.md || fail "a failed launch blocks the issue"
+grep -q 'could not start a worker: Workspace not trusted' issues/0007-*.md || fail "a failed launch is recorded"
+[ -z "$(session 8)" ] || fail "an issue related to one attempted in the same pass waits"
 issue check || fail "check"
 echo DISPATCH-TEST-OK

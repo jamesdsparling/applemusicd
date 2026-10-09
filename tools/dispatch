@@ -162,7 +162,10 @@ def launch(issue_id, meta, args):
     out = subprocess.run(cmd, cwd=tree, env={**os.environ, "AM_WORKER": "1"}, capture_output=True, text=True)
     m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
     if out.returncode or not m:
-        raise RuntimeError(f"claude --bg failed: {out.stdout}{out.stderr}")
+        why = " ".join((out.stdout + out.stderr).split())[:400]
+        issue("ask", str(issue_id), f"The dispatcher could not start a worker: {why}", check=False)
+        notify(f"#{issue_id}: could not start a worker: {why}")
+        raise RuntimeError(f"claude --bg failed: {why}")
     return m.group(1), tree
 
 
@@ -182,6 +185,7 @@ def tick(args):
     if STOP.exists():
         return
     all_issues = issues()
+    taken = {int(k) for k in workers}
     for issue_id in candidates(all_issues, workers, args.allow_playback):
         if len(workers) >= args.max:
             break
@@ -189,8 +193,9 @@ def tick(args):
             log(f"daily cap of {args.cap} launches reached")
             break
         meta = all_issues[issue_id]
-        if set(meta["related"]) & {int(k) for k in workers}:
+        if set(meta["related"]) & taken:
             continue
+        taken.add(issue_id)
         try:
             session, tree = launch(issue_id, meta, args)
         except RuntimeError as e:
