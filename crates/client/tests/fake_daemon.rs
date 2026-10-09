@@ -116,7 +116,7 @@ fn events_follow_playback_to_the_end() {
     let d = Daemon::start("events");
     run(&d, async |c| {
         c.subscribe(&[Topic::Player, Topic::Queue]).await.unwrap();
-        let events = c.events();
+        let mut events = c.events();
         c.add(vec!["am:song:7".into()], None).await.unwrap();
         c.play(None).await.unwrap();
         c.seek(SeekParams::Absolute {
@@ -172,5 +172,28 @@ fn calls_fail_after_daemon_exits() {
             client.ping().await,
             Err(Error::Disconnected | Error::Io(_))
         ));
+    });
+}
+
+#[test]
+fn every_listener_sees_every_event() {
+    let d = Daemon::start("fanout");
+    run(&d, async |c| {
+        c.subscribe(&[Topic::Queue, Topic::Mixer]).await.unwrap();
+        let a = c.events();
+        let b = c.clone().events();
+        c.add(vec!["am:song:1".into()], None).await.unwrap();
+        c.set_volume(10).await.unwrap();
+        c.ping().await.unwrap();
+        for mut rx in [a, b] {
+            let mut got = Vec::new();
+            while let Ok(ev) = rx.try_recv() {
+                got.push(ev);
+            }
+            assert!(
+                matches!(got[..], [Event::Queue(_), Event::Mixer(_), ..]),
+                "{got:?}"
+            );
+        }
     });
 }

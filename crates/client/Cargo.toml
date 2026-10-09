@@ -10,6 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 async-net.workspace = true
 async-channel.workspace = true
+async-broadcast.workspace = true
 async-lock.workspace = true
 futures-lite.workspace = true
 

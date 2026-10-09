@@ -14,6 +14,7 @@ use futures_lite::{AsyncBufReadExt, AsyncWriteExt};
 use serde_json::Value;
 
 pub use applemusicd_proto as proto;
+pub use async_broadcast::RecvError;
 
 #[derive(Debug)]
 pub enum Error {
@@ -72,10 +73,12 @@ struct Shared {
     next_id: AtomicU64,
 }
 
+const EVENT_BUFFER: usize = 256;
+
 #[derive(Clone)]
 pub struct Client {
     shared: Arc<Shared>,
-    events: async_channel::Receiver<Event>,
+    events: async_broadcast::InactiveReceiver<Event>,
 }
 
 pub struct Connection {
@@ -110,7 +113,10 @@ pub async fn connect(path: impl AsRef<Path>) -> Result<(Client, Connection), Err
         pending: Mutex::new(HashMap::new()),
         next_id: AtomicU64::new(1),
     });
-    let (event_tx, event_rx) = async_channel::unbounded();
+    let (mut event_tx, event_rx) = async_broadcast::broadcast(EVENT_BUFFER);
+    event_tx.set_overflow(true);
+    event_tx.set_await_active(false);
+    let event_rx = event_rx.deactivate();
     let reader_shared = shared.clone();
     let fut = Box::pin(async move {
         let result = read_loop(stream, &reader_shared, &event_tx).await;
@@ -130,7 +136,7 @@ pub async fn connect(path: impl AsRef<Path>) -> Result<(Client, Connection), Err
 async fn read_loop(
     stream: UnixStream,
     shared: &Shared,
-    events: &async_channel::Sender<Event>,
+    events: &async_broadcast::Sender<Event>,
 ) -> Result<(), Error> {
     let mut lines = BufReader::new(stream).lines();
     while let Some(line) = futures_lite::StreamExt::next(&mut lines).await {
@@ -148,7 +154,7 @@ async fn read_loop(
             }
             Incoming::Notification { method, .. } => match Event::from_incoming(&msg) {
                 Some(Ok(ev)) => {
-                    let _ = events.try_send(ev);
+                    let _ = events.try_broadcast(ev);
                 }
                 Some(Err(e)) => return Err(Error::Protocol(format!("{method}: {e}"))),
                 None => {}
@@ -185,8 +191,8 @@ impl Client {
         }
     }
 
-    pub fn events(&self) -> async_channel::Receiver<Event> {
-        self.events.clone()
+    pub fn events(&self) -> async_broadcast::Receiver<Event> {
+        self.events.activate_cloned()
     }
 
     pub async fn subscribe(&self, topics: &[Topic]) -> Result<(), Error> {

@@ -219,11 +219,16 @@ async fn parse_volume(c: &Client, s: &str) -> Result<u8, Failure> {
 async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
     c.subscribe(&[Topic::Player, Topic::Queue, Topic::Mixer])
         .await?;
-    let events = c.events();
+    let mut events = c.events();
     if !json {
         show_status(c, false).await?;
     }
-    while let Ok(ev) = events.recv().await {
+    loop {
+        let ev = match events.recv().await {
+            Ok(ev) => ev,
+            Err(applemusicd_client::RecvError::Overflowed(_)) => continue,
+            Err(applemusicd_client::RecvError::Closed) => break,
+        };
         if json {
             let (method, params) = match &ev {
                 Event::Player(s) => ("player.changed", serde_json::to_value(s)),
