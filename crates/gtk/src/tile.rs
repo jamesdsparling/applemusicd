@@ -1,0 +1,88 @@
+use std::cell::Cell;
+
+use adw::subclass::prelude::*;
+use gtk::glib;
+use gtk::prelude::*;
+
+use crate::cover::Cover;
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Tile {
+        pub cover: Cover,
+        pub title: gtk::Label,
+        pub subtitle: gtk::Label,
+        pub size: Cell<i32>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Tile {
+        const NAME: &'static str = "AmTile";
+        type Type = super::Tile;
+        type ParentType = gtk::Button;
+    }
+
+    impl ObjectImpl for Tile {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.add_css_class("flat");
+            obj.add_css_class("tile");
+            obj.set_halign(gtk::Align::Center);
+            obj.set_valign(gtk::Align::Start);
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            content.append(&self.cover);
+            self.cover.set_margin_bottom(6);
+            for (label, class) in [(&self.title, "tile-title"), (&self.subtitle, "dim-label")] {
+                label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                label.set_lines(1);
+                label.add_css_class(class);
+                content.append(label);
+            }
+            obj.set_child(Some(&content));
+        }
+    }
+
+    impl WidgetImpl for Tile {}
+    impl ButtonImpl for Tile {}
+}
+
+glib::wrapper! {
+    pub struct Tile(ObjectSubclass<imp::Tile>)
+        @extends gtk::Button, gtk::Widget,
+        @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Tile {
+    pub fn new(
+        size: i32,
+        circular: bool,
+        title: &str,
+        subtitle: &str,
+        artwork: Option<&str>,
+    ) -> Self {
+        let tile: Self = glib::Object::new();
+        let imp = tile.imp();
+        imp.size.set(size);
+        imp.cover.set_size(size);
+        imp.cover.set_url(artwork.unwrap_or_default());
+        if circular {
+            imp.cover.add_css_class("circular");
+            imp.title.set_justify(gtk::Justification::Center);
+        } else {
+            imp.title.set_xalign(0.0);
+            imp.subtitle.set_xalign(0.0);
+        }
+        imp.title.set_label(title);
+        imp.title.set_max_width_chars(1);
+        imp.title.set_width_request(size);
+        imp.subtitle.set_label(subtitle);
+        imp.subtitle.set_visible(!subtitle.is_empty());
+        imp.subtitle.set_max_width_chars(1);
+        imp.subtitle.set_width_request(size);
+        tile.set_tooltip_text(Some(title));
+        tile
+    }
+}

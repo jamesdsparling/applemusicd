@@ -24,3 +24,27 @@ cover.placeholder {
 .song-list > row {
   border-radius: 8px;
 }
+
+cover.circular {
+  border-radius: 9999px;
+}
+
+.tile {
+  padding: 6px;
+}
+
+.tile label {
+  font-weight: normal;
+}
+
+.tile label.tile-title {
+  font-weight: bold;
+}
+
+.artist-link {
+  padding-left: 0;
+  padding-right: 0;
+  font-weight: bold;
+  font-size: 1.2em;
+  color: var(--accent-color);
+}

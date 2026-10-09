@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 
-use applemusicd_client::proto::QueueItem;
+use applemusicd_client::proto::{self, QueueItem};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -29,6 +29,10 @@ mod imp {
         pub explicit: Cell<bool>,
         #[property(get)]
         pub track_number: Cell<u32>,
+        #[property(get)]
+        pub disc_number: Cell<u32>,
+        #[property(get)]
+        pub album_id: RefCell<String>,
         #[property(get, set)]
         pub current: Cell<bool>,
     }
@@ -57,6 +61,8 @@ pub struct SongData {
     pub artwork_url: Option<String>,
     pub explicit: bool,
     pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    pub album_id: Option<String>,
 }
 
 impl Song {
@@ -72,6 +78,8 @@ impl Song {
         imp.artwork_url.replace(d.artwork_url.unwrap_or_default());
         imp.explicit.set(d.explicit);
         imp.track_number.set(d.track_number.unwrap_or(0));
+        imp.disc_number.set(d.disc_number.unwrap_or(0));
+        imp.album_id.replace(d.album_id.unwrap_or_default());
         song
     }
 
@@ -86,6 +94,24 @@ impl Song {
             artwork_url: item.artwork_url.clone(),
             explicit: item.explicit,
             track_number: None,
+            disc_number: None,
+            album_id: None,
+        })
+    }
+
+    pub fn from_catalog(s: &proto::Song) -> Self {
+        Self::new(SongData {
+            id: 0,
+            uri: s.uri.clone(),
+            title: s.title.clone(),
+            artist: s.artist.clone(),
+            album: s.album.clone(),
+            duration_ms: s.duration_ms,
+            artwork_url: s.artwork_url.clone(),
+            explicit: s.explicit,
+            track_number: s.track_number,
+            disc_number: s.disc_number,
+            album_id: s.album_id.clone(),
         })
     }
 }

@@ -2,9 +2,12 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{CompositeTemplate, glib};
 
+use crate::album_page::AlbumPage;
 use crate::application::Application;
+use crate::artist_page::ArtistPage;
 use crate::player_bar::PlayerBar;
 use crate::queue_page::QueuePage;
+use crate::search_page::SearchPage;
 
 mod imp {
     use super::*;
@@ -22,6 +25,14 @@ mod imp {
         pub stack: TemplateChild<adw::ViewStack>,
         #[template_child]
         pub player_bar: TemplateChild<PlayerBar>,
+        #[template_child]
+        pub search_bar: TemplateChild<gtk::SearchBar>,
+        #[template_child]
+        pub search_entry: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub main_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub search_page: TemplateChild<SearchPage>,
     }
 
     #[glib::object_subclass]
@@ -33,6 +44,29 @@ mod imp {
         fn class_init(klass: &mut Self::Class) {
             PlayerBar::ensure_type();
             QueuePage::ensure_type();
+            SearchPage::ensure_type();
+            klass.install_action("win.search", None, |win, _, _| {
+                let bar = &win.imp().search_bar;
+                bar.set_search_mode(!bar.is_search_mode());
+            });
+            klass.install_action(
+                "win.show-album",
+                Some(glib::VariantTy::STRING),
+                |win, _, id| {
+                    if let Some(id) = id.and_then(String::from_variant) {
+                        win.push_unique(AlbumPage::new(&id).upcast());
+                    }
+                },
+            );
+            klass.install_action(
+                "win.show-artist",
+                Some(glib::VariantTy::STRING),
+                |win, _, id| {
+                    if let Some(id) = id.and_then(String::from_variant) {
+                        win.push_unique(ArtistPage::new(&id).upcast());
+                    }
+                },
+            );
             klass.bind_template();
         }
 
@@ -87,6 +121,38 @@ impl Window {
             .bind_property("has-track", &*self.imp().player_bar, "visible")
             .sync_create()
             .build();
+
+        let imp = self.imp();
+        imp.search_bar.set_key_capture_widget(Some(self));
+        imp.search_bar.connect_entry(&*imp.search_entry);
+        let this = self.downgrade();
+        imp.search_bar
+            .connect_search_mode_enabled_notify(move |bar| {
+                let Some(this) = this.upgrade() else { return };
+                let imp = this.imp();
+                if bar.is_search_mode() {
+                    imp.main_stack.set_visible_child_name("search");
+                    imp.search_entry.grab_focus();
+                } else {
+                    imp.main_stack.set_visible_child_name("browse");
+                }
+            });
+        let this = self.downgrade();
+        imp.search_entry.connect_search_changed(move |entry| {
+            if let Some(this) = this.upgrade() {
+                this.imp().search_page.search(&entry.text());
+            }
+        });
+    }
+
+    fn push_unique(&self, page: adw::NavigationPage) {
+        let nav = &self.imp().navigation_view;
+        if let Some(tag) = page.tag()
+            && nav.visible_page().and_then(|p| p.tag()) == Some(tag)
+        {
+            return;
+        }
+        nav.push(&page);
     }
 
     pub fn toast(&self, message: &str) {

@@ -179,6 +179,10 @@ impl Application {
         );
     }
 
+    pub fn play_uris(&self, uris: Vec<String>, index: u32) {
+        self.player_command(move |c| async move { c.set_queue(uris, Some(index)).await });
+    }
+
     pub fn queue_move_onto(&self, id: ItemId, target: ItemId) {
         let Some(to) = self.queue().index_of(target) else {
             return;
@@ -235,6 +239,7 @@ impl Application {
             }),
             ("quit", &["<Ctrl>q"], |a| a.quit()),
         ];
+        self.set_accels_for_action("win.search", &["<Ctrl>f"]);
         for (name, accels, activate) in actions {
             let action = gio::SimpleAction::new(name, None);
             let app = self.downgrade();

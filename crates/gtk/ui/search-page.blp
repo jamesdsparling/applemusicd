@@ -1,0 +1,120 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $AmSearchPage: Adw.Bin {
+  child: Gtk.Stack stack {
+    transition-type: crossfade;
+
+    Gtk.StackPage {
+      name: "initial";
+
+      child: Adw.StatusPage {
+        icon-name: "system-search-symbolic";
+        title: _("Search Apple Music");
+        description: _("Find songs, albums and artists in the catalog.");
+      };
+    }
+
+    Gtk.StackPage {
+      name: "loading";
+
+      child: Adw.Spinner {
+        halign: center;
+        valign: center;
+        width-request: 32;
+        height-request: 32;
+      };
+    }
+
+    Gtk.StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage {
+        icon-name: "system-search-symbolic";
+        title: _("No Results Found");
+        description: _("Try a different search.");
+      };
+    }
+
+    Gtk.StackPage {
+      name: "results";
+
+      child: Gtk.ScrolledWindow scroller {
+        hscrollbar-policy: never;
+
+        child: Adw.Clamp {
+          maximum-size: 1000;
+
+          child: Gtk.Box {
+            orientation: vertical;
+            spacing: 18;
+            margin-top: 18;
+            margin-bottom: 18;
+            margin-start: 12;
+            margin-end: 12;
+
+            Gtk.Box artists_section {
+              orientation: vertical;
+              spacing: 6;
+
+              Gtk.Label {
+                label: _("Artists");
+                xalign: 0;
+
+                styles [
+                  "title-4",
+                ]
+              }
+
+              Gtk.ScrolledWindow {
+                vscrollbar-policy: never;
+
+                child: Gtk.Box artists_box {
+                  spacing: 6;
+                };
+              }
+            }
+
+            Gtk.Box albums_section {
+              orientation: vertical;
+              spacing: 6;
+
+              Gtk.Label {
+                label: _("Albums");
+                xalign: 0;
+
+                styles [
+                  "title-4",
+                ]
+              }
+
+              Gtk.ScrolledWindow {
+                vscrollbar-policy: never;
+
+                child: Gtk.Box albums_box {
+                  spacing: 6;
+                };
+              }
+            }
+
+            Gtk.Box songs_section {
+              orientation: vertical;
+              spacing: 6;
+
+              Gtk.Label {
+                label: _("Songs");
+                xalign: 0;
+
+                styles [
+                  "title-4",
+                ]
+              }
+
+              Adw.Bin songs_bin {}
+            }
+          };
+        };
+      };
+    }
+  };
+}
