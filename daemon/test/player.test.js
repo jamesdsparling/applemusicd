@@ -1,0 +1,222 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { Player } = require("../src/core/player");
+const { FakeEngine, fakeResolver } = require("../src/core/fake");
+const { codes } = require("../src/core/errors");
+
+const flush = () => new Promise((r) => setImmediate(r));
+
+function setup(opts = {}) {
+  let t = 1_000_000;
+  const clock = { now: () => t, advance: (ms) => (t += ms) };
+  const engine = new FakeEngine(opts);
+  const player = new Player({ engine, resolver: fakeResolver, now: clock.now });
+  const events = [];
+  player.on("notification", (method, params) => events.push([method, params]));
+  return { player, engine, clock, events };
+}
+
+async function withSongs(ctx, ...ids) {
+  return (await ctx.player.addUris({ uris: ids.map((n) => `am:song:${n}`) })).ids;
+}
+
+test("add resolves metadata and notifies queue", async () => {
+  const ctx = setup();
+  const ids = await withSongs(ctx, 11, 22);
+  assert.deepEqual(ids, [1, 2]);
+  assert.equal(ctx.player.queue.at(0).title, "Song 11");
+  assert.deepEqual(ctx.events, [["queue.changed", { version: 1 }]]);
+});
+
+test("add rejects unsupported uris without touching the queue", async () => {
+  const ctx = setup();
+  await assert.rejects(ctx.player.addUris({ uris: ["spotify:track:1"] }), { code: codes.not_found });
+  await assert.rejects(ctx.player.addUris({ uris: ["am:song:0"] }), { code: codes.not_found });
+  assert.equal(ctx.player.queue.version, 0);
+});
+
+test("play from stopped starts the first item", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  const s = await ctx.player.play();
+  assert.equal(s.state, "loading");
+  assert.equal(s.current_id, 1);
+  await flush();
+  assert.equal(ctx.player.status().state, "playing");
+  assert.deepEqual(ctx.engine.calls, [["load", 1]]);
+});
+
+test("play with id jumps to that item", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2, 3);
+  await ctx.player.play({ id: 3 });
+  assert.equal(ctx.player.status().current_id, 3);
+  await assert.rejects(ctx.player.play({ id: 99 }), { code: codes.not_found });
+});
+
+test("play on empty queue is a no-op", async () => {
+  const ctx = setup();
+  const s = await ctx.player.play();
+  assert.equal(s.state, "stopped");
+  assert.deepEqual(ctx.engine.calls, []);
+});
+
+test("pause freezes position, play resumes", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await ctx.player.play();
+  await flush();
+  ctx.clock.advance(5000);
+  const paused = await ctx.player.pause();
+  assert.equal(paused.state, "paused");
+  assert.equal(paused.position_ms, 5000);
+  assert.equal(paused.rate, 0);
+  ctx.clock.advance(10_000);
+  assert.equal(ctx.player.currentPosition(), 5000);
+  const resumed = await ctx.player.play();
+  assert.equal(resumed.state, "playing");
+  assert.deepEqual(ctx.engine.calls.slice(1), [["pause"], ["play"]]);
+});
+
+test("toggle alternates", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await ctx.player.toggle();
+  await flush();
+  assert.equal((await ctx.player.toggle()).state, "paused");
+  assert.equal((await ctx.player.toggle()).state, "playing");
+});
+
+test("ended advances, last item stops", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  await flush();
+  ctx.engine.finish();
+  assert.equal(ctx.player.status().current_id, 2);
+  await flush();
+  ctx.engine.finish();
+  await flush();
+  const s = ctx.player.status();
+  assert.equal(s.state, "stopped");
+  assert.equal(s.current_id, null);
+});
+
+test("engine error records message and skips", async () => {
+  const ctx = setup({ failCatalogIds: ["1"] });
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  await flush();
+  await flush();
+  const s = ctx.player.status();
+  assert.equal(s.current_id, 2);
+  assert.match(s.error, /fake failure/);
+});
+
+test("errors on every item end stopped, not looping", async () => {
+  const ctx = setup({ failCatalogIds: ["1", "2"] });
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  for (let i = 0; i < 5; i++) await flush();
+  const s = ctx.player.status();
+  assert.equal(s.state, "stopped");
+  assert.ok(s.error);
+});
+
+test("next and previous", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2, 3);
+  await ctx.player.play();
+  await flush();
+  assert.equal((await ctx.player.next()).current_id, 2);
+  await flush();
+  assert.equal((await ctx.player.previous()).current_id, 1);
+  await flush();
+  ctx.clock.advance(10_000);
+  const restarted = await ctx.player.previous();
+  assert.equal(restarted.current_id, 1);
+  assert.equal(restarted.position_ms, 0);
+  await ctx.player.next();
+  await ctx.player.next();
+  const end = await ctx.player.next();
+  assert.equal(end.state, "stopped");
+  assert.equal(end.current_id, null);
+});
+
+test("next while stopped only moves the cursor", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  await flush();
+  await ctx.player.stop();
+  const s = await ctx.player.next();
+  assert.equal(s.state, "stopped");
+  assert.equal(s.current_id, 2);
+  assert.equal(ctx.engine.calls.filter((c) => c[0] === "load").length, 1);
+});
+
+test("seek absolute, relative and clamped", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await assert.rejects(ctx.player.seek({ position_ms: 1 }), { code: codes.playback });
+  await ctx.player.play();
+  await flush();
+  assert.equal((await ctx.player.seek({ position_ms: 60_000 })).position_ms, 60_000);
+  assert.equal((await ctx.player.seek({ offset_ms: -90_000 })).position_ms, 0);
+  assert.equal((await ctx.player.seek({ offset_ms: 999_999 })).position_ms, 180_000);
+});
+
+test("volume updates engine and notifies mixer once", async () => {
+  const ctx = setup();
+  await ctx.player.setVolume({ volume: 40 });
+  await ctx.player.setVolume({ volume: 40 });
+  assert.deepEqual(ctx.engine.calls, [["volume", 0.4], ["volume", 0.4]]);
+  assert.equal(ctx.events.filter(([m]) => m === "mixer.changed").length, 1);
+  assert.equal(ctx.player.status().volume, 40);
+});
+
+test("removing the playing item plays its successor", async () => {
+  const ctx = setup();
+  const [a, b, c] = await withSongs(ctx, 1, 2, 3);
+  await ctx.player.play({ id: b });
+  await flush();
+  await ctx.player.remove({ ids: [b] });
+  assert.equal(ctx.player.status().current_id, c);
+  await ctx.player.remove({ ids: [c] });
+  assert.equal(ctx.player.status().state, "stopped");
+  assert.deepEqual(ctx.player.queue.items.map((i) => i.id), [a]);
+});
+
+test("clear stops playback", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await ctx.player.play();
+  await flush();
+  await ctx.player.clear();
+  const s = ctx.player.status();
+  assert.equal(s.state, "stopped");
+  assert.equal(s.current_id, null);
+});
+
+test("stale engine events for other items are ignored", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play({ id: 2 });
+  await flush();
+  ctx.engine.emit("ended", { item_id: 1 });
+  ctx.engine.emit("state", { item_id: 1, state: "paused" });
+  const s = ctx.player.status();
+  assert.equal(s.current_id, 2);
+  assert.equal(s.state, "playing");
+});
+
+test("time events update position without notifying", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  await ctx.player.play();
+  await flush();
+  const before = ctx.events.length;
+  ctx.engine.emit("time", { item_id: 1, position_ms: 42_000 });
+  assert.equal(ctx.player.status().position_ms, 42_000);
+  assert.equal(ctx.events.length, before);
+});
