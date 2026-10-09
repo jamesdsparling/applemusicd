@@ -2,6 +2,7 @@ const { appleHeaders } = require("./headers");
 const { uriOf } = require("../core/uri");
 const { Lru } = require("../core/lru");
 const { RpcError, codes, notFound } = require("../core/errors");
+const { sleep } = require("../core/util");
 
 const API = "https://api.music.apple.com/v1";
 const BATCH = 100;
@@ -9,6 +10,8 @@ const ARTIST_ALBUMS_PAGE = 100;
 const ARTIST_ALBUMS_MAX = 1000;
 const SONG_CACHE = 5000;
 const ALBUM_CACHE = 300;
+const RETRIES = 3;
+const RETRYABLE = (status) => status === 429 || status >= 500;
 
 const firstId = (resource, rel) => resource.relationships?.[rel]?.data?.[0]?.id ?? null;
 
@@ -76,8 +79,10 @@ const trackOrder = (a, b) =>
   (a.attributes?.trackNumber ?? 0) - (b.attributes?.trackNumber ?? 0);
 
 class CatalogResolver {
-  constructor({ tokens, storefront, fetch = globalThis.fetch, log = () => {} }) {
+  constructor({ tokens, storefront, fetch = globalThis.fetch, log = () => {}, delay = sleep }) {
     this.tokens = tokens;
+    this.delay = delay;
+    this.albumFetches = new Map();
     this.storefront = storefront;
     this.fetch = fetch;
     this.log = log;
@@ -87,6 +92,7 @@ class CatalogResolver {
 
   async request(path) {
     const url = path.startsWith("/v1/") ? `https://api.music.apple.com${path}` : `${API}/catalog/${await this.storefront()}${path}`;
+    let unauthorized = false;
     for (let attempt = 0; ; attempt++) {
       const token = await this.tokens.get();
       let res;
@@ -98,12 +104,17 @@ class CatalogResolver {
       } catch (e) {
         throw new RpcError(codes.upstream, `Apple Music API unreachable: ${e.message ?? e}`);
       }
-      if (res.status === 401 && attempt === 0) {
+      if (res.status === 401 && !unauthorized) {
+        unauthorized = true;
         this.log("catalog request unauthorized, refreshing developer token");
         await this.tokens.refresh();
         continue;
       }
       if (res.status === 404) return null;
+      if (RETRYABLE(res.status) && attempt < RETRIES) {
+        await this.delay(1000 * (attempt + 1));
+        continue;
+      }
       if (!res.ok) throw new RpcError(codes.upstream, `Apple Music API returned ${res.status}`);
       return res.json();
     }
@@ -117,9 +128,18 @@ class CatalogResolver {
     }
   }
 
-  async fetchAlbum(id) {
+  fetchAlbum(id) {
     const cached = this.albums.get(id);
-    if (cached) return cached;
+    if (cached) return Promise.resolve(cached);
+    let pending = this.albumFetches.get(id);
+    if (!pending) {
+      pending = this.loadAlbum(id).finally(() => this.albumFetches.delete(id));
+      this.albumFetches.set(id, pending);
+    }
+    return pending;
+  }
+
+  async loadAlbum(id) {
     const body = await this.request(`/albums/${encodeURIComponent(id)}?include=tracks,artists&include[songs]=artists`);
     const album = body?.data?.[0];
     if (!album) throw notFound(`no catalog album ${id}`);

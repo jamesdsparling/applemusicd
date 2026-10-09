@@ -40,7 +40,7 @@ function setup(routes, { statuses = [] } = {}) {
     if (status === 200 && body === undefined) return { ok: false, status: 404, json: async () => null };
     return { ok: status < 300, status, json: async () => body };
   };
-  const catalog = new CatalogResolver({ tokens, storefront: async () => "gb", fetch });
+  const catalog = new CatalogResolver({ tokens, storefront: async () => "gb", fetch, delay: async () => {} });
   const resolver = combinedResolver({ catalog, library: null });
   return { catalog, resolver, requests, refreshes: () => refreshes };
 }
@@ -103,7 +103,24 @@ test("401 refreshes the token once and retries", async () => {
 test("persistent failures are upstream errors", async () => {
   const routes = { "/v1/catalog/gb/songs": songsRoute({ 1: song("1") }) };
   await assert.rejects(setup(routes, { statuses: [401, 401] }).resolver.resolve(["am:song:1"]), { code: codes.upstream });
-  await assert.rejects(setup(routes, { statuses: [503] }).resolver.resolve(["am:song:1"]), { code: codes.upstream });
+  await assert.rejects(setup(routes, { statuses: [503, 503, 503, 503] }).resolver.resolve(["am:song:1"]), { code: codes.upstream });
+  await assert.rejects(setup(routes, { statuses: [400] }).resolver.resolve(["am:song:1"]), { code: codes.upstream });
+});
+
+test("rate limits and server errors are retried", async () => {
+  const routes = { "/v1/catalog/gb/songs": songsRoute({ 1: song("1") }) };
+  const { resolver, requests } = setup(routes, { statuses: [429, 503] });
+  const [e] = await resolver.resolve(["am:song:1"]);
+  assert.equal(e.catalog_id, "1");
+  assert.equal(requests.length, 3);
+});
+
+test("concurrent opens of one album fetch it once", async () => {
+  const album = { id: "5", type: "albums", attributes: { name: "A" }, relationships: { tracks: { data: [song("1")] } } };
+  const { catalog, requests } = setup({ "/v1/catalog/gb/albums/5": { data: [album] } });
+  const [a, b] = await Promise.all([catalog.album({ id: "5" }), catalog.album({ id: "5" })]);
+  assert.equal(a, b);
+  assert.equal(requests.length, 1);
 });
 
 test("large requests are batched", async () => {
