@@ -35,9 +35,12 @@ fresh `setQueue` + `play()` instead costs about 1 s of silence.
   the new item; `nowPlayingItemIndex` gives its queue position.
 - Chromium MSE ignores AAC encoder priming. The HIGH init segments have no `edts/elst` and the playlist has no
   `iTunSMPB`, so the engine assumes Apple's 2112 samples (at the `mdhd` timescale) and moves the next item's
-  `timestampOffset` back by that with `appendWindowStart` at the boundary, like Cider 2. Trailing padding of the
-  outgoing item (~30 ms between Brain Damage and Eclipse) remains: the catalog duration includes it, so there is
-  no sample-accurate end to cut at.
+  `timestampOffset` back by that, with `appendWindowStart` at the start of the AAC frame holding the first audible
+  sample (MSE drops frames that start before the window), like Cider 2.
+- The boundary MusicKit uses is the playlist's nominal end, but the last ~20 ms of each track is unmarked encoder
+  padding (the catalog duration includes it). The engine starts the next item 20 ms early; Chromium splices it over
+  the padding (`Audio buffer splice … Trimmed tail of overlapped buffer` in the `Media` DevTools log). About 10 ms
+  of silence remains at every join measured.
 - Debug logs: set `localStorage` `mk-console-logging=1` and `mk-logging-levels=*=debug`, then reload the page.
 
 ## Library albums `/v1/me/library/albums`

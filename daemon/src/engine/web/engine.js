@@ -3,6 +3,8 @@
   const TIME_EVENT_INTERVAL_MS = 1000;
   const ARM_REMAINING_S = 10;
   const AAC_PRIMING_SAMPLES = 2112;
+  const AAC_FRAME_SAMPLES = 1024;
+  const SPLICE_OVERLAP_S = 0.02;
   let mk = null;
   let currentId = null;
   let current = null;
@@ -82,7 +84,7 @@
     return out;
   }
 
-  function primingSeconds(data) {
+  function priming(data) {
     const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const moov = boxes(view, 0, view.byteLength).moov?.[0];
@@ -94,9 +96,9 @@
       const timescale = view.getUint32(mdhd[0] + (view.getUint8(mdhd[0]) === 1 ? 20 : 12));
       if (!(timescale > 0)) continue;
       const elst = trak.edts && boxes(view, ...trak.edts[0]).elst?.[0];
-      if (!elst || view.getUint32(elst[0] + 4) < 1) return AAC_PRIMING_SAMPLES / timescale;
+      if (!elst || view.getUint32(elst[0] + 4) < 1) return { samples: AAC_PRIMING_SAMPLES, timescale };
       const mediaTime = view.getUint8(elst[0]) === 1 ? Number(view.getBigInt64(elst[0] + 16)) : view.getInt32(elst[0] + 12);
-      return Math.max(mediaTime, 0) / timescale;
+      return { samples: Math.max(mediaTime, 0), timescale };
     }
     return null;
   }
@@ -107,13 +109,13 @@
     sb.trimsPriming = true;
     const appendBuffer = sb.appendBuffer;
     sb.appendBuffer = function (data) {
-      const boundary = buffer.primingBoundary;
+      const boundary = buffer.primingBoundary == null ? null : buffer.primingBoundary - SPLICE_OVERLAP_S;
       if (boundary != null) {
-        const priming = primingSeconds(data);
-        if (priming != null) {
+        const p = priming(data);
+        if (p != null) {
           buffer.primingBoundary = null;
-          buffer.appendWindowFrom = boundary;
-          this.timestampOffset = boundary - priming;
+          buffer.appendWindowFrom = boundary - (p.samples % AAC_FRAME_SAMPLES) / p.timescale;
+          this.timestampOffset = boundary - p.samples / p.timescale;
         }
       }
       const from = buffer.appendWindowFrom ?? 0;
