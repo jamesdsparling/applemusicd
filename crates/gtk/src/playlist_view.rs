@@ -126,11 +126,13 @@ impl PlaylistView {
                     row
                 }
             };
-            let menu = menus::song_menu(&song, true);
+            let menu_song = song.clone();
             row.bind(
                 &song,
                 &song_list::subtitle(&song, true),
-                Some(menu.upcast_ref()),
+                Some(crate::context::menu_fn(move || {
+                    menus::song_menu(&menu_song, true)
+                })),
             );
         });
         let header = imp.header.get();
@@ -194,9 +196,12 @@ impl PlaylistView {
         imp.info_label
             .set_label(&info_line(None, songs.len(), total));
         let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
+        let menu_uris = uris.clone();
         crate::context::lazy_menu(
             &imp.menu_button,
-            Some(menus::enqueue_section(&uris).upcast()),
+            Some(crate::context::menu_fn(move || {
+                menus::enqueue_section(&menu_uris)
+            })),
         );
         imp.play_button.set_sensitive(!songs.is_empty());
         imp.uris.replace(uris.clone());

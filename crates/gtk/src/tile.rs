@@ -5,6 +5,7 @@ use applemusicd_client::proto::{Album, Artist};
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::context::{MenuFn, menu_fn};
 use crate::cover::Cover;
 use crate::model::Item;
 
@@ -20,7 +21,7 @@ mod imp {
         pub title: gtk::Label,
         pub subtitle: gtk::Label,
         pub size: Cell<i32>,
-        pub menu: std::cell::RefCell<Option<gtk::gio::MenuModel>>,
+        pub menu: std::cell::RefCell<Option<MenuFn>>,
         pub star: gtk::Image,
         pub title_row: gtk::Box,
         pub title_clamp: adw::Clamp,
@@ -62,9 +63,7 @@ mod imp {
             content.append(&self.title_clamp);
             content.append(&self.subtitle);
             obj.set_child(Some(&content));
-            crate::context::attach(&*obj, |w, _, _| {
-                w.downcast_ref::<super::Tile>()?.imp().menu.borrow().clone()
-            });
+            crate::context::attach(&*obj, |w, _, _| w.downcast_ref::<super::Tile>()?.menu());
         }
     }
 
@@ -116,12 +115,13 @@ impl Tile {
         self.imp().star.set_visible(favourite);
     }
 
-    pub fn set_menu(&self, menu: Option<gtk::gio::MenuModel>) {
+    pub fn set_menu(&self, menu: Option<MenuFn>) {
         self.imp().menu.replace(menu);
     }
 
     pub fn menu(&self) -> Option<gtk::gio::MenuModel> {
-        self.imp().menu.borrow().clone()
+        let menu = self.imp().menu.borrow().clone()?;
+        Some(menu())
     }
 
     pub fn set_content(&self, title: &str, subtitle: &str, artwork: Option<&str>) {
@@ -143,7 +143,8 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         album.artwork_url.as_deref(),
     );
     tile.set_favourite(album.favourite.unwrap_or(false));
-    tile.set_menu(Some(Item::from_album(album).album_menu().upcast()));
+    let item = Item::from_album(album);
+    tile.set_menu(Some(menu_fn(move || item.album_menu())));
     crate::context::on_click(&tile, "nav.show-album", (album.uri).to_string());
     tile
 }
@@ -157,9 +158,10 @@ pub fn artist_tile(artist: &Artist) -> Tile {
         artist.artwork_url.as_deref(),
     );
     tile.set_favourite(artist.favourite.unwrap_or(false));
-    tile.set_menu(Some(
-        crate::menus::artist_menu(&artist.uri, artist.favourite.unwrap_or(false), true).upcast(),
-    ));
+    let item = Item::from_artist(artist);
+    tile.set_menu(Some(menu_fn(move || {
+        crate::menus::artist_menu(&item.uri(), item.favourite(), true)
+    })));
     crate::context::on_click(&tile, "nav.show-artist", (artist.uri).to_string());
     tile
 }

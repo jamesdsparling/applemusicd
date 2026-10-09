@@ -209,9 +209,12 @@ impl AlbumPage {
             total,
         ));
         let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
+        let album_uri = album.uri.clone();
         crate::context::lazy_menu(
             &imp.menu_button,
-            Some(menus::enqueue_section(std::slice::from_ref(&album.uri)).upcast()),
+            Some(crate::context::menu_fn(move || {
+                menus::enqueue_section(std::slice::from_ref(&album_uri))
+            })),
         );
         imp.play_button.set_sensitive(!songs.is_empty());
         let all = uris.clone();

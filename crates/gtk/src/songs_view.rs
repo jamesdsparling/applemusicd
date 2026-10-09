@@ -107,11 +107,13 @@ impl SongsView {
             if song.uri().is_empty() {
                 row.bind(&song, "", None);
             } else {
-                let menu = menus::song_menu(&song, true);
+                let menu_song = song.clone();
                 row.bind(
                     &song,
                     &song_list::subtitle(&song, true),
-                    Some(menu.upcast_ref()),
+                    Some(crate::context::menu_fn(move || {
+                        menus::song_menu(&menu_song, true)
+                    })),
                 );
             }
         });

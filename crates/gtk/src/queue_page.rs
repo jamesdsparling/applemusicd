@@ -92,10 +92,11 @@ impl QueuePage {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let song = item.item().and_downcast::<Song>().unwrap();
             let row = item.child().and_downcast::<SongRow>().unwrap();
+            let menu_song = song.clone();
             row.bind(
                 &song,
                 &song_list::subtitle(&song, true),
-                Some(row_menu(&song).upcast_ref()),
+                Some(crate::context::menu_fn(move || row_menu(&menu_song))),
             );
         });
         factory.connect_unbind(|_, item| {

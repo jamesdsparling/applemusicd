@@ -152,10 +152,12 @@ impl LibrarySplit {
             cover.set_url(data.artwork_url());
             label.set_label(&data.title());
             star.set_visible(kind == Kind::Artists && data.favourite());
-            host.set_menu(
-                (kind == Kind::Artists && !data.uri().is_empty())
-                    .then(|| menus::artist_menu(&data.uri(), data.favourite(), false).upcast()),
-            );
+            host.set_menu((kind == Kind::Artists && !data.uri().is_empty()).then(|| {
+                let data = data.clone();
+                crate::context::menu_fn(move || {
+                    menus::artist_menu(&data.uri(), data.favourite(), false)
+                })
+            }));
         });
         let selection = gtk::SingleSelection::new(Some(store));
         let list = gtk::ListView::new(Some(selection.clone()), Some(factory));

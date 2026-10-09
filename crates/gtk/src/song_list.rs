@@ -26,10 +26,14 @@ pub fn build(songs: &[Song], opts: Options) -> gtk::ListBox {
     list.set_selection_mode(gtk::SelectionMode::None);
     for song in songs {
         let row = SongRow::new(opts.leading);
+        let menu_song = song.clone();
+        let show_album = opts.show_album;
         row.bind(
             song,
-            &subtitle(song, opts.show_album),
-            Some(menus::song_menu(song, opts.show_album).upcast_ref()),
+            &subtitle(song, show_album),
+            Some(crate::context::menu_fn(move || {
+                menus::song_menu(&menu_song, show_album)
+            })),
         );
         let list_row = gtk::ListBoxRow::new();
         list_row.set_child(Some(&row));

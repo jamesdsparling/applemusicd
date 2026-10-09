@@ -1,8 +1,15 @@
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
+
+pub type MenuFn = Rc<dyn Fn() -> gio::MenuModel>;
+
+pub fn menu_fn<M: IsA<gio::MenuModel>>(build: impl Fn() -> M + 'static) -> MenuFn {
+    Rc::new(move || build().upcast())
+}
 
 pub fn popup(parent: &impl IsA<gtk::Widget>, model: &gio::MenuModel, x: f64, y: f64) {
     let parent = parent.as_ref();
@@ -75,7 +82,7 @@ mod imp {
 
     #[derive(Default)]
     pub struct ContextBin {
-        pub menu: RefCell<Option<gio::MenuModel>>,
+        pub menu: RefCell<Option<MenuFn>>,
     }
 
     #[glib::object_subclass]
@@ -89,11 +96,13 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             attach(&*self.obj(), |w, _, _| {
-                w.downcast_ref::<super::ContextBin>()?
+                let menu = w
+                    .downcast_ref::<super::ContextBin>()?
                     .imp()
                     .menu
                     .borrow()
-                    .clone()
+                    .clone()?;
+                Some(menu())
             });
         }
     }
@@ -115,7 +124,7 @@ impl Default for ContextBin {
 }
 
 impl ContextBin {
-    pub fn set_menu(&self, menu: Option<gio::MenuModel>) {
+    pub fn set_menu(&self, menu: Option<MenuFn>) {
         self.imp().menu.replace(menu);
     }
 }
@@ -142,13 +151,15 @@ pub fn on_click(button: &impl IsA<gtk::Button>, action: &'static str, target: St
     });
 }
 
-pub fn lazy_menu(button: &gtk::MenuButton, model: Option<gio::MenuModel>) {
+pub fn lazy_menu(button: &gtk::MenuButton, menu: Option<MenuFn>) {
     button.set_popover(None::<&gtk::Popover>);
-    match model {
-        Some(model) => {
+    match menu {
+        Some(menu) => {
             button.set_create_popup_func(move |b| {
-                if b.popover().is_none() {
-                    b.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&model))));
+                let model = menu();
+                match b.popover().and_downcast::<gtk::PopoverMenu>() {
+                    Some(popover) => popover.set_menu_model(Some(&model)),
+                    None => b.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&model)))),
                 }
             });
             button.set_visible(true);

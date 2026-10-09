@@ -2,8 +2,9 @@ use std::cell::RefCell;
 
 use adw::subclass::prelude::*;
 use gtk::prelude::*;
-use gtk::{CompositeTemplate, gio, glib};
+use gtk::{CompositeTemplate, glib};
 
+use crate::context::MenuFn;
 use crate::cover::Cover;
 use crate::format;
 use crate::model::Song;
@@ -41,7 +42,7 @@ mod imp {
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         pub song: RefCell<Option<Song>>,
-        pub menu: RefCell<Option<gio::MenuModel>>,
+        pub menu: RefCell<Option<MenuFn>>,
         pub bindings: RefCell<Vec<glib::Binding>>,
     }
 
@@ -65,11 +66,13 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             crate::context::attach(&*self.obj(), |w, _, _| {
-                w.downcast_ref::<super::SongRow>()?
+                let menu = w
+                    .downcast_ref::<super::SongRow>()?
                     .imp()
                     .menu
                     .borrow()
-                    .clone()
+                    .clone()?;
+                Some(menu())
             });
         }
     }
@@ -103,7 +106,7 @@ impl SongRow {
         self.imp().song.borrow().clone()
     }
 
-    pub fn bind(&self, song: &Song, subtitle: &str, menu: Option<&gio::MenuModel>) {
+    pub fn bind(&self, song: &Song, subtitle: &str, menu: Option<MenuFn>) {
         self.unbind();
         let imp = self.imp();
         imp.title_label.set_label(&song.title());
@@ -119,8 +122,8 @@ impl SongRow {
             n => n.to_string(),
         });
         imp.cover.set_url(song.artwork_url());
-        imp.menu.replace(menu.cloned());
-        crate::context::lazy_menu(&imp.menu_button, menu.cloned());
+        imp.menu.replace(menu.clone());
+        crate::context::lazy_menu(&imp.menu_button, menu);
         let binding = song
             .bind_property("current", &*imp.playing_icon, "visible")
             .sync_create()
@@ -150,5 +153,6 @@ impl SongRow {
             b.unbind();
         }
         self.imp().song.replace(None);
+        self.imp().menu.replace(None);
     }
 }

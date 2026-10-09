@@ -87,7 +87,10 @@ impl LibraryGrid {
                 Some(&album.artwork_url()),
             );
             tile.set_favourite(album.favourite());
-            tile.set_menu(Some(album.album_menu().upcast()));
+            let menu_album = album.clone();
+            tile.set_menu(Some(crate::context::menu_fn(move || {
+                menu_album.album_menu()
+            })));
         });
         let grid = gtk::GridView::new(
             Some(gtk::NoSelection::new(Some(model.clone()))),
