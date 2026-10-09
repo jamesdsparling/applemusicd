@@ -85,10 +85,3 @@ togglebutton.mode-on:checked {
 image.favourite-mark {
   color: var(--accent-color);
 }
-
-image.tile-star {
-  margin: 6px;
-  padding: 4px;
-  border-radius: 9999px;
-  background-color: alpha(black, 0.55);
-}

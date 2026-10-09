@@ -56,7 +56,6 @@ mod imp {
                 label.add_css_class(class);
             }
             self.title_row.set_spacing(6);
-            self.title.set_hexpand(false);
             self.title_row.append(&self.title);
             self.title_row.append(&self.star);
             self.title_clamp.set_child(Some(&self.title_row));
