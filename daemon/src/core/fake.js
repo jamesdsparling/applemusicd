@@ -75,6 +75,41 @@ const fakeResolver = {
   },
 };
 
+const fakeLibrary = {
+  page(all, { offset = 0, limit = 50 }) {
+    const items = all.slice(offset, offset + limit);
+    return { items, next: offset + limit < all.length ? offset + limit : null, total: all.length };
+  },
+  async albums(p) {
+    return this.page(Array.from({ length: 30 }, (_, i) => fakeAlbum(String(i + 1))), p);
+  },
+  async artists(p) {
+    return this.page(
+      Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), name: `Fake Artist ${i + 1}`, artwork_url: null })),
+      p,
+    );
+  },
+  async playlists(p) {
+    return this.page(
+      Array.from({ length: 4 }, (_, i) => ({
+        id: `p.${i + 1}`,
+        name: `Fake Playlist ${i + 1}`,
+        description: i === 0 ? "The first one" : null,
+        artwork_url: null,
+      })),
+      p,
+    );
+  },
+  async playlist({ id }) {
+    const n = /^p\.(\d+)$/.exec(id)?.[1];
+    if (!n || Number(n) > 4) throw notFound(`no library playlist ${id}`);
+    return {
+      playlist: { id, name: `Fake Playlist ${n}`, description: null, artwork_url: null },
+      tracks: Array.from({ length: 5 }, (_, i) => fakeSong(`${n}${i}`)),
+    };
+  },
+};
+
 class FakeEngine extends EventEmitter {
   constructor({ realtime = false, tickMs = 250, failCatalogIds = [] } = {}) {
     super();
@@ -167,4 +202,4 @@ class FakeEngine extends EventEmitter {
   }
 }
 
-module.exports = { FakeEngine, fakeResolver };
+module.exports = { FakeEngine, fakeResolver, fakeLibrary };

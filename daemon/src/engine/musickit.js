@@ -97,13 +97,13 @@ class MusicKitEngine extends EventEmitter {
     );
     ipcMain.on(
       "engine:reply",
-      fromWindow(({ seq, error }) => {
+      fromWindow(({ seq, error, code, status, result }) => {
         const p = this.pending.get(seq);
         if (!p) return;
         this.pending.delete(seq);
         clearTimeout(p.timer);
-        if (error) p.reject(new Error(error));
-        else p.resolve();
+        if (error) p.reject(Object.assign(new Error(error), { code, status }));
+        else p.resolve(result);
       }),
     );
 
@@ -146,6 +146,10 @@ class MusicKitEngine extends EventEmitter {
 
   setVolume(volume) {
     return this.command("volume", { volume });
+  }
+
+  api(path, query) {
+    return this.command("api", { path, query });
   }
 
   close() {

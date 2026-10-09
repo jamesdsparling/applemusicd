@@ -4,6 +4,7 @@ const { TokenSource } = require("./apple/token");
 const { installAppleHeaders } = require("./apple/headers");
 const { MusicKitEngine } = require("./engine/musickit");
 const { CatalogResolver } = require("./apple/catalog");
+const { PageLibrary } = require("./apple/library");
 const { startDaemon, log } = require("./daemon");
 
 app.setPath("userData", path.join(__dirname, "..", ".state"));
@@ -26,7 +27,8 @@ app.whenReady().then(async () => {
     await tokens.get();
     const engine = new MusicKitEngine({ tokens, log });
     const resolver = new CatalogResolver({ tokens, storefront: async () => (await engine.ready).storefront ?? "us", log });
-    await startDaemon({ engine, resolver, onShutdown: () => engine.close() });
+    const library = new PageLibrary({ engine });
+    await startDaemon({ engine, resolver, library, onShutdown: () => engine.close() });
     await engine.start();
   } catch (e) {
     log("startup failed:", e.message ?? e);

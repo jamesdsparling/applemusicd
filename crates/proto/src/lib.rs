@@ -369,6 +369,54 @@ pub struct ArtistDetail {
     pub albums: Vec<Album>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PageParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Offset of the first item; 0 when omitted.")]
+    pub offset: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Page size, 1 to 100; 50 when omitted.",
+        range(min = 1, max = 100)
+    )]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "{T}Page")]
+pub struct Page<T> {
+    #[schemars(
+        description = "Items in this page; library items with no catalog match are left out, so a page can be shorter than the limit."
+    )]
+    pub items: Vec<T>,
+    #[schemars(description = "Offset to request the next page with, or null after the last page.")]
+    pub next: Option<u32>,
+    #[schemars(description = "Total number of library items, when known.")]
+    pub total: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Playlist {
+    #[schemars(description = "Library playlist id.")]
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    #[schemars(
+        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
+    )]
+    pub artwork_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlaylistDetail {
+    pub playlist: Playlist,
+    #[schemars(
+        description = "Playable tracks in playlist order; tracks with no catalog match are left out."
+    )]
+    pub tracks: Vec<Song>,
+}
+
 macro_rules! methods {
     ($($ty:ident = $name:literal : $params:ty => $result:ty, $desc:literal;)*) => {
         pub mod methods {
@@ -425,6 +473,10 @@ methods! {
     CatalogSearch = "catalog.search": SearchParams => SearchResults, "Search the Apple Music catalog for songs, albums and artists.";
     CatalogAlbum = "catalog.album": IdParams => AlbumDetail, "An album and its tracks.";
     CatalogArtist = "catalog.artist": IdParams => ArtistDetail, "An artist and their albums.";
+    LibraryAlbums = "library.albums": PageParams => Page<Album>, "Albums in the signed-in user's library, as catalog albums.";
+    LibraryArtists = "library.artists": PageParams => Page<Artist>, "Artists in the signed-in user's library, as catalog artists.";
+    LibraryPlaylists = "library.playlists": PageParams => Page<Playlist>, "Playlists in the signed-in user's library.";
+    LibraryPlaylist = "library.playlist": IdParams => PlaylistDetail, "A library playlist and its tracks.";
     Status = "player.status": Empty => PlayerStatus, "Current player status.";
     Play = "player.play": PlayParams => PlayerStatus, "Start an item, resume when paused, or start at the cursor when stopped.";
     Pause = "player.pause": Empty => PlayerStatus, "Pause playback.";

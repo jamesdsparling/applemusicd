@@ -7,7 +7,7 @@ const pkg = require("../../package.json");
 
 const MAX_LINE = 1 << 20;
 
-function handlers(player) {
+function handlers(player, library) {
   return {
     "system.ping": () => ({}),
     "system.version": () => ({ daemon: pkg.version, protocol: schema.protocol }),
@@ -24,6 +24,10 @@ function handlers(player) {
     "catalog.search": { prepare: (p) => player.resolver.search(p), run: (_p, _conn, r) => r },
     "catalog.album": { prepare: (p) => player.resolver.album(p), run: (_p, _conn, r) => r },
     "catalog.artist": { prepare: (p) => player.resolver.artist(p), run: (_p, _conn, r) => r },
+    "library.albums": { prepare: (p) => library.albums(p), run: (_p, _conn, r) => r },
+    "library.artists": { prepare: (p) => library.artists(p), run: (_p, _conn, r) => r },
+    "library.playlists": { prepare: (p) => library.playlists(p), run: (_p, _conn, r) => r },
+    "library.playlist": { prepare: (p) => library.playlist(p), run: (_p, _conn, r) => r },
     "player.status": () => player.status(),
     "player.play": (p) => player.play(p),
     "player.pause": () => player.pause(),
@@ -51,9 +55,9 @@ async function clearStaleSocket(socketPath) {
   fs.unlinkSync(socketPath);
 }
 
-async function startServer({ player, socketPath, log = () => {} }) {
+async function startServer({ player, library, socketPath, log = () => {} }) {
   const validators = createValidators();
-  const table = handlers(player);
+  const table = handlers(player, library);
   const conns = new Set();
   let chain = Promise.resolve();
   const serialize = (fn) => {

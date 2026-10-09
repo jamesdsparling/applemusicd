@@ -103,15 +103,21 @@
       volume({ volume }) {
         mk.volume = volume;
       },
+      async api({ path, query }) {
+        if (!mk.isAuthorized) throw Object.assign(new Error("not signed in to Apple Music"), { status: 401 });
+        const res = await mk.api.music(path, query);
+        return res?.data ?? null;
+      },
     };
 
     bridge.onCommand(async ({ seq, op, args }) => {
       try {
         if (!ops[op]) throw new Error(`unknown engine op ${op}`);
-        await ops[op](args ?? {});
-        bridge.reply(seq, null);
+        const result = await ops[op](args ?? {});
+        bridge.reply(seq, { result: op === "api" ? result : null });
       } catch (e) {
-        bridge.reply(seq, e?.message ?? e?.errorCode ?? String(e));
+        const status = e?.status ?? e?.data?.status ?? e?.response?.status ?? null;
+        bridge.reply(seq, { error: e?.message || e?.errorCode || String(e), code: e?.errorCode ?? null, status });
       }
     });
 

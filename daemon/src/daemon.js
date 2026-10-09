@@ -8,9 +8,9 @@ function arg(name, argv = process.argv) {
 
 const log = (...a) => console.error(`[${new Date().toISOString().slice(11, 23)}]`, ...a);
 
-async function startDaemon({ engine, resolver, socketPath = arg("--socket") ?? defaultSocketPath(), onShutdown }) {
+async function startDaemon({ engine, resolver, library, socketPath = arg("--socket") ?? defaultSocketPath(), onShutdown }) {
   const player = new Player({ engine, resolver, log });
-  const handle = await startServer({ player, socketPath, log });
+  const handle = await startServer({ player, library, socketPath, log });
   log(`listening ${socketPath}`);
   const shutdown = async () => {
     await handle.close();

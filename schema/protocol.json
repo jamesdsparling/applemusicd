@@ -126,6 +126,39 @@
       ],
       "type": "object"
     },
+    "AlbumPage": {
+      "properties": {
+        "items": {
+          "description": "Items in this page; library items with no catalog match are left out, so a page can be shorter than the limit.",
+          "items": {
+            "$ref": "#/$defs/Album"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "Offset to request the next page with, or null after the last page.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total": {
+          "description": "Total number of library items, when known.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
     "Artist": {
       "properties": {
         "artwork_url": {
@@ -164,6 +197,39 @@
       "required": [
         "artist",
         "albums"
+      ],
+      "type": "object"
+    },
+    "ArtistPage": {
+      "properties": {
+        "items": {
+          "description": "Items in this page; library items with no catalog match are left out, so a page can be shorter than the limit.",
+          "items": {
+            "$ref": "#/$defs/Artist"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "Offset to request the next page with, or null after the last page.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total": {
+          "description": "Total number of library items, when known.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items"
       ],
       "type": "object"
     },
@@ -239,6 +305,31 @@
         "id",
         "to"
       ],
+      "type": "object"
+    },
+    "PageParams": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "Page size, 1 to 100; 50 when omitted.",
+          "format": "uint32",
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "description": "Offset of the first item; 0 when omitted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "PlayParams": {
@@ -348,6 +439,87 @@
         "updated_at",
         "rate",
         "volume"
+      ],
+      "type": "object"
+    },
+    "Playlist": {
+      "properties": {
+        "artwork_url": {
+          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Library playlist id.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "PlaylistDetail": {
+      "properties": {
+        "playlist": {
+          "$ref": "#/$defs/Playlist"
+        },
+        "tracks": {
+          "description": "Playable tracks in playlist order; tracks with no catalog match are left out.",
+          "items": {
+            "$ref": "#/$defs/Song"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "playlist",
+        "tracks"
+      ],
+      "type": "object"
+    },
+    "PlaylistPage": {
+      "properties": {
+        "items": {
+          "description": "Items in this page; library items with no catalog match are left out, so a page can be shorter than the limit.",
+          "items": {
+            "$ref": "#/$defs/Playlist"
+          },
+          "type": "array"
+        },
+        "next": {
+          "description": "Offset to request the next page with, or null after the last page.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total": {
+          "description": "Total number of library items, when known.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items"
       ],
       "type": "object"
     },
@@ -775,6 +947,42 @@
       },
       "result": {
         "$ref": "#/$defs/SearchResults"
+      }
+    },
+    "library.albums": {
+      "description": "Albums in the signed-in user's library, as catalog albums.",
+      "params": {
+        "$ref": "#/$defs/PageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AlbumPage"
+      }
+    },
+    "library.artists": {
+      "description": "Artists in the signed-in user's library, as catalog artists.",
+      "params": {
+        "$ref": "#/$defs/PageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ArtistPage"
+      }
+    },
+    "library.playlist": {
+      "description": "A library playlist and its tracks.",
+      "params": {
+        "$ref": "#/$defs/IdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlaylistDetail"
+      }
+    },
+    "library.playlists": {
+      "description": "Playlists in the signed-in user's library.",
+      "params": {
+        "$ref": "#/$defs/PageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlaylistPage"
       }
     },
     "player.next": {

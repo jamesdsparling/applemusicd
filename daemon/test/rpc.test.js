@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { Player } = require("../src/core/player");
-const { FakeEngine, fakeResolver } = require("../src/core/fake");
+const { FakeEngine, fakeResolver, fakeLibrary } = require("../src/core/fake");
 const { startServer } = require("../src/rpc/server");
 const { createValidators, schema } = require("../src/rpc/validate");
 
@@ -80,7 +80,7 @@ async function setup(t, { resolver = fakeResolver } = {}) {
   const socketPath = tmpSocket();
   const engine = new FakeEngine();
   const player = new Player({ engine, resolver });
-  const handle = await startServer({ player, socketPath });
+  const handle = await startServer({ player, library: fakeLibrary, socketPath });
   const clients = [];
   const connect = async () => {
     const c = new Client(socketPath);
@@ -295,4 +295,22 @@ test("player.set_mode validates and reports modes", async (t) => {
   assert.equal(s.shuffle, true);
   assert.equal((await c.call("player.set_mode", {})).repeat, "one");
   await assert.rejects(c.call("player.set_mode", { repeat: "twice" }), { code: schema.errors.invalid_params });
+});
+
+test("library methods page through schema-valid results", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  const first = await c.call("library.albums", { limit: 20 });
+  assert.equal(first.items.length, 20);
+  assert.equal(first.next, 20);
+  assert.equal(first.total, 30);
+  const rest = await c.call("library.albums", { offset: first.next, limit: 20 });
+  assert.equal(rest.items.length, 10);
+  assert.equal(rest.next, null);
+  assert.equal((await c.call("library.artists", {})).items.length, 12);
+  const playlists = await c.call("library.playlists", {});
+  const detail = await c.call("library.playlist", { id: playlists.items[0].id });
+  assert.equal(detail.tracks.length, 5);
+  await assert.rejects(c.call("library.playlist", { id: "p.99" }), { code: schema.errors.not_found });
+  await assert.rejects(c.call("library.albums", { limit: 101 }), { code: schema.errors.invalid_params });
 });

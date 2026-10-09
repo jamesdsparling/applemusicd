@@ -10,6 +10,6 @@ window.bridge = {
   ready: (info) => ipcRenderer.send("engine:ready", info),
   failed: (e) => ipcRenderer.send("engine:failed", fmt(e)),
   event: (ev) => ipcRenderer.send("engine:event", ev),
-  reply: (seq, error) => ipcRenderer.send("engine:reply", { seq, error }),
+  reply: (seq, reply) => ipcRenderer.send("engine:reply", { seq, ...reply }),
   onCommand: (fn) => ipcRenderer.on("engine:command", (_e, cmd) => fn(cmd)),
 };
