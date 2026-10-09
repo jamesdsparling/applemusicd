@@ -10,7 +10,7 @@ const { LibraryDb } = require("./library/db");
 const { MirrorLibrary } = require("./library");
 const { startDaemon, log } = require("./daemon");
 
-app.setPath("userData", path.join(__dirname, "..", ".state"));
+app.setPath("userData", process.env.APPLEMUSICD_STATE_DIR ?? path.join(__dirname, "..", ".state"));
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("ozone-platform-hint", "auto");
 if (process.env.APPLEMUSICD_DEBUG_PORT) {
