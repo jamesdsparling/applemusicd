@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 nix develop -c bash -c '
 set -euo pipefail
-cargo fmt --all
+if ! cargo fmt --all --check; then echo "run: cargo fmt --all"; exit 1; fi
 out=$(cargo clippy -q --workspace --all-targets 2>&1) || { echo "$out"; exit 1; }
 if grep -qE "^(warning|error)" <<<"$out"; then echo "$out"; exit 1; fi
 out=$(cargo test -q --workspace 2>&1) || { echo "$out" | grep -E "FAILED|panicked|error" | head -40; exit 1; }
