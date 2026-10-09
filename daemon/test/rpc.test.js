@@ -216,6 +216,29 @@ test("stale socket is replaced, live one refused", async (t) => {
   await handle.close();
 });
 
+test("a subscriber that stops reading is disconnected", async () => {
+  const socketPath = tmpSocket();
+  const player = new Player({ engine: new FakeEngine(), resolver: fakeResolver });
+  const handle = await startServer({ player, socketPath, maxBuffered: 64 * 1024 });
+  const socket = net.connect(socketPath);
+  await new Promise((r) => socket.once("connect", r));
+  socket.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "system.subscribe", params: { topics: ["player"] } }) + "\n");
+  await new Promise((r) => socket.once("data", r));
+  socket.pause();
+  const closed = new Promise((r) => socket.once("close", () => r(true)));
+  socket.on("error", () => {});
+  const big = "x".repeat(16 * 1024);
+  for (let i = 0; i < 2000; i++) {
+    player.emit("notification", "player.changed", { big });
+    if (i % 50 === 0) await flush();
+  }
+  socket.resume();
+  const result = await Promise.race([closed, new Promise((r) => setTimeout(() => r(false), 3000))]);
+  socket.destroy();
+  await handle.close();
+  assert.equal(result, true);
+});
+
 test("responses precede notifications caused by later requests", async (t) => {
   const { connect } = await setup(t);
   const c = await connect();

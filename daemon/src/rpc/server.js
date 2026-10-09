@@ -6,6 +6,7 @@ const { createValidators, schema } = require("./validate");
 const pkg = require("../../package.json");
 
 const MAX_LINE = 1 << 20;
+const MAX_BUFFERED = 8 << 20;
 
 function handlers(player, library) {
   return {
@@ -63,7 +64,7 @@ async function clearStaleSocket(socketPath) {
   fs.unlinkSync(socketPath);
 }
 
-async function startServer({ player, library, socketPath, log = () => {} }) {
+async function startServer({ player, library, socketPath, log = () => {}, maxBuffered = MAX_BUFFERED }) {
   const validators = createValidators();
   const table = handlers(player, library);
   const conns = new Set();
@@ -77,7 +78,16 @@ async function startServer({ player, library, socketPath, log = () => {} }) {
   const broadcast = (method, params) => {
     const topic = method.split(".")[0];
     const line = JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n";
-    for (const c of conns) if (c.topics.has(topic)) c.socket.write(line);
+    for (const c of conns) {
+      if (!c.topics.has(topic)) continue;
+      if (c.socket.writableLength > maxBuffered) {
+        log("closing connection: subscriber is not reading");
+        c.socket.destroy();
+        conns.delete(c);
+        continue;
+      }
+      c.socket.write(line);
+    }
   };
   player.on("notification", broadcast);
   library?.on?.("changed", (e) => {
