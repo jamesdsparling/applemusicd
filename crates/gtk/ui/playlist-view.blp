@@ -40,91 +40,93 @@ template $AmPlaylistView: Adw.Bin {
       child: Gtk.ScrolledWindow scroller {
         hscrollbar-policy: never;
 
-        child: Adw.Clamp {
+        child: Adw.ClampScrollable {
           maximum-size: 900;
 
-          child: Gtk.Box {
-            orientation: vertical;
-            spacing: 24;
-            margin-top: 24;
-            margin-bottom: 24;
-            margin-start: 12;
-            margin-end: 12;
+          child: Gtk.ListView list_view {
+            single-click-activate: true;
 
-            Gtk.Box {
-              spacing: 24;
-
-              $AmCover cover {
-                size: 160;
-              }
-
-              Gtk.Box {
-                orientation: vertical;
-                valign: center;
-                spacing: 6;
-                hexpand: true;
-
-                Gtk.Label name_label {
-                  wrap: true;
-                  xalign: 0;
-
-                  styles [
-                    "title-1",
-                  ]
-                }
-
-                Gtk.Label description_label {
-                  wrap: true;
-                  xalign: 0;
-                  lines: 3;
-                  ellipsize: end;
-
-                  styles [
-                    "dim-label",
-                  ]
-                }
-
-                Gtk.Label info_label {
-                  xalign: 0;
-
-                  styles [
-                    "dim-label",
-                  ]
-                }
-
-                Gtk.Box {
-                  spacing: 12;
-                  margin-top: 12;
-
-                  Gtk.Button play_button {
-                    styles [
-                      "pill",
-                      "suggested-action",
-                    ]
-
-                    child: Adw.ButtonContent {
-                      icon-name: "media-playback-start-symbolic";
-                      label: _("Play");
-                    };
-                  }
-
-                  Gtk.MenuButton menu_button {
-                    icon-name: "view-more-symbolic";
-                    tooltip-text: _("More");
-                    valign: center;
-
-                    styles [
-                      "circular",
-                    ]
-                  }
-                }
-              }
-            }
-
-            Adw.Bin tracks_bin {}
+            styles [
+              "navigation-sidebar",
+              "song-list",
+            ]
           };
         };
       };
     }
   };
+}
+
+Gtk.Box header {
+  spacing: 24;
+  margin-top: 24;
+  margin-bottom: 18;
+  margin-start: 6;
+  margin-end: 6;
+
+  $AmCover cover {
+    size: 160;
+  }
+
+  Gtk.Box {
+    orientation: vertical;
+    valign: center;
+    spacing: 6;
+    hexpand: true;
+
+    Gtk.Label name_label {
+      wrap: true;
+      xalign: 0;
+
+      styles [
+        "title-1",
+      ]
+    }
+
+    Gtk.Label description_label {
+      wrap: true;
+      xalign: 0;
+      lines: 3;
+      ellipsize: end;
+
+      styles [
+        "dim-label",
+      ]
+    }
+
+    Gtk.Label info_label {
+      xalign: 0;
+
+      styles [
+        "dim-label",
+      ]
+    }
+
+    Gtk.Box {
+      spacing: 12;
+      margin-top: 12;
+
+      Gtk.Button play_button {
+        styles [
+          "pill",
+          "suggested-action",
+        ]
+
+        child: Adw.ButtonContent {
+          icon-name: "media-playback-start-symbolic";
+          label: _("Play");
+        };
+      }
+
+      Gtk.MenuButton menu_button {
+        icon-name: "view-more-symbolic";
+        tooltip-text: _("More");
+        valign: center;
+
+        styles [
+          "circular",
+        ]
+      }
+    }
+  }
 }

@@ -13,7 +13,7 @@ use crate::menus;
 use crate::model::Song;
 use crate::request::Request;
 use crate::song_list;
-use crate::song_row::Leading;
+use crate::song_row::{Leading, SongRow};
 
 mod imp {
     use super::*;
@@ -40,7 +40,11 @@ mod imp {
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
-        pub tracks_bin: TemplateChild<adw::Bin>,
+        pub list_view: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub header: TemplateChild<gtk::Box>,
+        pub store: std::cell::OnceCell<gtk::gio::ListStore>,
+        pub marker: std::cell::OnceCell<glib::Object>,
         pub request: Request,
         pub uris: RefCell<Rc<[String]>>,
     }
@@ -64,6 +68,7 @@ mod imp {
     impl ObjectImpl for PlaylistView {
         fn constructed(&self) {
             self.parent_constructed();
+            self.obj().setup_list();
             let obj = self.obj().downgrade();
             self.play_button.connect_clicked(move |_| {
                 if let Some(obj) = obj.upgrade() {
@@ -93,6 +98,63 @@ impl Default for PlaylistView {
 }
 
 impl PlaylistView {
+    fn setup_list(&self) {
+        let imp = self.imp();
+        let store = gtk::gio::ListStore::new::<glib::Object>();
+        let marker: glib::Object = glib::Object::new();
+        let factory = gtk::SignalListItemFactory::new();
+        let header = imp.header.get();
+        let m = marker.clone();
+        factory.connect_bind(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            let Some(obj) = item.item() else { return };
+            if obj == m {
+                item.set_activatable(false);
+                item.set_selectable(false);
+                item.set_child(Some(&header));
+                return;
+            }
+            item.set_activatable(true);
+            let Ok(song) = obj.downcast::<Song>() else {
+                return;
+            };
+            let row = match item.child().and_downcast::<SongRow>() {
+                Some(row) => row,
+                None => {
+                    let row = SongRow::new(Leading::Cover);
+                    item.set_child(Some(&row));
+                    row
+                }
+            };
+            let menu = menus::catalog_song(&song, true);
+            row.bind(
+                &song,
+                &song_list::subtitle(&song, true),
+                Some(menu.upcast_ref()),
+            );
+        });
+        factory.connect_unbind(|_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            if let Some(row) = item.child().and_downcast::<SongRow>() {
+                row.unbind();
+            }
+        });
+        imp.list_view.set_factory(Some(&factory));
+        imp.list_view
+            .set_model(Some(&gtk::NoSelection::new(Some(store.clone()))));
+        let this = self.downgrade();
+        imp.list_view.connect_activate(move |_, position| {
+            let Some(this) = this.upgrade() else { return };
+            if position == 0 {
+                return;
+            }
+            let uris = this.imp().uris.borrow().to_vec();
+            Application::default().play_uris(uris, position - 1);
+        });
+        let _ = imp.store.set(store);
+        let _ = imp.marker.set(marker);
+    }
+
     pub fn load(&self, id: &str) {
         self.imp().stack.set_visible_child_name("loading");
         let id = id.to_string();
@@ -133,14 +195,10 @@ impl PlaylistView {
             .set_menu_model(Some(&menus::enqueue_section(&uris)));
         imp.play_button.set_sensitive(!songs.is_empty());
         imp.uris.replace(uris.clone());
-        imp.tracks_bin.set_child(Some(&song_list::build(
-            &songs,
-            song_list::Options {
-                leading: Leading::Cover,
-                show_album: true,
-                context: Some((uris, 0)),
-            },
-        )));
+        let store = imp.store.get().unwrap();
+        let mut items: Vec<glib::Object> = vec![imp.marker.get().unwrap().clone()];
+        items.extend(songs.iter().map(|s| s.clone().upcast()));
+        store.splice(0, store.n_items(), &items);
         imp.scroller.vadjustment().set_value(0.0);
         imp.stack.set_visible_child_name("playlist");
     }

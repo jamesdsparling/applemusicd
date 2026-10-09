@@ -4,7 +4,8 @@ const { RpcError, codes, notFound } = require("../core/errors");
 const DEFAULT_LIMIT = 50;
 const PAGE = 100;
 const PLAYLIST_MAX_TRACKS = 2000;
-const SONG_INCLUDE = { include: "albums,artists,catalog", extend: "inFavorites" };
+const PARALLEL = 4;
+const SONG_INCLUDE = { include: "albums,artists", extend: "inFavorites" };
 const ALBUM_INCLUDE = { include: "catalog,artists", extend: "inFavorites,dateAdded" };
 
 function page(body, { offset, limit }, map) {
@@ -32,19 +33,27 @@ class PageLibrary {
   }
 
   async walk(path, query, map, max = Infinity) {
-    const out = [];
-    for (let offset = 0; offset < max; offset += PAGE) {
-      let body;
-      try {
-        body = await this.get(path, { ...query, offset, limit: PAGE });
-      } catch (e) {
-        if (e.code === codes.not_found && offset === 0) break;
-        throw e;
-      }
-      out.push(...(body?.data ?? []).map(map).filter(Boolean));
-      if (!body?.next) break;
+    let first;
+    try {
+      first = await this.get(path, { ...query, offset: 0, limit: PAGE });
+    } catch (e) {
+      if (e.code === codes.not_found) return [];
+      throw e;
     }
-    return out;
+    const pages = [first];
+    const total = first?.meta?.total;
+    if (total != null) {
+      const offsets = [];
+      for (let o = PAGE; o < Math.min(total, max); o += PAGE) offsets.push(o);
+      for (let i = 0; i < offsets.length; i += PARALLEL)
+        pages.push(...(await Promise.all(offsets.slice(i, i + PARALLEL).map((offset) => this.get(path, { ...query, offset, limit: PAGE })))));
+    } else {
+      for (let offset = PAGE, body = first; body?.next && offset < max; offset += PAGE) {
+        body = await this.get(path, { ...query, offset, limit: PAGE });
+        pages.push(body);
+      }
+    }
+    return pages.flatMap((body) => (body?.data ?? []).map(map).filter(Boolean));
   }
 
   async list(path, { offset = 0, limit = DEFAULT_LIMIT }, map, query) {

@@ -16,6 +16,7 @@ mod imp {
         pub url: RefCell<String>,
         pub image: gtk::Image,
         pub generation: Cell<u64>,
+        pub pending: Cell<bool>,
     }
 
     impl Cover {
@@ -62,7 +63,19 @@ mod imp {
         }
     }
 
-    impl WidgetImpl for Cover {}
+    impl WidgetImpl for Cover {
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            self.parent_snapshot(snapshot);
+            if self.pending.replace(false) {
+                let obj = self.obj().downgrade();
+                glib::idle_add_local_once(move || {
+                    if let Some(obj) = obj.upgrade() {
+                        obj.start_load();
+                    }
+                });
+            }
+        }
+    }
     impl BinImpl for Cover {}
 }
 
@@ -97,6 +110,18 @@ impl Cover {
         let imp = self.imp();
         let generation = imp.generation.get() + 1;
         imp.generation.set(generation);
+        let url = imp.url.borrow().clone();
+        if url.is_empty() {
+            imp.pending.set(false);
+            return;
+        }
+        imp.pending.set(true);
+        self.queue_draw();
+    }
+
+    fn start_load(&self) {
+        let imp = self.imp();
+        let generation = imp.generation.get();
         let url = imp.url.borrow().clone();
         if url.is_empty() {
             return;

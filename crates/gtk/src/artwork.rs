@@ -7,6 +7,7 @@ use soup::prelude::*;
 
 const MEMORY_ENTRIES: usize = 400;
 const BUCKETS: [u32; 5] = [64, 128, 256, 512, 1024];
+const MAX_ACTIVE: usize = 6;
 
 type Callback = Box<dyn FnOnce(&gdk::Texture)>;
 
@@ -15,6 +16,8 @@ struct Cache {
     textures: HashMap<String, gdk::Texture>,
     order: VecDeque<String>,
     pending: HashMap<String, Vec<Callback>>,
+    waiting: VecDeque<String>,
+    active: usize,
 }
 
 impl Cache {
@@ -47,6 +50,8 @@ thread_local! {
         textures: HashMap::new(),
         order: VecDeque::new(),
         pending: HashMap::new(),
+        waiting: VecDeque::new(),
+        active: 0,
     });
 }
 
@@ -89,7 +94,27 @@ pub fn load(template: &str, pixels: u32, done: impl FnOnce(&gdk::Texture) + 'sta
         waiting.len() == 1
     });
     if first {
-        glib::spawn_future_local(fetch(url));
+        CACHE.with_borrow_mut(|c| c.waiting.push_front(url));
+        pump();
+    }
+}
+
+fn pump() {
+    loop {
+        let next = CACHE.with_borrow_mut(|c| {
+            if c.active >= MAX_ACTIVE {
+                return None;
+            }
+            let url = c.waiting.pop_front()?;
+            c.active += 1;
+            Some(url)
+        });
+        let Some(url) = next else { break };
+        glib::spawn_future_local(async move {
+            fetch(url).await;
+            CACHE.with_borrow_mut(|c| c.active -= 1);
+            pump();
+        });
     }
 }
 
