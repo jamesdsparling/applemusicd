@@ -7,16 +7,19 @@
   let lastTimeEvent = 0;
   let loadGen = 0;
   let pausedGen = -1;
+  let loadChain = Promise.resolve();
 
   const ms = (s) => (Number.isFinite(s) ? Math.round(s * 1000) : null);
 
+  let switching = false;
+
   function emit(type, extra = {}) {
-    if (currentId == null) return;
+    if (currentId == null || switching) return;
     bridge.event({ type, item_id: currentId, ...extra });
   }
 
   function emitEnded() {
-    if (currentId == null || endedFor === currentId) return;
+    if (currentId == null || switching || endedFor === currentId) return;
     endedFor = currentId;
     emit("ended");
   }
@@ -64,13 +67,23 @@
     mk.addEventListener("mediaPlaybackError", (e) => emit("error", { message: e?.message ?? e?.errorCode ?? String(e) }));
 
     const ops = {
-      async load({ id, catalog_id }) {
+      load({ id, catalog_id }) {
         const gen = ++loadGen;
-        currentId = id;
-        endedFor = null;
-        await mk.setQueue({ song: catalog_id });
-        if (gen !== loadGen || pausedGen === gen) return;
-        await mk.play();
+        const run = loadChain.then(async () => {
+          if (gen !== loadGen) return;
+          currentId = id;
+          endedFor = null;
+          switching = true;
+          try {
+            await mk.setQueue({ song: catalog_id });
+          } finally {
+            switching = false;
+          }
+          if (gen !== loadGen || pausedGen === gen) return;
+          await mk.play();
+        });
+        loadChain = run.catch(() => {});
+        return run;
       },
       play() {
         pausedGen = -1;
@@ -81,7 +94,9 @@
         return mk.pause();
       },
       async stop() {
+        loadGen++;
         currentId = null;
+        await loadChain;
         await mk.stop();
       },
       seek: ({ position_ms }) => mk.seekToTime(position_ms / 1000),
