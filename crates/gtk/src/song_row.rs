@@ -39,6 +39,7 @@ mod imp {
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         pub song: RefCell<Option<Song>>,
+        pub menu: RefCell<Option<gio::MenuModel>>,
         pub bindings: RefCell<Vec<glib::Binding>>,
     }
 
@@ -64,8 +65,9 @@ mod imp {
             crate::context::attach(&*self.obj(), |w, _, _| {
                 w.downcast_ref::<super::SongRow>()?
                     .imp()
-                    .menu_button
-                    .menu_model()
+                    .menu
+                    .borrow()
+                    .clone()
             });
         }
     }
@@ -115,8 +117,8 @@ impl SongRow {
             n => n.to_string(),
         });
         imp.cover.set_url(song.artwork_url());
-        imp.menu_button.set_menu_model(menu);
-        imp.menu_button.set_visible(menu.is_some());
+        imp.menu.replace(menu.cloned());
+        crate::context::lazy_menu(&imp.menu_button, menu.cloned());
         let binding = song
             .bind_property("current", &*imp.playing_icon, "visible")
             .sync_create()

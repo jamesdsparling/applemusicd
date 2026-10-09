@@ -150,9 +150,11 @@ impl ArtistView {
             .filter(|_| detail.artist.uri.starts_with("am:library-artist:"));
         imp.catalog_button.set_visible(catalog.is_some());
         if let Some(id) = catalog {
-            imp.catalog_button
-                .set_action_target_value(Some(&format!("am:artist:{id}").to_variant()));
-            imp.catalog_button.set_action_name(Some("win.show-artist"));
+            crate::context::on_click(
+                &*imp.catalog_button,
+                "nav.show-artist",
+                (format!("am:artist:{id}")).to_string(),
+            );
         }
         imp.albums_box.remove_all();
         for album in &detail.albums {

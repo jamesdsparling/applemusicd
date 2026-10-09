@@ -42,14 +42,14 @@ fn navigation(album_uri: &str, artist_uri: &str) -> Option<gio::Menu> {
     if !album_uri.is_empty() {
         nav.append_item(&item(
             "Go to Album",
-            "win.show-album",
+            "nav.show-album",
             &album_uri.to_variant(),
         ));
     }
     if !artist_uri.is_empty() {
         nav.append_item(&item(
             "Go to Artist",
-            "win.show-artist",
+            "nav.show-artist",
             &artist_uri.to_variant(),
         ));
     }

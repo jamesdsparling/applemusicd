@@ -191,8 +191,10 @@ impl PlaylistView {
         imp.info_label
             .set_label(&info_line(None, songs.len(), total));
         let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
-        imp.menu_button
-            .set_menu_model(Some(&menus::enqueue_section(&uris)));
+        crate::context::lazy_menu(
+            &imp.menu_button,
+            Some(menus::enqueue_section(&uris).upcast()),
+        );
         imp.play_button.set_sensitive(!songs.is_empty());
         imp.uris.replace(uris.clone());
         let store = imp.store.get().unwrap();

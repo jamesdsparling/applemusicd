@@ -123,8 +123,7 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         album.artwork_url.as_deref(),
     );
     tile.set_menu(Some(Item::from_album(album).album_menu().upcast()));
-    tile.set_action_target_value(Some(&album.uri.to_variant()));
-    tile.set_action_name(Some("win.show-album"));
+    crate::context::on_click(&tile, "nav.show-album", (album.uri).to_string());
     tile
 }
 
@@ -139,7 +138,6 @@ pub fn artist_tile(artist: &Artist) -> Tile {
     tile.set_menu(Some(
         crate::menus::artist_menu(&artist.uri, artist.favourite.unwrap_or(false), true).upcast(),
     ));
-    tile.set_action_target_value(Some(&artist.uri.to_variant()));
-    tile.set_action_name(Some("win.show-artist"));
+    crate::context::on_click(&tile, "nav.show-artist", (artist.uri).to_string());
     tile
 }

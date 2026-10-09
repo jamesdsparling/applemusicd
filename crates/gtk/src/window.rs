@@ -89,17 +89,17 @@ mod imp {
             LibraryGrid::ensure_type();
             LibrarySplit::ensure_type();
             SongsView::ensure_type();
-            klass.install_action("win.view", Some(glib::VariantTy::STRING), |win, _, view| {
+            klass.install_action("nav.view", Some(glib::VariantTy::STRING), |win, _, view| {
                 if let Some(view) = view.and_then(String::from_variant) {
                     win.select_section(&view);
                 }
             });
-            klass.install_action("win.search", None, |win, _, _| {
+            klass.install_action("nav.search", None, |win, _, _| {
                 win.select_section("search");
                 win.imp().search_page.entry().grab_focus();
             });
             klass.install_action(
-                "win.show-album",
+                "nav.show-album",
                 Some(glib::VariantTy::STRING),
                 |win, _, uri| {
                     if let Some(uri) = uri.and_then(String::from_variant) {
@@ -108,7 +108,7 @@ mod imp {
                 },
             );
             klass.install_action(
-                "win.show-artist",
+                "nav.show-artist",
                 Some(glib::VariantTy::STRING),
                 |win, _, uri| {
                     if let Some(uri) = uri.and_then(String::from_variant) {

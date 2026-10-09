@@ -183,16 +183,20 @@ impl AlbumPage {
             && let Some(catalog) = &album.catalog_id
             && album.uri.starts_with("am:library-album:")
         {
-            imp.catalog_button
-                .set_action_target_value(Some(&format!("am:album:{catalog}").to_variant()));
-            imp.catalog_button.set_action_name(Some("win.show-album"));
+            crate::context::on_click(
+                &*imp.catalog_button,
+                "nav.show-album",
+                (format!("am:album:{catalog}")).to_string(),
+            );
             imp.catalog_button.set_visible(true);
         }
         match &album.artist_uri {
             Some(artist) => {
-                imp.artist_button
-                    .set_action_target_value(Some(&artist.to_variant()));
-                imp.artist_button.set_action_name(Some("win.show-artist"));
+                crate::context::on_click(
+                    &*imp.artist_button,
+                    "nav.show-artist",
+                    (artist).to_string(),
+                );
             }
             None => imp.artist_button.set_sensitive(false),
         }
@@ -205,10 +209,10 @@ impl AlbumPage {
             total,
         ));
         let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
-        imp.menu_button
-            .set_menu_model(Some(&menus::enqueue_section(std::slice::from_ref(
-                &album.uri,
-            ))));
+        crate::context::lazy_menu(
+            &imp.menu_button,
+            Some(menus::enqueue_section(std::slice::from_ref(&album.uri)).upcast()),
+        );
         imp.play_button.set_sensitive(!songs.is_empty());
         let all = uris.clone();
         imp.play_button.connect_clicked(move |_| {

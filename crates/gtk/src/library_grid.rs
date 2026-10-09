@@ -102,7 +102,7 @@ impl LibraryGrid {
                 .and_then(|m| m.item_at(position))
                 .and_downcast::<Item>()
             {
-                let _ = grid.activate_action("win.show-album", Some(&album.uri().to_variant()));
+                let _ = grid.activate_action("nav.show-album", Some(&album.uri().to_variant()));
             }
         });
         crate::context::attach_to(&grid, |grid, x, y| {

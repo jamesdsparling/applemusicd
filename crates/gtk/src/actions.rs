@@ -56,12 +56,12 @@ impl Application {
                 }
             }),
         ];
-        self.set_accels_for_action("win.search", &["<Ctrl>f"]);
+        self.set_accels_for_action("nav.search", &["<Ctrl>f"]);
         for (i, view) in ["albums", "artists", "playlists", "songs", "queue"]
             .iter()
             .enumerate()
         {
-            self.set_accels_for_action(&format!("win.view::{view}"), &[&format!("<Alt>{}", i + 1)]);
+            self.set_accels_for_action(&format!("nav.view::{view}"), &[&format!("<Alt>{}", i + 1)]);
         }
         for (name, accels, dialog) in [
             (

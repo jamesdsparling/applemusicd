@@ -5,8 +5,19 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 
 pub fn popup(parent: &impl IsA<gtk::Widget>, model: &gio::MenuModel, x: f64, y: f64) {
+    let parent = parent.as_ref();
+    let (anchor, x, y) = match parent.root() {
+        Some(root) => {
+            let root: gtk::Widget = root.upcast();
+            match parent.compute_point(&root, &gtk::graphene::Point::new(x as f32, y as f32)) {
+                Some(p) => (root, p.x() as f64, p.y() as f64),
+                None => (parent.clone(), x, y),
+            }
+        }
+        None => (parent.clone(), x, y),
+    };
     let popover = gtk::PopoverMenu::from_model(Some(model));
-    popover.set_parent(parent);
+    popover.set_parent(&anchor);
     popover.set_has_arrow(false);
     popover.set_halign(gtk::Align::Start);
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
@@ -14,7 +25,7 @@ pub fn popup(parent: &impl IsA<gtk::Widget>, model: &gio::MenuModel, x: f64, y: 
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
     });
-    popover.popup();
+    glib::idle_add_local_once(move || popover.popup());
 }
 
 pub fn attach(
@@ -123,4 +134,25 @@ pub fn star_toggle(button: &gtk::ToggleButton) {
     };
     sync(button);
     button.connect_toggled(sync);
+}
+
+pub fn on_click(button: &impl IsA<gtk::Button>, action: &'static str, target: String) {
+    button.as_ref().connect_clicked(move |b| {
+        let _ = WidgetExt::activate_action(b, action, Some(&target.to_variant()));
+    });
+}
+
+pub fn lazy_menu(button: &gtk::MenuButton, model: Option<gio::MenuModel>) {
+    button.set_popover(None::<&gtk::Popover>);
+    match model {
+        Some(model) => {
+            button.set_create_popup_func(move |b| {
+                if b.popover().is_none() {
+                    b.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&model))));
+                }
+            });
+            button.set_visible(true);
+        }
+        None => button.set_visible(false),
+    }
 }
