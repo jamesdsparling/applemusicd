@@ -21,13 +21,22 @@ impl Daemon {
         Daemon::start_at(&socket_path(name))
     }
 
+    pub fn start_with(name: &str, args: &[&str]) -> Daemon {
+        Daemon::spawn(&socket_path(name), args)
+    }
+
     pub fn start_at(socket: &Path) -> Daemon {
+        Daemon::spawn(socket, &[])
+    }
+
+    fn spawn(socket: &Path, extra: &[&str]) -> Daemon {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let child = Command::new("node")
             .arg(root.join("daemon/src/fake-main.js"))
             .arg("--socket")
             .arg(socket)
             .args(["--tick-ms", "20"])
+            .args(extra)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()

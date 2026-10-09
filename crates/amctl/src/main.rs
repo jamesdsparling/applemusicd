@@ -298,7 +298,7 @@ async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
                 Event::Queue(v) => ("queue.changed", serde_json::to_value(v)),
                 Event::Mixer(m) => ("mixer.changed", serde_json::to_value(m)),
                 Event::Library(l) => ("library.changed", serde_json::to_value(l)),
-                Event::Connected | Event::Disconnected => continue,
+                Event::Connected | Event::Disconnected | Event::Incompatible(_) => continue,
             };
             let params = params.expect("serializable");
             println!(
@@ -312,7 +312,7 @@ async fn watch(c: &Client, json: bool) -> Result<(), Failure> {
             Event::Queue(v) => println!("queue changed (version {})", v.version),
             Event::Mixer(m) => println!("volume {}%", m.volume),
             Event::Library(l) => print!("{}", format::library(&l.status)),
-            Event::Connected | Event::Disconnected => {}
+            Event::Connected | Event::Disconnected | Event::Incompatible(_) => {}
         }
     }
     Err(Failure::Client(Error::Disconnected))
@@ -331,7 +331,13 @@ fn main() -> ExitCode {
                 socket.display()
             ))
         })?;
-        let work = run(client, command, json);
+        let work = async {
+            client
+                .check_protocol()
+                .await
+                .map_err(|e| Failure::Usage(e.to_string()))?;
+            run(client, command, json).await
+        };
         let conn = async {
             conn.await?;
             Err(Failure::Client(Error::Disconnected))

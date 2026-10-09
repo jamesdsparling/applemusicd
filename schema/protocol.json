@@ -1563,6 +1563,6 @@
       }
     }
   },
-  "protocol": 0,
+  "protocol": 1,
   "title": "applemusicd protocol"
 }

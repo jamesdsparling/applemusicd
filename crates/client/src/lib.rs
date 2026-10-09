@@ -54,6 +54,7 @@ pub enum Event {
     Queue(QueueVersion),
     Mixer(MixerState),
     Library(Box<LibraryChanged>),
+    Incompatible(u32),
 }
 
 impl Event {
@@ -225,6 +226,18 @@ impl Client {
 
     pub async fn ping(&self) -> Result<(), Error> {
         self.call::<methods::Ping>(Empty {}).await.map(|_| ())
+    }
+
+    pub async fn check_protocol(&self) -> Result<(), Error> {
+        let v = self.version().await?;
+        if v.protocol == PROTOCOL_VERSION {
+            Ok(())
+        } else {
+            Err(Error::Protocol(format!(
+                "daemon {} speaks protocol {}, this client speaks {}",
+                v.daemon, v.protocol, PROTOCOL_VERSION
+            )))
+        }
     }
 
     pub async fn version(&self) -> Result<VersionInfo, Error> {

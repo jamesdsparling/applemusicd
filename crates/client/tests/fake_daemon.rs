@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use applemusicd_testkit::{Daemon, timeout};
 
-use applemusicd_client::proto::{PlaybackState, SeekParams, Topic, error_codes};
+use applemusicd_client::proto::{PROTOCOL_VERSION, PlaybackState, SeekParams, Topic, error_codes};
 use applemusicd_client::{Client, Error, Event, connect};
 use futures_lite::future;
 
@@ -23,7 +23,8 @@ fn full_api_round_trip() {
     let d = Daemon::start("api");
     run(&d, async |c| {
         c.ping().await.unwrap();
-        assert_eq!(c.version().await.unwrap().protocol, 0);
+        assert_eq!(c.version().await.unwrap().protocol, PROTOCOL_VERSION);
+        c.check_protocol().await.unwrap();
 
         let added = c
             .add(

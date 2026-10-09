@@ -56,6 +56,8 @@ mod imp {
         #[template_child]
         pub connection_stack: TemplateChild<gtk::Stack>,
         #[template_child]
+        pub incompatible_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
         pub split: TemplateChild<adw::NavigationSplitView>,
         #[template_child]
         pub sidebar: TemplateChild<gtk::ListBox>,
@@ -226,17 +228,26 @@ impl Window {
         });
 
         let player = Application::default().player();
-        player
-            .bind_property("connected", &*imp.connection_stack, "visible-child-name")
-            .transform_to(|_, connected: bool| {
-                Some(if connected {
-                    "connected"
-                } else {
-                    "disconnected"
-                })
-            })
-            .sync_create()
-            .build();
+        let this = self.downgrade();
+        let sync_connection = move |p: &crate::model::Player| {
+            let Some(this) = this.upgrade() else { return };
+            let imp = this.imp();
+            let page = match (p.connected(), p.incompatible()) {
+                (true, _) => "connected",
+                (false, 0) => "disconnected",
+                (false, v) => {
+                    imp.incompatible_page.set_description(Some(&format!(
+                        "The running applemusicd speaks protocol {v}, but this app needs protocol {}. Update one of them so they match.",
+                        applemusicd_client::proto::PROTOCOL_VERSION
+                    )));
+                    "incompatible"
+                }
+            };
+            imp.connection_stack.set_visible_child_name(page);
+        };
+        sync_connection(&player);
+        player.connect_connected_notify(sync_connection.clone());
+        player.connect_incompatible_notify(sync_connection);
         player
             .bind_property("has-track", &*imp.player_bar, "visible")
             .sync_create()

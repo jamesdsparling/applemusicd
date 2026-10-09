@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use applemusicd_proto::{Method, Topic};
+use applemusicd_proto::{Method, PROTOCOL_VERSION, Topic};
 use futures_lite::future;
 
 use crate::{Client, Error, Event, connect};
@@ -87,7 +87,17 @@ async fn drive(inner: Arc<Inner>) {
     loop {
         if let Ok((client, conn)) = connect(&inner.path).await {
             let mut rx = client.events();
+            let mut incompatible = false;
             let session = async {
+                match client.version().await {
+                    Ok(v) if v.protocol != PROTOCOL_VERSION => {
+                        incompatible = true;
+                        let _ = inner.events.try_broadcast(Event::Incompatible(v.protocol));
+                        return;
+                    }
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
                 if client.subscribe(&inner.topics).await.is_err() {
                     return;
                 }
@@ -113,6 +123,9 @@ async fn drive(inner: Arc<Inner>) {
             if inner.client.lock().unwrap().take().is_some() {
                 let _ = inner.events.try_broadcast(Event::Disconnected);
                 backoff = MIN_BACKOFF;
+            }
+            if incompatible {
+                backoff = MAX_BACKOFF;
             }
         }
         async_io::Timer::after(backoff).await;

@@ -39,6 +39,20 @@ template $AmWindow: Adw.ApplicationWindow {
       }
 
       Gtk.StackPage {
+        name: "incompatible";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {}
+
+          content: Adw.StatusPage incompatible_page {
+            icon-name: "dialog-warning-symbolic";
+            title: _("Incompatible Daemon");
+          };
+        };
+      }
+
+      Gtk.StackPage {
         name: "connected";
 
         child: Adw.ToolbarView {

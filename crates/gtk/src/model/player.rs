@@ -17,6 +17,8 @@ mod imp {
         #[property(get)]
         pub connected: Cell<bool>,
         #[property(get)]
+        pub incompatible: Cell<u32>,
+        #[property(get)]
         pub playing: Cell<bool>,
         #[property(get)]
         pub loading: Cell<bool>,
@@ -110,6 +112,10 @@ impl Player {
             self.stop_tick();
             self.imp().status.replace(None);
         }
+    }
+
+    pub fn set_incompatible(&self, protocol: u32) {
+        update!(self, incompatible, protocol);
     }
 
     pub fn status(&self) -> Option<PlayerStatus> {

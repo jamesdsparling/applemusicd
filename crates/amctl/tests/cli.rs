@@ -163,3 +163,15 @@ fn watch_streams_events() {
         "{methods:?}"
     );
 }
+
+#[test]
+fn refuses_an_incompatible_daemon() {
+    let d = Daemon::start_with("amctl-incompatible", &["--protocol", "0"]);
+    let out = amctl(&d.socket, &["status"]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("speaks protocol 0, this client speaks 1"),
+        "{err}"
+    );
+}

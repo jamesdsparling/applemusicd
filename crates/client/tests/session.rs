@@ -68,3 +68,19 @@ fn reconnects_and_resubscribes() {
         next_matching(&mut rx, |e| matches!(e, Event::Queue(v) if v.version == 1)).await;
     });
 }
+
+#[test]
+fn incompatible_daemons_are_reported_not_connected() {
+    let d = Daemon::start_with("incompatible", &["--protocol", "0"]);
+    future::block_on(async {
+        let (session, driver) = Session::new(&d.socket, &[Topic::Player]);
+        let mut events = session.events();
+        let first = future::or(async { Some(events.recv().await.unwrap()) }, async {
+            driver.await;
+            None
+        });
+        let ev = timeout(Duration::from_secs(5), first).await.flatten();
+        assert!(matches!(ev, Some(Event::Incompatible(0))), "{ev:?}");
+        assert!(!session.is_connected());
+    });
+}

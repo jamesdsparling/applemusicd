@@ -124,7 +124,9 @@ impl Application {
     fn handle_event(&self, ev: Event) {
         let player = self.player();
         match ev {
+            Event::Incompatible(v) => player.set_incompatible(v),
             Event::Connected => {
+                player.set_incompatible(0);
                 player.set_connected(true);
                 self.player_command(|c| async move { c.status().await });
                 self.queue().reset();
