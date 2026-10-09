@@ -34,6 +34,7 @@ mod imp {
         pub placeholders: RefCell<HashMap<u32, glib::Object>>,
         pub fresh: RefCell<HashSet<u32>>,
         pub generation: Rc<Cell<u64>>,
+        pub stale: Cell<bool>,
         pub item_type: Cell<glib::Type>,
         pub fetch: RefCell<Option<Fetch>>,
         pub placeholder: RefCell<Option<Placeholder>>,
@@ -47,6 +48,7 @@ mod imp {
                 placeholders: RefCell::default(),
                 fresh: RefCell::default(),
                 generation: Rc::default(),
+                stale: Cell::new(false),
                 item_type: Cell::new(glib::Object::static_type()),
                 fetch: RefCell::default(),
                 placeholder: RefCell::default(),
@@ -138,6 +140,22 @@ impl PagedModel {
         self.imp().generation.get() > 0
     }
 
+    pub fn needs_load(&self) -> bool {
+        !self.is_loaded() || self.imp().stale.get()
+    }
+
+    pub fn reload_when_visible(&self, widget: &impl IsA<gtk::Widget>, reload: impl FnOnce()) {
+        if widget.is_mapped() {
+            reload();
+        } else {
+            self.mark_stale();
+        }
+    }
+
+    pub fn mark_stale(&self) {
+        self.imp().stale.set(true);
+    }
+
     pub fn item_at(&self, position: u32) -> Option<glib::Object> {
         self.imp()
             .items
@@ -150,6 +168,7 @@ impl PagedModel {
     pub fn reload(&self) {
         let imp = self.imp();
         imp.generation.set(imp.generation.get() + 1);
+        imp.stale.set(false);
         imp.fresh.borrow_mut().clear();
         if imp.items.borrow().is_empty() {
             self.status(Status::Loading);
@@ -403,6 +422,21 @@ mod tests {
             run_until_idle();
             assert_eq!(model.n_items(), 300);
             assert_eq!(titles(&model, PAGE + 5..PAGE + 6), ["c205"]);
+        });
+    }
+
+    #[test]
+    fn stale_models_need_a_load_until_reloaded() {
+        with_context(|| {
+            let model = PagedModel::default();
+            assert!(model.needs_load());
+            model.set_fetch(library(10, "a"));
+            run_until_idle();
+            assert!(!model.needs_load());
+            model.mark_stale();
+            assert!(model.needs_load());
+            model.reload();
+            assert!(!model.needs_load());
         });
     }
 }

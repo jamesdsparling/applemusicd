@@ -51,7 +51,7 @@ mod imp {
         fn map(&self) {
             self.parent_map();
             let model = self.model.get().unwrap();
-            if !model.is_loaded() {
+            if model.needs_load() {
                 self.obj().reload();
             }
         }
@@ -148,7 +148,7 @@ impl LibraryGrid {
                 if let Some(this) = this.upgrade()
                     && !this.recent()
                 {
-                    this.reload();
+                    this.reload_when_visible();
                 }
             });
         }
@@ -159,9 +159,17 @@ impl LibraryGrid {
             .library()
             .connect_albums_notify(move |_| {
                 if let Some(this) = this.upgrade() {
-                    this.reload();
+                    this.reload_when_visible();
                 }
             });
+    }
+
+    fn reload_when_visible(&self) {
+        self.imp()
+            .model
+            .get()
+            .unwrap()
+            .reload_when_visible(self, || self.reload());
     }
 
     pub fn reload(&self) {

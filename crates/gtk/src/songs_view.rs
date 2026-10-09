@@ -66,7 +66,7 @@ mod imp {
     impl WidgetImpl for SongsView {
         fn map(&self) {
             self.parent_map();
-            if !self.model.get().unwrap().is_loaded() {
+            if self.model.get().unwrap().needs_load() {
                 self.obj().reload();
             }
         }
@@ -161,7 +161,7 @@ impl SongsView {
                 .unwrap()
                 .connect_changed(Some(key), move |_, _| {
                     if let Some(this) = this.upgrade() {
-                        this.reload();
+                        this.reload_when_visible();
                     }
                 });
         }
@@ -170,9 +170,17 @@ impl SongsView {
             .library()
             .connect_songs_notify(move |_| {
                 if let Some(this) = this.upgrade() {
-                    this.reload();
+                    this.reload_when_visible();
                 }
             });
+    }
+
+    fn reload_when_visible(&self) {
+        self.imp()
+            .model
+            .get()
+            .unwrap()
+            .reload_when_visible(self, || self.reload());
     }
 
     pub fn reload(&self) {

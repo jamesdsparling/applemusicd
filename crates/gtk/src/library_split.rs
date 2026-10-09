@@ -92,7 +92,7 @@ mod imp {
     impl WidgetImpl for LibrarySplit {
         fn map(&self) {
             self.parent_map();
-            if !self.model.is_loaded() {
+            if self.model.needs_load() {
                 self.obj().reload();
             }
         }
@@ -245,7 +245,7 @@ impl LibrarySplit {
         let this = self.downgrade();
         let reload = move |_: &crate::model::Library| {
             if let Some(this) = this.upgrade() {
-                this.reload();
+                this.reload_when_visible();
             }
         };
         if kind == Kind::Artists {
@@ -253,7 +253,7 @@ impl LibrarySplit {
             let s = settings();
             s.connect_changed(Some("artist-favourites"), move |_, _| {
                 if let Some(this) = this.upgrade() {
-                    this.reload();
+                    this.reload_when_visible();
                 }
             });
             let _ = self.imp().settings.set(s);
@@ -263,6 +263,10 @@ impl LibrarySplit {
             Kind::Artists => library.connect_artists_notify(reload),
             Kind::Playlists => library.connect_playlists_notify(reload),
         };
+    }
+
+    fn reload_when_visible(&self) {
+        self.imp().model.reload_when_visible(self, || self.reload());
     }
 
     fn reload(&self) {
