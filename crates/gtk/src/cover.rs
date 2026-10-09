@@ -23,7 +23,6 @@ mod imp {
         fn set_size(&self, size: i32) {
             self.size.set(size);
             self.obj().set_size_request(size, size);
-            self.obj().show_placeholder();
             self.obj().load();
         }
 
@@ -32,7 +31,6 @@ mod imp {
                 return;
             }
             self.url.replace(url);
-            self.obj().show_placeholder();
             self.obj().load();
         }
     }
@@ -113,10 +111,21 @@ impl Cover {
         let url = imp.url.borrow().clone();
         if url.is_empty() {
             imp.pending.set(false);
+            self.show_placeholder();
             return;
         }
+        if let Some(texture) = crate::artwork::cached(&url, self.pixels()) {
+            imp.pending.set(false);
+            self.show_texture(&texture);
+            return;
+        }
+        self.show_placeholder();
         imp.pending.set(true);
         self.queue_draw();
+    }
+
+    fn pixels(&self) -> u32 {
+        (self.imp().size.get() * self.scale_factor().max(1)) as u32
     }
 
     fn start_load(&self) {
@@ -126,13 +135,22 @@ impl Cover {
         if url.is_empty() {
             return;
         }
-        let pixels = imp.size.get() * self.scale_factor().max(1);
+        let wanted = self.downgrade();
         let this = self.downgrade();
-        crate::artwork::load(&url, pixels as u32, move |texture| {
-            let Some(this) = this.upgrade() else { return };
-            if this.imp().generation.get() == generation {
-                this.show_texture(texture);
-            }
-        });
+        crate::artwork::load(
+            &url,
+            self.pixels(),
+            move || {
+                wanted
+                    .upgrade()
+                    .is_some_and(|w| w.imp().generation.get() == generation)
+            },
+            move |texture| {
+                let Some(this) = this.upgrade() else { return };
+                if this.imp().generation.get() == generation {
+                    this.show_texture(texture);
+                }
+            },
+        );
     }
 }

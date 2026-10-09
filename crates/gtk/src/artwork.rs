@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use gtk::{gdk, gio, glib};
 use soup::prelude::*;
@@ -8,37 +9,94 @@ use soup::prelude::*;
 const MEMORY_ENTRIES: usize = 400;
 const BUCKETS: [u32; 5] = [64, 128, 256, 512, 1024];
 const MAX_ACTIVE: usize = 6;
+const FAILURE_TTL: Duration = Duration::from_secs(60);
 
-type Callback = Box<dyn FnOnce(&gdk::Texture)>;
+struct Waiter {
+    wanted: Box<dyn Fn() -> bool>,
+    done: Box<dyn FnOnce(&gdk::Texture)>,
+}
+
+#[derive(Default)]
+struct Lru {
+    textures: HashMap<String, (gdk::Texture, u64)>,
+    order: VecDeque<(String, u64)>,
+    stamp: u64,
+}
+
+impl Lru {
+    fn touch(&mut self, url: &str) -> u64 {
+        self.stamp += 1;
+        self.order.push_back((url.to_string(), self.stamp));
+        if self.order.len() > MEMORY_ENTRIES * 4 {
+            let textures = &self.textures;
+            self.order
+                .retain(|(u, stamp)| textures.get(u).is_some_and(|(_, s)| s == stamp));
+        }
+        self.stamp
+    }
+
+    fn get(&mut self, url: &str) -> Option<gdk::Texture> {
+        if !self.textures.contains_key(url) {
+            return None;
+        }
+        let stamp = self.touch(url);
+        let entry = self.textures.get_mut(url)?;
+        entry.1 = stamp;
+        Some(entry.0.clone())
+    }
+
+    fn insert(&mut self, url: String, texture: gdk::Texture) {
+        let stamp = self.touch(&url);
+        self.textures.insert(url, (texture, stamp));
+        while self.textures.len() > MEMORY_ENTRIES {
+            let Some((old, stamp)) = self.order.pop_front() else {
+                break;
+            };
+            if self.textures.get(&old).is_some_and(|(_, s)| *s == stamp) {
+                self.textures.remove(&old);
+            }
+        }
+    }
+}
 
 struct Cache {
     session: soup::Session,
-    textures: HashMap<String, gdk::Texture>,
-    order: VecDeque<String>,
-    pending: HashMap<String, Vec<Callback>>,
+    lru: Lru,
+    failed: HashMap<String, Instant>,
+    pending: HashMap<String, Vec<Waiter>>,
     waiting: VecDeque<String>,
     active: usize,
 }
 
 impl Cache {
-    fn get(&mut self, url: &str) -> Option<gdk::Texture> {
-        let texture = self.textures.get(url)?.clone();
-        if let Some(i) = self.order.iter().position(|u| u == url) {
-            let u = self.order.remove(i).unwrap();
-            self.order.push_back(u);
+    fn recently_failed(&mut self, url: &str) -> bool {
+        match self.failed.get(url) {
+            Some(at) if at.elapsed() < FAILURE_TTL => true,
+            Some(_) => {
+                self.failed.remove(url);
+                false
+            }
+            None => false,
         }
-        Some(texture)
     }
 
-    fn insert(&mut self, url: String, texture: gdk::Texture) {
-        if self.textures.insert(url.clone(), texture).is_none() {
-            self.order.push_back(url);
+    fn fail(&mut self, url: String) {
+        if self.failed.len() >= MEMORY_ENTRIES {
+            self.failed.retain(|_, at| at.elapsed() < FAILURE_TTL);
         }
-        while self.order.len() > MEMORY_ENTRIES {
-            if let Some(old) = self.order.pop_front() {
-                self.textures.remove(&old);
+        self.failed.insert(url, Instant::now());
+    }
+
+    fn next_wanted(&mut self) -> Option<String> {
+        while let Some(url) = self.waiting.pop_front() {
+            let waiters = self.pending.entry(url.clone()).or_default();
+            waiters.retain(|w| (w.wanted)());
+            if !waiters.is_empty() {
+                return Some(url);
             }
+            self.pending.remove(&url);
         }
+        None
     }
 }
 
@@ -47,8 +105,8 @@ thread_local! {
         session: soup::Session::builder()
             .user_agent(concat!("applemusic-gtk/", env!("CARGO_PKG_VERSION")))
             .build(),
-        textures: HashMap::new(),
-        order: VecDeque::new(),
+        lru: Lru::default(),
+        failed: HashMap::new(),
         pending: HashMap::new(),
         waiting: VecDeque::new(),
         active: 0,
@@ -82,15 +140,31 @@ fn cache_path(url: &str) -> PathBuf {
     cache_dir().join(hash)
 }
 
-pub fn load(template: &str, pixels: u32, done: impl FnOnce(&gdk::Texture) + 'static) {
+pub fn cached(template: &str, pixels: u32) -> Option<gdk::Texture> {
     let url = resolve(template, pixels);
-    if let Some(texture) = CACHE.with_borrow_mut(|c| c.get(&url)) {
+    CACHE.with_borrow_mut(|c| c.lru.get(&url))
+}
+
+pub fn load(
+    template: &str,
+    pixels: u32,
+    wanted: impl Fn() -> bool + 'static,
+    done: impl FnOnce(&gdk::Texture) + 'static,
+) {
+    let url = resolve(template, pixels);
+    if let Some(texture) = CACHE.with_borrow_mut(|c| c.lru.get(&url)) {
         done(&texture);
         return;
     }
     let first = CACHE.with_borrow_mut(|c| {
+        if c.recently_failed(&url) {
+            return false;
+        }
         let waiting = c.pending.entry(url.clone()).or_default();
-        waiting.push(Box::new(done));
+        waiting.push(Waiter {
+            wanted: Box::new(wanted),
+            done: Box::new(done),
+        });
         waiting.len() == 1
     });
     if first {
@@ -105,7 +179,7 @@ fn pump() {
             if c.active >= MAX_ACTIVE {
                 return None;
             }
-            let url = c.waiting.pop_front()?;
+            let url = c.next_wanted()?;
             c.active += 1;
             Some(url)
         });
@@ -121,14 +195,15 @@ fn pump() {
 async fn fetch(url: String) {
     let texture = fetch_texture(&url).await;
     let waiting = CACHE.with_borrow_mut(|c| {
-        if let Some(t) = &texture {
-            c.insert(url.clone(), t.clone());
+        match &texture {
+            Some(t) => c.lru.insert(url.clone(), t.clone()),
+            None => c.fail(url.clone()),
         }
         c.pending.remove(&url).unwrap_or_default()
     });
     if let Some(t) = texture {
-        for cb in waiting {
-            cb(&t);
+        for w in waiting {
+            (w.done)(&t);
         }
     }
 }
@@ -185,5 +260,29 @@ mod tests {
         );
         assert_eq!(bucket(1), 64);
         assert_eq!(bucket(4000), 1024);
+    }
+
+    #[test]
+    fn lru_keeps_recently_used_textures() {
+        let texture: gdk::Texture = gdk::MemoryTexture::new(
+            1,
+            1,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_static(&[0, 0, 0, 0]),
+            4,
+        )
+        .upcast();
+        let mut lru = Lru::default();
+        for i in 0..MEMORY_ENTRIES {
+            lru.insert(i.to_string(), texture.clone());
+        }
+        for _ in 0..MEMORY_ENTRIES * 5 {
+            assert!(lru.get("0").is_some());
+        }
+        assert!(lru.order.len() <= MEMORY_ENTRIES * 4);
+        lru.insert("new".into(), texture.clone());
+        assert!(lru.get("0").is_some());
+        assert!(lru.get("1").is_none());
+        assert_eq!(lru.textures.len(), MEMORY_ENTRIES);
     }
 }
