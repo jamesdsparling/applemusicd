@@ -201,7 +201,25 @@ impl PagedModel {
             fresh.clear();
             fresh.insert(page);
             drop(fresh);
-            self.items_changed(0, old, total);
+            if total > old {
+                self.items_changed(old, 0, total - old);
+            } else {
+                self.items_changed(total, old - total, 0);
+            }
+            let loaded: Vec<u32> = {
+                let items = imp.items.borrow();
+                (0..total.div_ceil(PAGE))
+                    .filter(|&p| {
+                        p != page
+                            && items[(p * PAGE) as usize..((p + 1) * PAGE).min(total) as usize]
+                                .iter()
+                                .any(Option::is_some)
+                    })
+                    .collect()
+            };
+            for p in loaded {
+                self.ensure_page(p);
+            }
         }
         let start = page * PAGE;
         let count = (items.len() as u32).min(total.saturating_sub(start));
@@ -345,6 +363,46 @@ mod tests {
             });
             run_until_idle();
             assert!(matches!(statuses.borrow().last(), Some(Status::Failed(_))));
+        });
+    }
+
+    #[test]
+    fn size_changes_only_touch_the_tail_and_refresh_loaded_pages() {
+        with_context(|| {
+            let model = PagedModel::default();
+            model.set_fetch(library(450, "a"));
+            run_until_idle();
+            let _ = model.item(PAGE + 5);
+            run_until_idle();
+            let changes = Rc::new(RefCell::new(Vec::new()));
+            let c = changes.clone();
+            model.connect_items_changed(move |_, pos, removed, added| {
+                c.borrow_mut().push((pos, removed, added))
+            });
+            model.set_fetch(library(451, "b"));
+            run_until_idle();
+            assert_eq!(model.n_items(), 451);
+            assert_eq!(
+                model
+                    .item_at(PAGE + 5)
+                    .and_downcast::<Item>()
+                    .unwrap()
+                    .title(),
+                "b205"
+            );
+            assert!(model.item_at(2 * PAGE + 10).is_none());
+            let changes = changes.borrow();
+            assert!(changes.contains(&(450, 0, 1)));
+            assert!(
+                changes
+                    .iter()
+                    .all(|&(pos, removed, added)| removed == added || pos >= 450)
+            );
+            drop(changes);
+            model.set_fetch(library(300, "c"));
+            run_until_idle();
+            assert_eq!(model.n_items(), 300);
+            assert_eq!(titles(&model, PAGE + 5..PAGE + 6), ["c205"]);
         });
     }
 }
