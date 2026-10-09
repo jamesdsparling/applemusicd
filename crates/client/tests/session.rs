@@ -1,10 +1,8 @@
-mod common;
-
 use std::time::Duration;
 
 use applemusicd_client::proto::{AddParams, Topic, methods};
 use applemusicd_client::{Error, Event, Session};
-use common::{Daemon, socket_path, timeout};
+use applemusicd_testkit::{Daemon, socket_path, timeout};
 use futures_lite::future;
 
 async fn next_matching(

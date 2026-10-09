@@ -1,0 +1,10 @@
+[package]
+name = "applemusicd-testkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+async-io.workspace = true
+futures-lite.workspace = true

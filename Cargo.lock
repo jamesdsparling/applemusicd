@@ -7,6 +7,7 @@ name = "amctl"
 version = "0.0.1"
 dependencies = [
  "applemusicd-client",
+ "applemusicd-testkit",
  "clap",
  "futures-lite",
  "serde",
@@ -78,6 +79,7 @@ name = "applemusicd-client"
 version = "0.0.1"
 dependencies = [
  "applemusicd-proto",
+ "applemusicd-testkit",
  "async-broadcast",
  "async-channel",
  "async-io",
@@ -95,6 +97,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "applemusicd-testkit"
+version = "0.0.1"
+dependencies = [
+ "async-io",
+ "futures-lite",
 ]
 
 [[package]]

@@ -1,8 +1,6 @@
-mod common;
-
 use std::time::Duration;
 
-use common::{Daemon, timeout};
+use applemusicd_testkit::{Daemon, timeout};
 
 use applemusicd_client::proto::{PlaybackState, SeekParams, Topic, error_codes};
 use applemusicd_client::{Client, Error, Event, connect};

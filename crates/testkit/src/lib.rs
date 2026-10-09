@@ -1,5 +1,4 @@
-#![allow(dead_code)]
-
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -12,7 +11,7 @@ pub struct Daemon {
 }
 
 pub fn socket_path(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("amd-rs-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("amd-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir.join("socket")
 }
@@ -23,7 +22,7 @@ impl Daemon {
     }
 
     pub fn start_at(socket: &Path) -> Daemon {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let child = Command::new("node")
             .arg(root.join("daemon/src/fake-main.js"))
             .arg("--socket")

@@ -16,6 +16,7 @@ async-lock.workspace = true
 futures-lite.workspace = true
 
 [dev-dependencies]
+applemusicd-testkit.workspace = true
 async-io.workspace = true
 async-channel.workspace = true
 futures-lite.workspace = true
