@@ -6,8 +6,8 @@ if (!method) {
   console.error("usage: node tools/rpc.js <method> [json params]");
   process.exit(2);
 }
-const socket =
-  process.env.APPLEMUSICD_SOCKET ?? path.join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "applemusicd", "socket");
+const runtime = process.env.XDG_RUNTIME_DIR || path.join("/tmp", `applemusicd-${process.getuid()}`);
+const socket = process.env.APPLEMUSICD_SOCKET ?? path.join(runtime, "applemusicd", "socket");
 const started = process.hrtime.bigint();
 const s = net.connect(socket);
 let buf = "";
