@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Music (applemusicd)
+GenericName=Music Player
+Comment=Browse and play Apple Music through applemusicd
+Exec=applemusic-gtk
+Icon=dev.applemusicd.Player
+Terminal=false
+Type=Application
+Categories=GNOME;GTK;AudioVideo;Audio;Player;
+Keywords=music;player;apple;
+StartupNotify=true
