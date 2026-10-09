@@ -1,0 +1,525 @@
+{
+  "$defs": {
+    "AddParams": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "uris": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uris"
+      ],
+      "type": "object"
+    },
+    "AddResult": {
+      "properties": {
+        "ids": {
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ids",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Empty": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "MixerState": {
+      "properties": {
+        "volume": {
+          "format": "uint8",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "volume"
+      ],
+      "type": "object"
+    },
+    "MoveParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "to"
+      ],
+      "type": "object"
+    },
+    "PlayParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "PlaybackState": {
+      "enum": [
+        "stopped",
+        "loading",
+        "playing",
+        "paused"
+      ],
+      "type": "string"
+    },
+    "PlayerStatus": {
+      "properties": {
+        "current_id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "duration_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rate": {
+          "format": "double",
+          "type": "number"
+        },
+        "state": {
+          "$ref": "#/$defs/PlaybackState"
+        },
+        "updated_at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "volume": {
+          "format": "uint8",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "position_ms",
+        "updated_at",
+        "rate",
+        "volume"
+      ],
+      "type": "object"
+    },
+    "QueueItem": {
+      "properties": {
+        "album": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artist": {
+          "type": "string"
+        },
+        "artwork_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "catalog_id": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "explicit": {
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uri",
+        "catalog_id",
+        "title",
+        "artist",
+        "explicit"
+      ],
+      "type": "object"
+    },
+    "QueueState": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/QueueItem"
+          },
+          "type": "array"
+        },
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "items"
+      ],
+      "type": "object"
+    },
+    "QueueVersion": {
+      "properties": {
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "type": "object"
+    },
+    "RemoveParams": {
+      "additionalProperties": false,
+      "properties": {
+        "ids": {
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "SeekParams": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "position_ms": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "position_ms"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "offset_ms": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "offset_ms"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SubscribeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "topics": {
+          "items": {
+            "$ref": "#/$defs/Topic"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "topics"
+      ],
+      "type": "object"
+    },
+    "Topic": {
+      "enum": [
+        "player",
+        "queue",
+        "mixer"
+      ],
+      "type": "string"
+    },
+    "VersionInfo": {
+      "properties": {
+        "daemon": {
+          "type": "string"
+        },
+        "protocol": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "daemon",
+        "protocol"
+      ],
+      "type": "object"
+    },
+    "VolumeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "volume": {
+          "format": "uint8",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "volume"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "errors": {
+    "internal_error": -32603,
+    "invalid_params": -32602,
+    "invalid_request": -32600,
+    "method_not_found": -32601,
+    "not_authorized": -32002,
+    "not_found": -32001,
+    "parse_error": -32700,
+    "playback": -32004,
+    "upstream": -32003
+  },
+  "methods": {
+    "player.next": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.pause": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.play": {
+      "params": {
+        "$ref": "#/$defs/PlayParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.previous": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.seek": {
+      "params": {
+        "$ref": "#/$defs/SeekParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.set_volume": {
+      "params": {
+        "$ref": "#/$defs/VolumeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.status": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.stop": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "player.toggle": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "queue.add": {
+      "params": {
+        "$ref": "#/$defs/AddParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AddResult"
+      }
+    },
+    "queue.clear": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/QueueVersion"
+      }
+    },
+    "queue.get": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/QueueState"
+      }
+    },
+    "queue.move": {
+      "params": {
+        "$ref": "#/$defs/MoveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/QueueVersion"
+      }
+    },
+    "queue.remove": {
+      "params": {
+        "$ref": "#/$defs/RemoveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/QueueVersion"
+      }
+    },
+    "system.ping": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "system.subscribe": {
+      "params": {
+        "$ref": "#/$defs/SubscribeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "system.version": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/VersionInfo"
+      }
+    }
+  },
+  "notifications": {
+    "mixer.changed": {
+      "params": {
+        "$ref": "#/$defs/MixerState"
+      }
+    },
+    "player.changed": {
+      "params": {
+        "$ref": "#/$defs/PlayerStatus"
+      }
+    },
+    "queue.changed": {
+      "params": {
+        "$ref": "#/$defs/QueueVersion"
+      }
+    }
+  },
+  "protocol": 0,
+  "title": "applemusicd protocol"
+}
