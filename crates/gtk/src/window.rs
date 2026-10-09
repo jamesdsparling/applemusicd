@@ -268,7 +268,26 @@ impl Window {
             .sync_create()
             .build();
 
+        self.export_navigation();
         self.restore_state();
+    }
+
+    fn export_navigation(&self) {
+        for (name, param) in [
+            ("view", Some(glib::VariantTy::STRING)),
+            ("search", None),
+            ("show-album", Some(glib::VariantTy::STRING)),
+            ("show-artist", Some(glib::VariantTy::STRING)),
+        ] {
+            let action = gtk::gio::SimpleAction::new(name, param);
+            let this = self.downgrade();
+            action.connect_activate(move |_, param| {
+                if let Some(this) = this.upgrade() {
+                    let _ = WidgetExt::activate_action(&this, &format!("nav.{name}"), param);
+                }
+            });
+            self.add_action(&action);
+        }
     }
 
     pub fn select_section(&self, name: &str) {
