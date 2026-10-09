@@ -3,8 +3,10 @@ use adw::subclass::prelude::*;
 use gtk::{CompositeTemplate, glib};
 
 use crate::album_page::AlbumPage;
+use crate::albums_view::AlbumsView;
 use crate::application::Application;
-use crate::artist_page::ArtistPage;
+use crate::artist_page::artist_page;
+use crate::library_split::LibrarySplit;
 use crate::player_bar::PlayerBar;
 use crate::queue_page::QueuePage;
 use crate::search_page::SearchPage;
@@ -45,6 +47,8 @@ mod imp {
             PlayerBar::ensure_type();
             QueuePage::ensure_type();
             SearchPage::ensure_type();
+            AlbumsView::ensure_type();
+            LibrarySplit::ensure_type();
             klass.install_action("win.search", None, |win, _, _| {
                 let bar = &win.imp().search_bar;
                 bar.set_search_mode(!bar.is_search_mode());
@@ -63,7 +67,7 @@ mod imp {
                 Some(glib::VariantTy::STRING),
                 |win, _, id| {
                     if let Some(id) = id.and_then(String::from_variant) {
-                        win.push_unique(ArtistPage::new(&id).upcast());
+                        win.push_unique(artist_page(&id));
                     }
                 },
             );

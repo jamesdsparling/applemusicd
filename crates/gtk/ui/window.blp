@@ -82,9 +82,37 @@ template $AmWindow: Adw.ApplicationWindow {
 
                     child: Adw.ViewStack stack {
                       Adw.ViewStackPage {
+                        name: "albums";
+                        title: _("Albums");
+                        icon-name: "media-optical-cd-audio-symbolic";
+
+                        child: $AmAlbumsView {};
+                      }
+
+                      Adw.ViewStackPage {
+                        name: "artists";
+                        title: _("Artists");
+                        icon-name: "avatar-default-symbolic";
+
+                        child: $AmLibrarySplit {
+                          kind: "artists";
+                        };
+                      }
+
+                      Adw.ViewStackPage {
+                        name: "playlists";
+                        title: _("Playlists");
+                        icon-name: "view-list-bullet-symbolic";
+
+                        child: $AmLibrarySplit {
+                          kind: "playlists";
+                        };
+                      }
+
+                      Adw.ViewStackPage {
                         name: "queue";
                         title: _("Queue");
-                        icon-name: "view-list-symbolic";
+                        icon-name: "media-playlist-consecutive-symbolic";
 
                         child: $AmQueuePage {};
                       }

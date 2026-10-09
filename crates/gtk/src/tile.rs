@@ -56,18 +56,11 @@ glib::wrapper! {
 }
 
 impl Tile {
-    pub fn new(
-        size: i32,
-        circular: bool,
-        title: &str,
-        subtitle: &str,
-        artwork: Option<&str>,
-    ) -> Self {
+    pub fn empty(size: i32, circular: bool) -> Self {
         let tile: Self = glib::Object::new();
         let imp = tile.imp();
         imp.size.set(size);
         imp.cover.set_size(size);
-        imp.cover.set_url(artwork.unwrap_or_default());
         if circular {
             imp.cover.add_css_class("circular");
             imp.title.set_justify(gtk::Justification::Center);
@@ -75,14 +68,31 @@ impl Tile {
             imp.title.set_xalign(0.0);
             imp.subtitle.set_xalign(0.0);
         }
+        for label in [&imp.title, &imp.subtitle] {
+            label.set_max_width_chars(1);
+            label.set_width_request(size);
+        }
+        tile
+    }
+
+    pub fn new(
+        size: i32,
+        circular: bool,
+        title: &str,
+        subtitle: &str,
+        artwork: Option<&str>,
+    ) -> Self {
+        let tile = Self::empty(size, circular);
+        tile.set_content(title, subtitle, artwork);
+        tile
+    }
+
+    pub fn set_content(&self, title: &str, subtitle: &str, artwork: Option<&str>) {
+        let imp = self.imp();
+        imp.cover.set_url(artwork.unwrap_or_default());
         imp.title.set_label(title);
-        imp.title.set_max_width_chars(1);
-        imp.title.set_width_request(size);
         imp.subtitle.set_label(subtitle);
         imp.subtitle.set_visible(!subtitle.is_empty());
-        imp.subtitle.set_max_width_chars(1);
-        imp.subtitle.set_width_request(size);
-        tile.set_tooltip_text(Some(title));
-        tile
+        self.set_tooltip_text(Some(title));
     }
 }

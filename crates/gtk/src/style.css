@@ -52,3 +52,12 @@ cover.circular {
 button.mode-on {
   color: var(--accent-color);
 }
+
+gridview.album-grid {
+  padding: 12px;
+}
+
+gridview.album-grid > child {
+  padding: 6px;
+  border-radius: 12px;
+}

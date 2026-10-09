@@ -1,0 +1,225 @@
+use std::cell::{Cell, OnceCell, RefCell};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use applemusicd_client::Client;
+use applemusicd_client::proto::{Artist, PageParams, Playlist};
+use gtk::glib;
+
+use crate::application::Application;
+use crate::artist_page::ArtistView;
+use crate::cover::Cover;
+use crate::library::{Loader, Status};
+use crate::model::Item;
+use crate::playlist_view::PlaylistView;
+use crate::status_stack::StatusStack;
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Kind {
+    #[default]
+    Artists,
+    Playlists,
+}
+
+fn artist_item(a: &Artist) -> Item {
+    Item::new(&a.id, "", &a.name, "", a.artwork_url.as_deref())
+}
+
+fn playlist_item(p: &Playlist) -> Item {
+    Item::new(
+        &p.id,
+        "",
+        &p.name,
+        p.description.as_deref().unwrap_or_default(),
+        p.artwork_url.as_deref(),
+    )
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(glib::Properties, Default)]
+    #[properties(wrapper_type = super::LibrarySplit)]
+    pub struct LibrarySplit {
+        #[property(get, set = Self::set_kind_name, construct_only, name = "kind", type = String)]
+        pub kind_name: RefCell<String>,
+        pub kind: Cell<Kind>,
+        pub loader: Loader,
+        pub status: OnceCell<StatusStack>,
+        pub split: OnceCell<adw::OverlaySplitView>,
+        pub artist_view: OnceCell<ArtistView>,
+        pub playlist_view: OnceCell<PlaylistView>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for LibrarySplit {
+        const NAME: &'static str = "AmLibrarySplit";
+        type Type = super::LibrarySplit;
+        type ParentType = adw::Bin;
+    }
+
+    impl LibrarySplit {
+        fn set_kind_name(&self, name: String) {
+            self.kind.set(if name == "playlists" {
+                Kind::Playlists
+            } else {
+                Kind::Artists
+            });
+            self.kind_name.replace(name);
+        }
+    }
+
+    #[glib::derived_properties]
+    impl ObjectImpl for LibrarySplit {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().setup();
+        }
+    }
+
+    impl WidgetImpl for LibrarySplit {
+        fn map(&self) {
+            self.parent_map();
+            self.obj().load(false);
+        }
+    }
+
+    impl BinImpl for LibrarySplit {}
+}
+
+glib::wrapper! {
+    pub struct LibrarySplit(ObjectSubclass<imp::LibrarySplit>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl LibrarySplit {
+    pub fn split(&self) -> adw::OverlaySplitView {
+        self.imp().split.get().unwrap().clone()
+    }
+
+    fn setup(&self) {
+        let imp = self.imp();
+        let kind = imp.kind.get();
+        let store = imp.loader.store.clone();
+
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            let cover = Cover::default();
+            cover.set_size(32);
+            if kind == Kind::Artists {
+                cover.add_css_class("circular");
+            }
+            let label = gtk::Label::new(None);
+            label.set_xalign(0.0);
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            row.append(&cover);
+            row.append(&label);
+            item.set_child(Some(&row));
+        });
+        factory.connect_bind(|_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            let data = item.item().and_downcast::<Item>().unwrap();
+            let row = item.child().unwrap();
+            let cover = row.first_child().and_downcast::<Cover>().unwrap();
+            let label = row.last_child().and_downcast::<gtk::Label>().unwrap();
+            cover.set_url(data.artwork_url());
+            label.set_label(&data.title());
+        });
+        let selection = gtk::SingleSelection::new(Some(store));
+        let list = gtk::ListView::new(Some(selection.clone()), Some(factory));
+        list.add_css_class("navigation-sidebar");
+        let sidebar = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&list)
+            .build();
+
+        let content: gtk::Widget = match kind {
+            Kind::Artists => {
+                let view = ArtistView::default();
+                let _ = imp.artist_view.set(view.clone());
+                view.upcast()
+            }
+            Kind::Playlists => {
+                let view = PlaylistView::default();
+                let _ = imp.playlist_view.set(view.clone());
+                view.upcast()
+            }
+        };
+        let split = adw::OverlaySplitView::builder()
+            .sidebar(&sidebar)
+            .content(&content)
+            .min_sidebar_width(220.0)
+            .max_sidebar_width(300.0)
+            .build();
+        let _ = imp.split.set(split.clone());
+
+        let this = self.downgrade();
+        selection.connect_selected_item_notify(move |sel| {
+            let (Some(this), Some(item)) =
+                (this.upgrade(), sel.selected_item().and_downcast::<Item>())
+            else {
+                return;
+            };
+            let imp = this.imp();
+            if let Some(v) = imp.artist_view.get() {
+                v.load(&item.id());
+            }
+            if let Some(v) = imp.playlist_view.get() {
+                v.load(&item.id());
+            }
+            if imp.split.get().unwrap().is_collapsed() {
+                imp.split.get().unwrap().set_show_sidebar(false);
+            }
+        });
+
+        let (icon, empty) = match kind {
+            Kind::Artists => ("avatar-default-symbolic", "No Artists in Your Library"),
+            Kind::Playlists => ("view-list-bullet-symbolic", "No Playlists in Your Library"),
+        };
+        let status = StatusStack::new(&split, icon, empty);
+        self.set_child(Some(&status.stack));
+        let _ = imp.status.set(status);
+
+        let this = self.downgrade();
+        Application::default()
+            .player()
+            .connect_connected_notify(move |p| {
+                let Some(this) = this.upgrade() else { return };
+                this.imp().loader.invalidate();
+                if p.connected() && this.is_mapped() {
+                    this.load(true);
+                }
+            });
+    }
+
+    fn load(&self, force: bool) {
+        let this = self.downgrade();
+        let status = move |s: Status| {
+            if let Some(this) = this.upgrade() {
+                this.imp().status.get().unwrap().set(s);
+            }
+        };
+        let loader = &self.imp().loader;
+        match self.imp().kind.get() {
+            Kind::Artists => {
+                let fetch = |c: Client, p: PageParams| async move { c.library_artists(p).await };
+                if force {
+                    loader.reload(fetch, artist_item, status);
+                } else {
+                    loader.ensure_started(fetch, artist_item, status);
+                }
+            }
+            Kind::Playlists => {
+                let fetch = |c: Client, p: PageParams| async move { c.library_playlists(p).await };
+                if force {
+                    loader.reload(fetch, playlist_item, status);
+                } else {
+                    loader.ensure_started(fetch, playlist_item, status);
+                }
+            }
+        }
+    }
+}
