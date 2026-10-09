@@ -5,3 +5,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+applemusicd-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-net.workspace = true
+async-channel.workspace = true
+async-lock.workspace = true
+futures-lite.workspace = true
+
+[dev-dependencies]
+async-channel.workspace = true
+futures-lite.workspace = true
