@@ -3,6 +3,7 @@ const { LibraryDb } = require("./db");
 const { LibrarySync } = require("./sync");
 const { parseUri } = require("../core/uri");
 const { RpcError, codes } = require("../core/errors");
+const { sleep } = require("../core/util");
 
 const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album", "artist", "library-artist"]);
 const LIBRARY_KINDS = new Set(["song", "library-song", "album", "library-album"]);
@@ -10,7 +11,6 @@ const PENDING_MS = 5 * 60_000;
 const RESYNC_DELAY_MS = 5_000;
 const LOOKUP_TRIES = 4;
 const LOOKUP_WAIT_MS = 1_500;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class MirrorLibrary extends EventEmitter {
   constructor({ db = new LibraryDb(), live, write, log = () => {}, now = Date.now, delay, resyncDelay = RESYNC_DELAY_MS }) {

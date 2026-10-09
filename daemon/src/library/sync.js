@@ -1,6 +1,8 @@
 const { EventEmitter } = require("node:events");
 const { createHash } = require("node:crypto");
 const { codes } = require("../core/errors");
+const { sleep, pool } = require("../core/util");
+const { songRecord, albumRecord, artistRecord, playlistRecord } = require("../apple/library-map");
 
 const PAGE = 100;
 const CONCURRENCY = 4;
@@ -10,71 +12,6 @@ const FULL_INTERVAL_MS = 6 * 60 * 60_000;
 const TOP = 25;
 const KINDS = ["songs", "albums", "artists", "playlists"];
 const PIN_MS = 5 * 60_000;
-
-const rel = (item, name) => item.relationships?.[name]?.data?.[0] ?? null;
-const bool = (v) => (typeof v === "boolean" ? v : null);
-
-function songRecord(item, rank) {
-  const a = item.attributes ?? {};
-  const catalogId = a.playParams?.catalogId ?? null;
-  if (!a.playParams) return null;
-  return {
-    library_id: item.id,
-    catalog_id: catalogId,
-    title: a.name ?? item.id,
-    artist: a.artistName ?? "",
-    album: a.albumName ?? null,
-    library_album_id: rel(item, "albums")?.id ?? null,
-    library_artist_id: rel(item, "artists")?.id ?? null,
-    duration_ms: a.durationInMillis ?? null,
-    artwork_url: a.artwork?.url ?? null,
-    explicit: a.contentRating === "explicit",
-    track_number: a.trackNumber ?? null,
-    disc_number: a.discNumber ?? null,
-    favourite: bool(a.inFavorites),
-    added_rank: rank,
-  };
-}
-
-function albumRecord(item) {
-  const a = item.attributes ?? {};
-  const catalog = rel(item, "catalog");
-  return {
-    library_id: item.id,
-    catalog_id: catalog?.id ?? null,
-    title: a.name ?? item.id,
-    artist: a.artistName ?? "",
-    library_artist_id: rel(item, "artists")?.id ?? null,
-    artwork_url: a.artwork?.url ?? null,
-    release_date: a.releaseDate ?? null,
-    track_count: a.trackCount ?? null,
-    explicit: a.contentRating === "explicit",
-    favourite: bool(a.inFavorites),
-    date_added: a.dateAdded ?? null,
-  };
-}
-
-function artistRecord(item) {
-  const a = item.attributes ?? {};
-  const catalog = rel(item, "catalog");
-  return {
-    library_id: item.id,
-    catalog_id: catalog?.id ?? null,
-    name: a.name ?? catalog?.attributes?.name ?? item.id,
-    artwork_url: catalog?.attributes?.artwork?.url ?? null,
-    favourite: bool(a.inFavorites),
-  };
-}
-
-function playlistRecord(item) {
-  const a = item.attributes ?? {};
-  return {
-    library_id: item.id,
-    name: a.name ?? item.id,
-    description: a.description?.standard ?? a.description?.short ?? null,
-    artwork_url: a.artwork?.url ?? null,
-  };
-}
 
 const SOURCES = {
   songs: {
@@ -110,22 +47,6 @@ const SOURCES = {
 };
 
 class IncompleteError extends Error {}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function pool(tasks, n) {
-  const results = new Array(tasks.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(n, tasks.length) }, async () => {
-      while (next < tasks.length) {
-        const i = next++;
-        results[i] = await tasks[i]();
-      }
-    }),
-  );
-  return results;
-}
 
 class LibrarySync extends EventEmitter {
   constructor({ db, get, log = () => {}, now = Date.now, delay = sleep, concurrency = CONCURRENCY }) {
@@ -359,4 +280,4 @@ class LibrarySync extends EventEmitter {
   }
 }
 
-module.exports = { LibrarySync, KINDS, songRecord, albumRecord, artistRecord, playlistRecord, IncompleteError };
+module.exports = { LibrarySync, KINDS, IncompleteError };

@@ -1,5 +1,6 @@
-const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist, trackOrder } = require("./library-map");
+const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist } = require("./library-map");
 const { RpcError, codes, notFound } = require("../core/errors");
+const { pool, trackOrder } = require("../core/util");
 
 const DEFAULT_LIMIT = 50;
 const PAGE = 100;
@@ -45,8 +46,7 @@ class PageLibrary {
     if (total != null) {
       const offsets = [];
       for (let o = PAGE; o < Math.min(total, max); o += PAGE) offsets.push(o);
-      for (let i = 0; i < offsets.length; i += PARALLEL)
-        pages.push(...(await Promise.all(offsets.slice(i, i + PARALLEL).map((offset) => this.get(path, { ...query, offset, limit: PAGE })))));
+      pages.push(...(await pool(offsets.map((offset) => () => this.get(path, { ...query, offset, limit: PAGE })), PARALLEL)));
     } else {
       for (let offset = PAGE, body = first; body?.next && offset < max; offset += PAGE) {
         body = await this.get(path, { ...query, offset, limit: PAGE });

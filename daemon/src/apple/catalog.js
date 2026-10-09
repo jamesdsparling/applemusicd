@@ -2,7 +2,7 @@ const { appleHeaders } = require("./headers");
 const { uriOf } = require("../core/uri");
 const { Lru } = require("../core/lru");
 const { RpcError, codes, notFound } = require("../core/errors");
-const { sleep } = require("../core/util");
+const { sleep, trackOrder } = require("../core/util");
 
 const API = "https://api.music.apple.com/v1";
 const BATCH = 100;
@@ -74,10 +74,6 @@ function artistInfo(artist) {
 
 const playable = (song) => song.type === "songs" && song.attributes?.playParams != null;
 
-const trackOrder = (a, b) =>
-  (a.attributes?.discNumber ?? 1) - (b.attributes?.discNumber ?? 1) ||
-  (a.attributes?.trackNumber ?? 0) - (b.attributes?.trackNumber ?? 0);
-
 class CatalogResolver {
   constructor({ tokens, storefront, fetch = globalThis.fetch, log = () => {}, delay = sleep }) {
     this.tokens = tokens;
@@ -147,8 +143,8 @@ class CatalogResolver {
     const artistId = firstId(album, "artists");
     const tracks = (album.relationships?.tracks?.data ?? [])
       .filter(playable)
-      .sort(trackOrder)
-      .map((t) => songInfo(t, { albumId: id, artistId }));
+      .map((t) => songInfo(t, { albumId: id, artistId }))
+      .sort(trackOrder);
     for (const t of tracks) this.songs.set(t.catalog_id, t);
     const entry = { album: info, tracks };
     this.albums.set(id, entry);

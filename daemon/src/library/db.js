@@ -37,7 +37,7 @@ function sortKey(s, { article = false } = {}) {
   return k;
 }
 
-const bool = (v) => (v == null ? null : v === 1);
+const fromInt = (v) => (v == null ? null : v === 1);
 const int = (v) => (v == null ? null : v ? 1 : 0);
 
 const SONG_ORDER = {
@@ -69,7 +69,7 @@ function songRow(r) {
     explicit: r.explicit === 1,
     track_number: r.track_number,
     disc_number: r.disc_number,
-    favourite: bool(r.favourite),
+    favourite: fromInt(r.favourite),
     in_library: true,
   };
 }
@@ -86,7 +86,7 @@ function albumRow(r) {
     release_date: r.release_date,
     track_count: r.track_count,
     explicit: r.explicit === 1,
-    favourite: bool(r.favourite),
+    favourite: fromInt(r.favourite),
     date_added: r.date_added,
     in_library: true,
   };
@@ -99,7 +99,7 @@ function artistRow(r) {
     library_id: r.library_id,
     name: r.name,
     artwork_url: r.artwork_url,
-    favourite: bool(r.favourite),
+    favourite: fromInt(r.favourite),
   };
 }
 
