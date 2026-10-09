@@ -1,8 +1,13 @@
 (() => {
   const bridge = window.bridge;
   const TIME_EVENT_INTERVAL_MS = 1000;
+  const ARM_REMAINING_S = 10;
   let mk = null;
   let currentId = null;
+  let current = null;
+  let next = null;
+  let armed = null;
+  let arming = null;
   let endedFor = null;
   let lastTimeEvent = 0;
   let loadGen = 0;
@@ -19,7 +24,7 @@
   }
 
   function emitEnded() {
-    if (currentId == null || switching || endedFor === currentId) return;
+    if (currentId == null || switching || armed || endedFor === currentId) return;
     endedFor = currentId;
     emit("ended");
   }
@@ -39,11 +44,75 @@
         emit("state", { state: "loading" });
         break;
       case "ended":
+        emitEnded();
+        break;
       case "completed":
+        armed = null;
         emitEnded();
         break;
     }
   }
+
+  function dedupePreloads() {
+    const player = mk._services.mediaItemPlayback._currentPlayer;
+    const proto = player && Object.getPrototypeOf(player);
+    if (!proto?.preloadItem || proto.preloadItem.deduped) return;
+    const preloadItem = proto.preloadItem;
+    proto.preloadItem = function (item, options) {
+      if (this.preloading?.id === item.id) return this.preloading.promise;
+      const promise = preloadItem.call(this, item, options).finally(() => {
+        if (this.preloading?.promise === promise) this.preloading = null;
+      });
+      this.preloading = { id: item.id, promise };
+      return promise;
+    };
+    proto.preloadItem.deduped = true;
+  }
+
+  function maybeArm() {
+    if (!next || armed || arming || switching || current == null) return;
+    const duration = mk.currentPlaybackDuration;
+    if (!(duration > 0) || duration - mk.currentPlaybackTime > ARM_REMAINING_S) return;
+    const target = next;
+    const owner = current;
+    arming = (async () => {
+      dedupePreloads();
+      await mk.playLater({ song: target.play_id });
+      const index = mk.queue.length - 1;
+      const item = mk.queue.item(index);
+      if (current !== owner || !item) return;
+      armed = { ...target, index };
+      const playback = mk._services.mediaItemPlayback;
+      if (item.isPreparedToPlay) await playback._currentPlayer.preloadItem(item);
+      else await playback.prepareToPlay(item);
+    })()
+      .catch((e) => bridge.log("could not queue the next item:", e?.message ?? String(e)))
+      .finally(() => {
+        arming = null;
+        if (armed && armed.id !== next?.id) disarm();
+      });
+  }
+
+  function disarm() {
+    if (!armed || current == null) return;
+    bridge.log("next item changed after it was queued, reloading the current item");
+    const wasPlaying = mk.isPlaying;
+    const start_ms = ms(mk.currentPlaybackTime) ?? 0;
+    armed = null;
+    ops.load({ ...current, start_ms }).then(() => (wasPlaying ? null : ops.pause())).catch(() => {});
+  }
+
+  function onItemChange() {
+    if (!armed || switching || mk.nowPlayingItemIndex !== armed.index) return;
+    const from = currentId;
+    current = { id: armed.id, play_id: armed.play_id };
+    currentId = current.id;
+    armed = null;
+    endedFor = null;
+    bridge.event({ type: "advanced", item_id: from, next_id: currentId });
+  }
+
+  let ops;
 
   async function init() {
     const developerToken = await bridge.token();
@@ -63,20 +132,24 @@
 
     const names = Object.fromEntries(Object.entries(MusicKit.PlaybackStates).map(([k, v]) => [v, k]));
     mk.addEventListener("playbackStateDidChange", (e) => onState(names[e.state]));
+    mk.addEventListener("nowPlayingItemDidChange", onItemChange);
     mk.addEventListener("playbackTimeDidChange", () => {
       const now = Date.now();
       if (now - lastTimeEvent < TIME_EVENT_INTERVAL_MS) return;
+      maybeArm();
       lastTimeEvent = now;
       emit("time", { position_ms: ms(mk.currentPlaybackTime), duration_ms: ms(mk.currentPlaybackDuration) || null });
     });
     mk.addEventListener("mediaPlaybackError", (e) => emit("error", { message: e?.message ?? e?.errorCode ?? String(e) }));
 
-    const ops = {
+    ops = {
       load({ id, play_id, start_ms }) {
         const gen = ++loadGen;
         const run = loadChain.then(async () => {
           if (gen !== loadGen) return;
           currentId = id;
+          current = { id, play_id };
+          armed = null;
           endedFor = null;
           switching = true;
           try {
@@ -99,9 +172,16 @@
         pausedGen = loadGen;
         return mk.pause();
       },
+      next(args) {
+        next = args?.id != null ? { id: args.id, play_id: args.play_id } : null;
+        if (armed && !arming && armed.id !== next?.id) disarm();
+        else maybeArm();
+      },
       async stop() {
         loadGen++;
         currentId = null;
+        current = null;
+        armed = null;
         await loadChain;
         await mk.stop();
       },

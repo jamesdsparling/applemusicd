@@ -399,3 +399,61 @@ test("an engine reset while stopped changes nothing", async () => {
   assert.equal(ctx.player.status().state, "stopped");
   assert.deepEqual(ctx.events, []);
 });
+
+const nextId = (ctx) => ctx.engine.next?.id ?? null;
+
+test("a gapless transition moves to the next item without loading it", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2, 3);
+  await ctx.player.play();
+  await flush();
+  assert.equal(nextId(ctx), 2);
+  ctx.engine.finish();
+  const s = ctx.player.status();
+  assert.equal(s.current_id, 2);
+  assert.equal(s.state, "playing");
+  assert.equal(s.position_ms, 0);
+  assert.deepEqual(ctx.engine.calls.filter((c) => c[0] === "load"), [["load", 1]]);
+  assert.equal(nextId(ctx), 3);
+});
+
+test("the engine's next item follows queue edits, repeat modes and stopping", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2, 3);
+  assert.equal(nextId(ctx), null);
+  await ctx.player.play();
+  assert.equal(nextId(ctx), 2);
+  ctx.player.move({ id: 3, to: 1 });
+  assert.equal(nextId(ctx), 3);
+  await ctx.player.remove({ ids: [3] });
+  assert.equal(nextId(ctx), 2);
+  await ctx.player.setMode({ repeat: "one" });
+  assert.equal(nextId(ctx), null);
+  await ctx.player.setMode({ repeat: "all" });
+  await ctx.player.play({ id: 2 });
+  assert.equal(nextId(ctx), 1);
+  await ctx.player.stop();
+  assert.equal(nextId(ctx), null);
+});
+
+test("an advance to an item no longer in the queue plays the following one", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2, 3);
+  await ctx.player.play();
+  await flush();
+  await ctx.player.remove({ ids: [2] });
+  ctx.engine.emit("advanced", { item_id: 1, next_id: 2 });
+  assert.equal(ctx.player.status().current_id, 3);
+  assert.deepEqual(ctx.engine.calls.filter((c) => c[0] === "load"), [["load", 1], ["load", 3]]);
+});
+
+test("the next item is sent again after the engine page resets", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  await flush();
+  ctx.engine.next = null;
+  ctx.engine.emit("reset", { reason: "crashed" });
+  await ctx.player.play();
+  assert.equal(nextId(ctx), 2);
+});

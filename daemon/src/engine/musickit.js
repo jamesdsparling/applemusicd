@@ -126,6 +126,7 @@ class MusicKitEngine extends EventEmitter {
         const { type, ...rest } = ev;
         if (type === "state") this.playing = rest.state === "playing" || rest.state === "loading";
         if (type === "ended" || type === "error") this.playing = false;
+        if (type === "advanced") this.playing = true;
         this.emit(type, rest);
       }),
     );
@@ -230,6 +231,11 @@ class MusicKitEngine extends EventEmitter {
     if (this.tokenExpiring()) await this.reload("developer token expiring", { reset: false });
     this.playing = true;
     return this.command("load", { id: item.id, play_id: item.catalog_id ?? item.library_id, start_ms: startMs });
+  }
+
+  setNext(item) {
+    if (item && this.tokenExpiring()) item = null;
+    return this.command("next", item ? { id: item.id, play_id: item.catalog_id ?? item.library_id } : {});
   }
 
   play() {

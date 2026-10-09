@@ -81,6 +81,7 @@ class FakeEngine extends EventEmitter {
     this.playing = false;
     this.volume = 1;
     this.timer = null;
+    this.next = null;
   }
 
   record(...call) {
@@ -119,6 +120,10 @@ class FakeEngine extends EventEmitter {
     this.wantPlay = false;
   }
 
+  async setNext(item) {
+    this.next = item;
+  }
+
   async stop() {
     this.record("stop");
     this.playing = false;
@@ -137,7 +142,17 @@ class FakeEngine extends EventEmitter {
   }
 
   finish() {
-    if (this.item) this.emit("ended", { item_id: this.item.id });
+    if (!this.item) return;
+    const { id } = this.item;
+    if (!this.next) {
+      this.playing = false;
+      this.emit("ended", { item_id: id });
+      return;
+    }
+    this.item = this.next;
+    this.next = null;
+    this.position = 0;
+    this.emit("advanced", { item_id: id, next_id: this.item.id });
   }
 
   startClock() {
@@ -147,8 +162,7 @@ class FakeEngine extends EventEmitter {
       this.position += this.tickMs;
       const duration = this.item.duration_ms;
       if (duration != null && this.position >= duration) {
-        this.playing = false;
-        this.emit("ended", { item_id: this.item.id });
+        this.finish();
         return;
       }
       this.emit("time", { item_id: this.item.id, position_ms: this.position });

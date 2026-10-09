@@ -26,10 +26,12 @@ class Player extends EventEmitter {
     this.error = null;
     this.lastNotified = null;
     this.resumeAt = null;
+    this.nextId = null;
 
     engine.on("state", (e) => this.onEngineState(e));
     engine.on("time", (e) => this.onEngineTime(e));
     engine.on("ended", (e) => this.onEngineEnded(e));
+    engine.on("advanced", (e) => this.onEngineAdvanced(e));
     engine.on("error", (e) => this.onEngineError(e));
     engine.on("reset", (e) => this.onEngineReset(e));
   }
@@ -88,6 +90,7 @@ class Player extends EventEmitter {
       if (k in patch) this[k] = patch[k];
     this.updatedAt = this.now();
     const key = JSON.stringify([this.state, this.currentId, this.durationMs, this.volume, this.error, this.repeat, this.shuffle]);
+    this.syncNext();
     if (!force && key === this.lastNotified) return;
     this.lastNotified = key;
     this.notify("player.changed", this.status());
@@ -95,6 +98,17 @@ class Player extends EventEmitter {
 
   queueChanged() {
     this.notify("queue.changed", { version: this.queue.version });
+    this.syncNext();
+  }
+
+  syncNext() {
+    const item = this.isActive() && this.repeat !== "one" ? this.following({ wrap: true }) : undefined;
+    const id = item?.id ?? null;
+    if (id === this.nextId || !this.engine.setNext) return;
+    this.nextId = id;
+    this.engine.setNext(item ?? null).catch((e) => {
+      if (!e?.reset) this.log("could not queue the next item", e.message ?? String(e));
+    });
   }
 
   async startItem(item, { clearError = true, startMs = 0 } = {}) {
@@ -317,6 +331,7 @@ class Player extends EventEmitter {
   }
 
   onEngineReset({ reason }) {
+    this.nextId = null;
     if (!this.isActive()) return;
     this.log("engine reset while active:", reason);
     const position = this.currentPosition();
@@ -351,6 +366,17 @@ class Player extends EventEmitter {
     const current = this.queue.get(this.currentId);
     if (this.repeat === "one" && current) this.startItem(current);
     else this.advance();
+  }
+
+  onEngineAdvanced({ item_id, next_id }) {
+    if (item_id !== this.currentId) return;
+    const item = this.queue.get(next_id);
+    if (!item) return this.advance();
+    this.resumeAt = null;
+    this.update(
+      { state: "playing", currentId: item.id, positionMs: 0, durationMs: item.duration_ms ?? null, error: null },
+      { force: true },
+    );
   }
 
   onEngineError({ item_id, message }) {
