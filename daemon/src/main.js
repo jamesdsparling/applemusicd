@@ -10,6 +10,10 @@ const { startDaemon, log } = require("./daemon");
 app.setPath("userData", path.join(__dirname, "..", ".state"));
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("ozone-platform-hint", "auto");
+if (process.env.APPLEMUSICD_DEBUG_PORT) {
+  app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
+  app.commandLine.appendSwitch("remote-debugging-port", process.env.APPLEMUSICD_DEBUG_PORT);
+}
 
 if (!app.requestSingleInstanceLock()) {
   log("applemusicd is already running");

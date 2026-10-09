@@ -1,0 +1,38 @@
+# Apple Music API findings
+
+Observed against a real library through `MusicKit.getInstance().api.music()` in the engine page
+(run the daemon with `APPLEMUSICD_DEBUG_PORT=9333` to evaluate code there over DevTools), and
+cross-checked against Cider 2.
+
+## Developer token
+
+MusicKit JS v3 exposes `developerToken` as a read-only getter; a configured instance cannot take
+a new token. The daemon reloads the engine page before the token expires instead.
+
+## Library albums `/v1/me/library/albums`
+
+- `extend=inFavorites,dateAdded` adds `inFavorites` (explicit album favourite) and `dateAdded`.
+- `filter[inFavorites]=true` returns only favourited albums.
+- `sort` accepts `name`, `-name`, `dateAdded`, `-dateAdded`; `artistName` is rejected.
+- `include=catalog` adds the catalog album relationship.
+
+## Library songs `/v1/me/library/songs`
+
+- `extend=inFavorites` works; `extend=dateAdded` does not add a date, but `sort=-dateAdded`
+  orders by it, so the position in that listing is the only date-added signal.
+- `playParams.catalogId` is missing for uploaded or unmatched songs (177 of 3325 here). They still
+  play with `setQueue({ song: "i.…" })` using the library id.
+- Uploaded songs have signed, expiring artwork URLs rather than `{w}x{h}` templates.
+- `include=albums,artists,catalog` adds library album (`l.…`), library artist (`r.…`) and catalog ids.
+
+## Favourites
+
+- Add: `POST /v1/me/favorites?ids[albums]=…` (also `ids[songs]`, `ids[artists]`, …).
+- Remove: `DELETE /v1/me/favorites?ids[albums]=…`.
+- Read: `inFavorites` attribute on library and catalog resources when extended.
+
+## Sync
+
+There is no incremental change feed. Cider re-lists the whole library with parallel 100-item pages,
+treats an empty page against a non-zero `meta.total` as a dropped (429) page, and keeps the result
+in IndexedDB. A sequential 100-item walk of 3325 songs took about 34 s.
