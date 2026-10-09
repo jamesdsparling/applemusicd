@@ -67,7 +67,7 @@
     mk.addEventListener("mediaPlaybackError", (e) => emit("error", { message: e?.message ?? e?.errorCode ?? String(e) }));
 
     const ops = {
-      load({ id, catalog_id }) {
+      load({ id, catalog_id, start_ms }) {
         const gen = ++loadGen;
         const run = loadChain.then(async () => {
           if (gen !== loadGen) return;
@@ -81,6 +81,7 @@
           }
           if (gen !== loadGen || pausedGen === gen) return;
           await mk.play();
+          if (start_ms > 0 && gen === loadGen) await mk.seekToTime(start_ms / 1000);
         });
         loadChain = run.catch(() => {});
         return run;

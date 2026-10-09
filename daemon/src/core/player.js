@@ -25,11 +25,13 @@ class Player extends EventEmitter {
     this.volume = 100;
     this.error = null;
     this.lastNotified = null;
+    this.resumeAt = null;
 
     engine.on("state", (e) => this.onEngineState(e));
     engine.on("time", (e) => this.onEngineTime(e));
     engine.on("ended", (e) => this.onEngineEnded(e));
     engine.on("error", (e) => this.onEngineError(e));
+    engine.on("reset", (e) => this.onEngineReset(e));
   }
 
   notify(method, params) {
@@ -85,23 +87,25 @@ class Player extends EventEmitter {
     this.notify("queue.changed", { version: this.queue.version });
   }
 
-  async startItem(item, { clearError = true } = {}) {
+  async startItem(item, { clearError = true, startMs = 0 } = {}) {
+    this.resumeAt = null;
     this.update(
       {
         state: "loading",
         currentId: item.id,
-        positionMs: 0,
+        positionMs: startMs,
         durationMs: item.duration_ms ?? null,
         ...(clearError ? { error: null } : {}),
       },
       { force: true },
     );
     this.engine
-      .load(item)
+      .load(item, { startMs })
       .catch((e) => this.onEngineError({ item_id: item.id, message: e.message ?? String(e) }));
   }
 
   stopAt(currentId) {
+    this.resumeAt = null;
     return this.update({ state: "stopped", currentId, positionMs: 0, durationMs: null }, { force: true });
   }
 
@@ -184,6 +188,9 @@ class Player extends EventEmitter {
       const item = this.queue.get(id);
       if (!item) throw notFound(`no queue item ${id}`);
       await this.startItem(item);
+    } else if (this.state === "paused" && this.resumeAt != null) {
+      const item = this.queue.get(this.currentId);
+      if (item) await this.startItem(item, { startMs: this.resumeAt });
     } else if (this.state === "paused") {
       await this.engine.play();
       this.update({ state: "playing" });
@@ -283,7 +290,8 @@ class Player extends EventEmitter {
     let target = "position_ms" in params ? params.position_ms : this.currentPosition() + params.offset_ms;
     target = Math.max(0, target);
     if (this.durationMs != null) target = Math.min(target, this.durationMs);
-    await this.engine.seek(target);
+    if (this.resumeAt != null) this.resumeAt = target;
+    else await this.engine.seek(target);
     return this.update({ positionMs: target }, { force: true });
   }
 
@@ -295,8 +303,17 @@ class Player extends EventEmitter {
     return s;
   }
 
+  onEngineReset({ reason }) {
+    if (!this.isActive()) return;
+    this.log("engine reset while active:", reason);
+    const position = this.currentPosition();
+    this.update({ state: "paused", positionMs: position }, { force: true });
+    this.resumeAt = position;
+  }
+
   onEngineState({ item_id, state, position_ms, duration_ms }) {
     if (item_id !== this.currentId) return;
+    if (state === "playing") this.resumeAt = null;
     const patch = { state };
     if (position_ms != null) patch.positionMs = position_ms;
     if (duration_ms != null) patch.durationMs = duration_ms;

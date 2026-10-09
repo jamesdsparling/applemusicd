@@ -345,3 +345,33 @@ test("queue.set with shuffle on starts at the chosen item and shuffles the rest"
   await ctx.player.setMode({ shuffle: false });
   assert.deepEqual(order(ctx), ["1", "2", "3"]);
 });
+
+test("an engine reset pauses at the current position and play reloads from there", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1, 2);
+  await ctx.player.play();
+  await flush();
+  ctx.clock.advance(42_000);
+  ctx.engine.emit("reset", { reason: "page crashed" });
+  const s = ctx.player.status();
+  assert.equal(s.state, "paused");
+  assert.equal(s.position_ms, 42_000);
+  assert.equal(s.current_id, 1);
+  await ctx.player.seek({ position_ms: 50_000 });
+  assert.ok(!ctx.engine.calls.some((c) => c[0] === "seek"));
+  const resumed = await ctx.player.play();
+  assert.equal(resumed.state, "loading");
+  assert.equal(resumed.position_ms, 50_000);
+  assert.deepEqual(ctx.engine.loads.at(-1), [1, 50_000]);
+  await flush();
+  assert.equal(ctx.player.status().state, "playing");
+});
+
+test("an engine reset while stopped changes nothing", async () => {
+  const ctx = setup();
+  await withSongs(ctx, 1);
+  ctx.events.length = 0;
+  ctx.engine.emit("reset", { reason: "token" });
+  assert.equal(ctx.player.status().state, "stopped");
+  assert.deepEqual(ctx.events, []);
+});

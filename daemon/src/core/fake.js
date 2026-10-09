@@ -117,6 +117,7 @@ class FakeEngine extends EventEmitter {
     this.tickMs = tickMs;
     this.failCatalogIds = new Set(failCatalogIds);
     this.calls = [];
+    this.loads = [];
     this.item = null;
     this.position = 0;
     this.playing = false;
@@ -128,10 +129,11 @@ class FakeEngine extends EventEmitter {
     this.calls.push(call);
   }
 
-  async load(item) {
+  async load(item, { startMs = 0 } = {}) {
     this.record("load", item.id);
+    this.loads.push([item.id, startMs]);
     this.item = item;
-    this.position = 0;
+    this.position = startMs;
     this.playing = false;
     this.wantPlay = true;
     const id = item.id;
@@ -142,7 +144,7 @@ class FakeEngine extends EventEmitter {
         return;
       }
       this.playing = true;
-      this.emit("state", { item_id: id, state: "playing", position_ms: 0, duration_ms: item.duration_ms });
+      this.emit("state", { item_id: id, state: "playing", position_ms: startMs, duration_ms: item.duration_ms });
     });
     this.startClock();
   }

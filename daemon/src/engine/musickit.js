@@ -3,25 +3,47 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { BrowserWindow, ipcMain } = require("electron");
+const { expiryOf } = require("../apple/token");
 
 const PAGE_PORT = 46819;
+const PAGE_URL = `http://127.0.0.1:${PAGE_PORT}/`;
 const COMMAND_TIMEOUT_MS = 30_000;
+const TOKEN_RELOAD_MARGIN_S = Number(process.env.APPLEMUSICD_TOKEN_RELOAD_MARGIN_S ?? 3600);
+const IDLE_CHECK_MS = 5 * 60_000;
+const CRASH_WINDOW_MS = 5 * 60_000;
+const MAX_CRASHES = 3;
 const WEB_DIR = path.join(__dirname, "web");
 const FILES = { "/": ["index.html", "text/html"], "/engine.js": ["engine.js", "text/javascript"] };
 
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
 class MusicKitEngine extends EventEmitter {
-  constructor({ tokens, log = () => {} }) {
+  constructor({ tokens, log = () => {}, now = Date.now }) {
     super();
     this.tokens = tokens;
     this.log = log;
+    this.now = now;
     this.window = null;
     this.seq = 0;
     this.pending = new Map();
-    this.ready = new Promise((resolve, reject) => {
-      this.markReady = resolve;
-      this.markFailed = reject;
-    });
-    this.ready.catch(() => {});
+    this.pageTokenExpiry = null;
+    this.playing = false;
+    this.volume = null;
+    this.crashes = [];
+    this.reloading = null;
+    this.gate = deferred();
+  }
+
+  get ready() {
+    return this.gate.promise;
   }
 
   serve() {
@@ -62,15 +84,20 @@ class MusicKitEngine extends EventEmitter {
       }
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "allow" }));
-    win.webContents.on("render-process-gone", (_e, d) => {
-      this.log("engine page crashed", d.reason);
-      this.markFailed(new Error(`engine page crashed: ${d.reason}`));
-    });
+    win.webContents.on("render-process-gone", (_e, d) => this.onCrash(d.reason));
+    win.webContents.on("unresponsive", () => this.onCrash("unresponsive"));
 
     const fromWindow = (fn) => (e, ...a) => {
-      if (e.sender === win.webContents) fn(...a);
+      if (e.sender === win.webContents) return fn(...a);
     };
-    ipcMain.handle("engine:token", (e) => (e.sender === win.webContents ? this.tokens.get() : null));
+    ipcMain.handle(
+      "engine:token",
+      fromWindow(async () => {
+        const token = await this.tokens.get();
+        this.pageTokenExpiry = expiryOf(token);
+        return token;
+      }),
+    );
     ipcMain.on("engine:log", fromWindow((m) => this.log("page", m)));
     ipcMain.on("engine:show", fromWindow(() => win.show()));
     ipcMain.on("engine:hide", fromWindow(() => win.hide()));
@@ -78,20 +105,22 @@ class MusicKitEngine extends EventEmitter {
       "engine:ready",
       fromWindow((info) => {
         this.log("engine ready", JSON.stringify(info));
-        this.markReady(info);
+        this.onReady(info);
       }),
     );
     ipcMain.on(
       "engine:failed",
       fromWindow((msg) => {
         this.log("engine failed", msg);
-        this.markFailed(new Error(msg));
+        this.gate.reject(new Error(msg));
       }),
     );
     ipcMain.on(
       "engine:event",
       fromWindow((ev) => {
         const { type, ...rest } = ev;
+        if (type === "state") this.playing = rest.state === "playing" || rest.state === "loading";
+        if (type === "ended" || type === "error") this.playing = false;
         this.emit(type, rest);
       }),
     );
@@ -107,8 +136,70 @@ class MusicKitEngine extends EventEmitter {
       }),
     );
 
-    await win.loadURL(`http://127.0.0.1:${PAGE_PORT}/`);
+    this.idleTimer = setInterval(() => {
+      if (!this.playing && this.tokenExpiring()) this.reload("developer token expiring").catch(() => {});
+    }, IDLE_CHECK_MS);
+    this.idleTimer.unref?.();
+
+    await win.loadURL(PAGE_URL);
     return this.ready;
+  }
+
+  async onReady(info) {
+    this.gate.resolve(info);
+    if (this.volume != null) {
+      try {
+        await this.command("volume", { volume: this.volume });
+      } catch (e) {
+        this.log("could not restore volume after reload", e.message);
+      }
+    }
+  }
+
+  tokenExpiring() {
+    return this.pageTokenExpiry != null && this.pageTokenExpiry - this.now() / 1000 < TOKEN_RELOAD_MARGIN_S;
+  }
+
+  rejectPending(reason) {
+    for (const [seq, p] of this.pending) {
+      clearTimeout(p.timer);
+      p.reject(new Error(reason));
+      this.pending.delete(seq);
+    }
+  }
+
+  reload(reason, { reset = true } = {}) {
+    if (this.reloading) return this.reloading;
+    this.log("reloading engine page:", reason);
+    this.playing = false;
+    this.gate = deferred();
+    this.rejectPending(`engine page reloading: ${reason}`);
+    this.reloading = (async () => {
+      try {
+        await this.window.loadURL(PAGE_URL);
+        await this.ready;
+        if (reset) this.emit("reset", { reason });
+      } finally {
+        this.reloading = null;
+      }
+    })();
+    return this.reloading;
+  }
+
+  onCrash(reason) {
+    if (this.quitting) return;
+    const now = this.now();
+    this.crashes = this.crashes.filter((t) => now - t < CRASH_WINDOW_MS);
+    this.crashes.push(now);
+    this.log("engine page failed:", reason);
+    if (this.crashes.length > MAX_CRASHES) {
+      const err = new Error(`engine page keeps failing (${reason})`);
+      this.gate.reject(err);
+      this.rejectPending(err.message);
+      this.emit("reset", { reason });
+      return;
+    }
+    this.reload(`page ${reason}`).catch((e) => this.log("engine reload failed:", e.message));
   }
 
   async command(op, args) {
@@ -124,8 +215,10 @@ class MusicKitEngine extends EventEmitter {
     });
   }
 
-  load(item) {
-    return this.command("load", { id: item.id, catalog_id: item.catalog_id });
+  async load(item, { startMs = 0 } = {}) {
+    if (this.tokenExpiring()) await this.reload("developer token expiring", { reset: false });
+    this.playing = true;
+    return this.command("load", { id: item.id, catalog_id: item.catalog_id, start_ms: startMs });
   }
 
   play() {
@@ -145,6 +238,7 @@ class MusicKitEngine extends EventEmitter {
   }
 
   setVolume(volume) {
+    this.volume = volume;
     return this.command("volume", { volume });
   }
 
@@ -154,6 +248,7 @@ class MusicKitEngine extends EventEmitter {
 
   close() {
     this.quitting = true;
+    clearInterval(this.idleTimer);
     this.server?.close();
     this.window?.destroy();
   }
