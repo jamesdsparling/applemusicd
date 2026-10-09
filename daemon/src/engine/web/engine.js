@@ -49,6 +49,11 @@
     const developerToken = await bridge.token();
     mk = await MusicKit.configure({ developerToken, app: { name: "applemusicd", build: "0.0.1" } });
     mk.autoplayEnabled = false;
+    const pinBitrate = () => {
+      if (mk.bitrate !== MusicKit.PlaybackBitrate.HIGH) mk.bitrate = MusicKit.PlaybackBitrate.HIGH;
+    };
+    pinBitrate();
+    mk.addEventListener("playbackBitrateDidChange", pinBitrate);
     if (!mk.isAuthorized) {
       bridge.log("not authorized, showing login");
       bridge.show();
@@ -134,7 +139,7 @@
       }
     });
 
-    bridge.ready({ storefront: mk.storefrontId, musickit: MusicKit.version });
+    bridge.ready({ storefront: mk.storefrontId, musickit: MusicKit.version, bitrate: mk.bitrate });
   }
 
   const start = () => init().catch((e) => bridge.failed(e));

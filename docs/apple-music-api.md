@@ -9,6 +9,13 @@ cross-checked against Cider 2.
 MusicKit JS v3 exposes `developerToken` as a read-only getter; a configured instance cannot take
 a new token. The daemon reloads the engine page before the token expires instead.
 
+## Stream quality
+
+MusicKit picks the bitrate from `navigator.connection.downlink`, which reads about 0.05 Mbps in the hidden
+Electron window, so it falls back to `PlaybackBitrate.STANDARD` (64 kbps, `*.rmsl.aac.wa.mp4` segments).
+The engine pins `mk.bitrate = PlaybackBitrate.HIGH` (256 kbps AAC, `*.rmhq.aac.wa.mp4`) and re-applies it on
+`playbackBitrateDidChange`.
+
 ## Library albums `/v1/me/library/albums`
 
 - `extend=inFavorites,dateAdded` adds `inFavorites` (explicit album favourite) and `dateAdded`.
