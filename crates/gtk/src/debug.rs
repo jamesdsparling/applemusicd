@@ -21,6 +21,19 @@ pub fn install(window: &crate::window::Window) {
         }
     });
     window.add_action(&tree);
+    let pane = gtk::gio::SimpleAction::new("debug-pane", None);
+    let w = window.downgrade();
+    pane.connect_activate(move |_, _| {
+        let Some(w) = w.upgrade() else { return };
+        let Some(grid) = find_grid(w.upcast_ref()) else {
+            return;
+        };
+        eprint!("{}", grid.debug_pane());
+        glib::timeout_add_local_once(Duration::from_millis(600), move || {
+            eprint!("{}", grid.debug_pane());
+        });
+    });
+    window.add_action(&pane);
 }
 
 fn frame_log(window: &gtk::Widget) {
@@ -133,4 +146,20 @@ pub fn tree_report(root: &gtk::Widget) -> String {
     let mut out = line("[tree] window", root);
     stacks(root, 1, &mut out);
     out
+}
+
+fn find_grid(widget: &gtk::Widget) -> Option<crate::library_grid::LibraryGrid> {
+    if let Some(g) = widget.downcast_ref::<crate::library_grid::LibraryGrid>()
+        && g.is_mapped()
+    {
+        return Some(g.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(w) = child {
+        if let Some(g) = find_grid(&w) {
+            return Some(g);
+        }
+        child = w.next_sibling();
+    }
+    None
 }

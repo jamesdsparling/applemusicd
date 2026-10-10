@@ -21,10 +21,8 @@ const PANE_FRACTION: f64 = 0.5;
 const PANE_MIN: f64 = 420.0;
 const PANE_MAX: f64 = 680.0;
 
-fn is_narrow(width: i32) -> bool {
-    let pane = (width as f64 * PANE_FRACTION).clamp(PANE_MIN, PANE_MAX);
-    (width as f64 - pane) < (MIN_COLUMNS * TILE_CELL + GRID_PADDING) as f64
-}
+const GRID_MIN: i32 = MIN_COLUMNS * TILE_CELL + GRID_PADDING;
+const NARROW_BELOW: i32 = GRID_MIN + PANE_MAX as i32;
 const PLAY_WINDOW: u32 = 500;
 const SHUFFLE_LIMIT: u32 = 5000;
 
@@ -52,7 +50,7 @@ mod imp {
     impl ObjectSubclass for LibraryGrid {
         const NAME: &'static str = "AmLibraryGrid";
         type Type = super::LibraryGrid;
-        type ParentType = adw::Bin;
+        type ParentType = adw::BreakpointBin;
     }
 
     impl LibraryGrid {
@@ -73,14 +71,6 @@ mod imp {
     }
 
     impl WidgetImpl for LibraryGrid {
-        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
-            self.parent_size_allocate(width, height, baseline);
-            let narrow = is_narrow(width);
-            if narrow != self.narrow.get() {
-                self.obj().set_narrow(narrow);
-            }
-        }
-
         fn map(&self) {
             self.parent_map();
             let obj = self.obj();
@@ -88,12 +78,12 @@ mod imp {
         }
     }
 
-    impl BinImpl for LibraryGrid {}
+    impl BreakpointBinImpl for LibraryGrid {}
 }
 
 glib::wrapper! {
     pub struct LibraryGrid(ObjectSubclass<imp::LibraryGrid>)
-        @extends adw::Bin, gtk::Widget,
+        @extends adw::BreakpointBin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
@@ -224,6 +214,15 @@ impl LibraryGrid {
             }
         });
         self.set_child(Some(&split));
+        self.set_width_request(1);
+        self.set_height_request(1);
+        let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            (NARROW_BELOW - 1) as f64,
+            adw::LengthUnit::Px,
+        ));
+        breakpoint.add_setter(self, "narrow", Some(&true.to_value()));
+        self.add_breakpoint(breakpoint);
         settings().connect_changed(
             Some("album-pane"),
             glib::clone!(
@@ -310,6 +309,55 @@ impl LibraryGrid {
         );
     }
 
+    pub fn debug_pane(&self) -> String {
+        let imp = self.imp();
+        if imp.split.get().is_some_and(|s| !s.shows_sidebar())
+            && !self.narrow()
+            && let Some(uri) = imp
+                .model
+                .get()
+                .and_then(|m| m.item_at(0))
+                .and_downcast::<Item>()
+                .map(|i| i.uri())
+        {
+            self.open_album(&uri);
+        }
+        let mut grid = None;
+        let mut stack = vec![self.clone().upcast::<gtk::Widget>()];
+        while let Some(w) = stack.pop() {
+            if w.is::<gtk::GridView>() {
+                grid = Some(w);
+                break;
+            }
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                c = x.next_sibling();
+                stack.push(x);
+            }
+        }
+        let Some(grid) = grid else {
+            return String::new();
+        };
+        let mut ys = Vec::new();
+        let mut c = grid.first_child();
+        while let Some(x) = c {
+            if x.is_mapped() {
+                ys.push(x.compute_bounds(&grid).map(|b| b.y() as i32).unwrap_or(0));
+            }
+            c = x.next_sibling();
+        }
+        let first = ys.iter().min().copied().unwrap_or(0);
+        format!(
+            "[pane] window {} self {} grid {} narrow {} pane {} columns {}\n",
+            self.root().map(|r| r.width()).unwrap_or(0),
+            self.width(),
+            grid.width(),
+            self.narrow(),
+            imp.split.get().is_some_and(|s| s.shows_sidebar()),
+            ys.iter().filter(|y| **y == first).count()
+        )
+    }
+
     fn open_album(&self, uri: &str) {
         let imp = self.imp();
         imp.uri.replace(Some(uri.to_string()));
@@ -358,11 +406,7 @@ mod tests {
 
     #[test]
     fn pane_needs_room_for_four_columns() {
-        let grid = MIN_COLUMNS * TILE_CELL + GRID_PADDING;
-        let edge = (grid as f64 + PANE_MAX) as i32;
-        assert!(is_narrow(edge - 1));
-        assert!(!is_narrow(edge));
-        assert!(is_narrow(700));
-        assert!(!is_narrow(2000));
+        let pane = (NARROW_BELOW as f64 * PANE_FRACTION).clamp(PANE_MIN, PANE_MAX);
+        assert_eq!(NARROW_BELOW - pane as i32, GRID_MIN);
     }
 }
