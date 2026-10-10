@@ -36,7 +36,7 @@ PROMPT = (
 
 AUDIT_PROMPT = (
     "You are an unattended auditor of applemusicd in this worktree, detached at {head}. Nobody is watching: never wait "
-    "for input. Load the `audit` skill and follow it. Scope: {scope}."
+    "for input. Load the `audit` skill and follow it. Scope: {scope}. Write the report to {report}."
 )
 
 
@@ -218,7 +218,9 @@ def reap_audit(state, live):
         return
     if s:
         subprocess.run([CLAUDE, "stop", run["session"]], capture_output=True)
-    subprocess.run(["git", "worktree", "remove", "--force", str(AUDIT_TREE)], cwd=MAIN, capture_output=True)
+    for stray in (AUDIT_TREE / ".review" / "audit").glob("*.md"):
+        (MAIN / ".review" / "audit").mkdir(parents=True, exist_ok=True)
+        shutil.copy(stray, MAIN / ".review" / "audit" / stray.name)
     del state["running"]
     if st in ("done", "blocked"):
         state.update(last=run["head"], date=time.time())
@@ -248,7 +250,8 @@ def launch_audit(state, args):
         cmd += ["--model", args.model]
     if args.effort:
         cmd += ["--effort", args.effort]
-    cmd.append(AUDIT_PROMPT.format(head=head[:7], scope=scope))
+    report = MAIN / ".review" / "audit" / f"{datetime.date.today().isoformat()}-{head[:7]}.md"
+    cmd.append(AUDIT_PROMPT.format(head=head[:7], scope=scope, report=report))
     out = subprocess.run(cmd, cwd=AUDIT_TREE, env={**os.environ, "AM_WORKER": "1"}, capture_output=True, text=True)
     m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
     if out.returncode or not m:

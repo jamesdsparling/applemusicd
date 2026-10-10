@@ -139,9 +139,13 @@ f=$(ls issues/*-leak.md)
 grep -q 'Leak in rpc.js:3' "$f" && grep -q 'grows 1 MB' "$f" && grep -q '^## Notes / attempts' "$f" || fail "an audit files issues with a body on master"
 audit
 [ "$(launches)" = 1 ] || fail "one audit at a time"
+grep "worktrees/audit " "$FAKE_CLAUDE/launched" | grep -q "$repo/.review/audit/" || fail "the prompt names the report in the main checkout"
+mkdir -p "$at/.review/audit" && echo report >"$at/.review/audit/r.md"
 setstate "$(grep "worktrees/audit " "$FAKE_CLAUDE/launched" | tail -1 | cut -d' ' -f1)" done
 audit
-[ ! -d "$at" ] || fail "a finished audit's worktree is removed"
+[ -f .review/audit/r.md ] || fail "a report written in the worktree is copied to the main checkout"
+audit
+[ -d "$at" ] || fail "a finished audit's worktree stays so the session can be reopened"
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["last"]' "$(git rev-parse --git-common-dir)/am-dispatch/audit.json" || fail "the audited commit is recorded"
 audit
 [ "$(launches)" = 1 ] || fail "no audit until enough has changed"
