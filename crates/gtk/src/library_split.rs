@@ -148,15 +148,16 @@ impl LibrarySplit {
             let label = cover.next_sibling().and_downcast::<gtk::Label>().unwrap();
             cover.set_url(data.artwork_url());
             label.set_label(&data.title());
-            host.set_menu((kind == Kind::Artists && !data.uri().is_empty()).then(|| {
+            host.set_menu((!data.uri().is_empty()).then(|| {
                 let data = data.clone();
-                crate::context::menu_fn(move || {
-                    menus::artist_menu(
+                crate::context::menu_fn(move || match kind {
+                    Kind::Artists => menus::artist_menu(
                         &data.uri(),
                         data.favourite(),
                         false,
                         !data.catalog_id().is_empty(),
-                    )
+                    ),
+                    Kind::Playlists => menus::pin_menu(&data.uri()),
                 })
             }));
         });

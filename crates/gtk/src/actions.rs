@@ -138,6 +138,22 @@ impl Application {
             .build();
         self.add_action(&favourite);
 
+        let pin = gio::SimpleAction::new("pin", Some(glib::VariantTy::new("(sb)").unwrap()));
+        let app = self.downgrade();
+        pin.connect_activate(move |_, param| {
+            if let (Some(app), Some((uri, on))) = (
+                app.upgrade(),
+                param.and_then(<(String, bool)>::from_variant),
+            ) {
+                app.set_pinned(uri, on);
+            }
+        });
+        player
+            .bind_property("connected", &pin, "enabled")
+            .sync_create()
+            .build();
+        self.add_action(&pin);
+
         let in_library =
             gio::SimpleAction::new("in-library", Some(glib::VariantTy::new("(sb)").unwrap()));
         let app = self.downgrade();

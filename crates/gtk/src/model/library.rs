@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 
 use applemusicd_client::proto::{LibraryChanged, LibraryStatus, SyncState};
 use gtk::glib;
@@ -23,6 +24,9 @@ mod imp {
         pub artists: Cell<u64>,
         #[property(get)]
         pub playlists: Cell<u64>,
+        #[property(get)]
+        pub pins: Cell<u64>,
+        pub pinned: RefCell<HashSet<String>>,
     }
 
     #[glib::object_subclass]
@@ -82,14 +86,23 @@ impl Library {
             "albums" => &imp.albums,
             "artists" => &imp.artists,
             "playlists" => &imp.playlists,
+            "pins" => &imp.pins,
             _ => return,
         };
         cell.set(cell.get() + 1);
         self.notify(kind);
     }
 
+    pub fn set_pinned(&self, uris: HashSet<String>) {
+        self.imp().pinned.replace(uris);
+    }
+
+    pub fn is_pinned(&self, uri: &str) -> bool {
+        self.imp().pinned.borrow().contains(uri)
+    }
+
     pub fn bump_all(&self) {
-        for kind in ["songs", "albums", "artists", "playlists"] {
+        for kind in ["songs", "albums", "artists", "playlists", "pins"] {
             self.bump(kind);
         }
     }

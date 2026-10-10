@@ -225,3 +225,14 @@ impl PlaylistView {
         imp.stack.set_visible_child_name("playlist");
     }
 }
+
+pub fn playlist_page(uri: &str) -> adw::NavigationPage {
+    let view = PlaylistView::default();
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.set_content(Some(&view));
+    let page = adw::NavigationPage::new(&toolbar, "Playlist");
+    page.set_tag(Some(uri));
+    view.load(uri.strip_prefix("am:library-playlist:").unwrap_or(uri));
+    page
+}

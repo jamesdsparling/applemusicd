@@ -1,5 +1,7 @@
 use std::cell::OnceCell;
 
+use applemusicd_client::proto::PinnedItem;
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{CompositeTemplate, gio, glib};
@@ -12,6 +14,7 @@ use crate::artist_page::artist_page;
 use crate::library_grid::LibraryGrid;
 use crate::library_split::LibrarySplit;
 use crate::player_bar::PlayerBar;
+use crate::playlist_view::playlist_page;
 use crate::queue_page::QueuePage;
 use crate::search_page::SearchPage;
 use crate::settings::settings;
@@ -139,6 +142,15 @@ mod imp {
                     }
                 },
             );
+            klass.install_action(
+                "nav.show-playlist",
+                Some(glib::VariantTy::STRING),
+                |win, _, uri| {
+                    if let Some(uri) = uri.and_then(String::from_variant) {
+                        win.push_unique(playlist_page(&uri));
+                    }
+                },
+            );
             klass.bind_template();
         }
 
@@ -194,8 +206,35 @@ fn sidebar_row(name: &str, title: &str, icon: &str) -> gtk::ListBoxRow {
     row
 }
 
+const PIN_PREFIX: &str = "pin:";
+
+fn pin_row(pin: &PinnedItem) -> gtk::ListBoxRow {
+    let icon = match pin.kind.as_str() {
+        "album" => "media-optical-cd-audio-symbolic",
+        "artist" => "avatar-default-symbolic",
+        _ => "view-list-bullet-symbolic",
+    };
+    let row = sidebar_row(&format!("{PIN_PREFIX}{}", pin.uri), &pin.title, icon);
+    row.set_tooltip_text(Some(&pin.title));
+    if let Some(label) = row
+        .child()
+        .and_then(|c| c.last_child())
+        .and_downcast::<gtk::Label>()
+    {
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    }
+    let uri = pin.uri.clone();
+    crate::context::attach(&row, move |_, _, _| {
+        Some(crate::menus::pin_menu(&uri).upcast())
+    });
+    row
+}
+
 fn group_of(row: &gtk::ListBoxRow) -> &'static str {
     let name = row.widget_name();
+    if name.starts_with(PIN_PREFIX) {
+        return "Pins";
+    }
     SECTIONS
         .iter()
         .find(|s| s.1 == name.as_str())
@@ -254,13 +293,18 @@ impl Window {
         });
         let this = self.downgrade();
         imp.sidebar.connect_row_selected(move |_, row| {
-            if let (Some(this), Some(row)) = (this.upgrade(), row) {
+            if let (Some(this), Some(row)) = (this.upgrade(), row)
+                && !row.widget_name().starts_with(PIN_PREFIX)
+            {
                 this.show_section(&row.widget_name());
             }
         });
         let this = self.downgrade();
-        imp.sidebar.connect_row_activated(move |_, _| {
+        imp.sidebar.connect_row_activated(move |_, row| {
             if let Some(this) = this.upgrade() {
+                if let Some(uri) = row.widget_name().strip_prefix(PIN_PREFIX) {
+                    this.show_pin(uri);
+                }
                 this.hide_overlay_sidebar();
             }
         });
@@ -316,6 +360,14 @@ impl Window {
             .sync_create()
             .build();
 
+        let library = Application::default().library();
+        let this = self.downgrade();
+        library.connect_pins_notify(move |_| {
+            if let Some(this) = this.upgrade() {
+                this.refresh_pins();
+            }
+        });
+
         self.export_navigation();
         crate::debug::install(self);
         self.restore_state();
@@ -328,6 +380,7 @@ impl Window {
             ("show-album", Some(glib::VariantTy::STRING)),
             ("show-artist", Some(glib::VariantTy::STRING)),
             ("open-catalog", Some(glib::VariantTy::STRING)),
+            ("show-playlist", Some(glib::VariantTy::STRING)),
         ] {
             let action = gtk::gio::SimpleAction::new(name, param);
             let this = self.downgrade();
@@ -352,8 +405,67 @@ impl Window {
             }
             row = r.next_sibling();
         }
-        self.show_section(name);
+        if let Some(uri) = name.strip_prefix(PIN_PREFIX) {
+            self.show_pin(uri);
+        } else {
+            self.show_section(name);
+        }
         self.hide_overlay_sidebar();
+    }
+
+    fn refresh_pins(&self) {
+        let this = self.downgrade();
+        Application::default().spawn(
+            async move { crate::application::connected()?.library_pins().await },
+            move |_, pins| {
+                if let Some(this) = this.upgrade() {
+                    this.show_pins(&pins.items);
+                }
+            },
+        );
+    }
+
+    fn show_pins(&self, pins: &[PinnedItem]) {
+        let imp = self.imp();
+        let library = Application::default().library();
+        library.set_pinned(pins.iter().map(|p| p.uri.clone()).collect());
+        let selected = imp.sidebar.selected_row().map(|r| r.widget_name());
+        let mut old = Vec::new();
+        let mut at = 0;
+        let mut row = imp.sidebar.first_child();
+        while let Some(r) = row {
+            row = r.next_sibling();
+            if let Ok(r) = r.downcast::<gtk::ListBoxRow>() {
+                if r.widget_name().starts_with(PIN_PREFIX) {
+                    old.push(r);
+                } else if r.widget_name() == "queue" {
+                    at = r.index();
+                }
+            }
+        }
+        let at = at - old.len() as i32;
+        for r in &old {
+            imp.sidebar.remove(r);
+        }
+        for (i, pin) in pins.iter().enumerate() {
+            let r = pin_row(pin);
+            imp.sidebar.insert(&r, at + i as i32);
+            if selected.as_deref() == Some(r.widget_name().as_str()) {
+                imp.sidebar.select_row(Some(&r));
+            }
+        }
+    }
+
+    fn show_pin(&self, uri: &str) {
+        let imp = self.imp();
+        imp.navigation_view.pop_to_tag("root");
+        let action = match uri.split(':').nth(1) {
+            Some("library-album") => "nav.show-album",
+            Some("library-artist") => "nav.show-artist",
+            Some("library-playlist") => "nav.show-playlist",
+            _ => return,
+        };
+        let _ = WidgetExt::activate_action(self, action, Some(&uri.to_variant()));
     }
 
     fn show_section(&self, name: &str) {

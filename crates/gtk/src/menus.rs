@@ -42,6 +42,25 @@ fn catalog_item(label: &str, uri: &str, has_catalog: bool) -> Option<gio::MenuIt
         .then(|| item(label, "nav.open-catalog", &uri.to_variant()))
 }
 
+pub fn pin_item(uri: &str) -> Option<gio::MenuItem> {
+    if !uri.starts_with("am:library-") {
+        return None;
+    }
+    let pinned = gtk::gio::Application::default()
+        .and_downcast::<crate::application::Application>()
+        .is_some_and(|app| app.library().is_pinned(uri));
+    let label = if pinned { "Unpin" } else { "Pin to Sidebar" };
+    Some(item(label, "app.pin", &(uri, !pinned).to_variant()))
+}
+
+pub fn pin_menu(uri: &str) -> gio::Menu {
+    let menu = gio::Menu::new();
+    if let Some(pin) = pin_item(uri) {
+        menu.append_item(&pin);
+    }
+    menu
+}
+
 fn navigation(album_uri: &str, artist_uri: &str) -> Option<gio::Menu> {
     let nav = gio::Menu::new();
     if !album_uri.is_empty() {
@@ -120,6 +139,9 @@ pub fn album_menu(a: AlbumMenu) -> gio::Menu {
     if let Some(in_library) = a.in_library {
         state.append_item(&library_item(a.uri, in_library));
     }
+    if let Some(pin) = pin_item(a.uri) {
+        state.append_item(&pin);
+    }
     menu.append_section(None, &state);
     let nav = navigation("", a.artist_uri).unwrap_or_default();
     if let Some(entry) = catalog_item("Show in Apple Music", a.uri, a.has_catalog) {
@@ -135,6 +157,9 @@ pub fn artist_menu(uri: &str, favourite: bool, go_to: bool, has_catalog: bool) -
     let menu = gio::Menu::new();
     let state = gio::Menu::new();
     state.append_item(&favourite_item(uri, favourite));
+    if let Some(pin) = pin_item(uri) {
+        state.append_item(&pin);
+    }
     menu.append_section(None, &state);
     let nav = navigation("", uri).filter(|_| go_to).unwrap_or_default();
     if let Some(entry) = catalog_item("Show in Apple Music", uri, has_catalog) {
@@ -180,7 +205,11 @@ mod tests {
             [
                 vec!["Play"],
                 vec!["Play Next", "Add to Queue"],
-                vec!["Remove from Favourites", "Remove from Library"],
+                vec![
+                    "Remove from Favourites",
+                    "Remove from Library",
+                    "Pin to Sidebar"
+                ],
                 vec!["Go to Artist", "Show in Apple Music"],
             ]
         );

@@ -221,6 +221,23 @@ impl Application {
         );
     }
 
+    pub fn set_pinned(&self, uri: String, pinned: bool) {
+        let Some(client) = self.session().client() else {
+            self.toast(&error_message(&Error::Disconnected));
+            return;
+        };
+        self.spawn(
+            async move { client.set_pinned(uri, pinned).await },
+            move |app, r| {
+                app.toast(if r.pinned {
+                    "Pinned to the sidebar"
+                } else {
+                    "Unpinned"
+                });
+            },
+        );
+    }
+
     pub fn set_in_library(&self, uri: String, in_library: bool, done: impl FnOnce(bool) + 'static) {
         if in_library {
             self.apply_in_library(uri, true, done);
