@@ -1,10 +1,11 @@
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use applemusicd_client::proto::AlbumDetail;
 use applemusicd_client::proto::uri::{Kind, Uri};
+use applemusicd_client::proto::{self, AlbumDetail};
 use gtk::{CompositeTemplate, glib};
 
 use crate::application::Application;
@@ -14,7 +15,7 @@ use crate::menus;
 use crate::model::Song;
 use crate::request::Request;
 use crate::song_list;
-use crate::song_row::Leading;
+use crate::song_row::{Leading, SongRow};
 
 mod imp {
     use super::*;
@@ -53,6 +54,11 @@ mod imp {
         #[template_child]
         pub tracks_box: TemplateChild<gtk::Box>,
         pub request: Request,
+        pub complete_request: Request,
+        pub library_tracks: RefCell<Vec<proto::Song>>,
+        pub missing_tracks: RefCell<Vec<proto::Song>>,
+        pub release_date: RefCell<Option<String>>,
+        pub uris: RefCell<Rc<[String]>>,
     }
 
     #[glib::object_subclass]
@@ -193,14 +199,6 @@ impl AlbumView {
             None => imp.artist_button.set_sensitive(false),
         }
 
-        let songs: Vec<Song> = detail.tracks.iter().map(Song::from_catalog).collect();
-        let total: u64 = songs.iter().map(Song::duration_ms).sum();
-        imp.info_label.set_label(&info_line(
-            year(album.release_date.as_deref()),
-            songs.len(),
-            total,
-        ));
-        let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
         let album_uri = album.uri.clone();
         crate::context::lazy_menu(
             &imp.menu_button,
@@ -208,17 +206,87 @@ impl AlbumView {
                 menus::enqueue_section(std::slice::from_ref(&album_uri))
             })),
         );
-        imp.play_button.set_sensitive(!songs.is_empty());
-        let all = uris.clone();
+        let this = self.downgrade();
         imp.play_button.connect_clicked(move |_| {
-            Application::default().play_uris(all.to_vec(), 0);
+            if let Some(this) = this.upgrade() {
+                Application::default().play_uris(this.imp().uris.borrow().to_vec(), 0);
+            }
         });
-        imp.shuffle_button.set_sensitive(!songs.is_empty());
-        let all = uris.clone();
+        let this = self.downgrade();
         imp.shuffle_button.connect_clicked(move |_| {
-            Application::default().shuffle_uris(all.to_vec());
+            if let Some(this) = this.upgrade() {
+                Application::default().shuffle_uris(this.imp().uris.borrow().to_vec());
+            }
         });
 
+        imp.release_date.replace(album.release_date.clone());
+        imp.library_tracks.replace(detail.tracks.clone());
+        self.fill_tracks(&detail.tracks);
+        let is_library = Uri::parse(&album.uri).is_some_and(|u| u.kind == Kind::LibraryAlbum);
+        if let (Some(catalog_id), true) = (album.catalog_id.clone(), is_library) {
+            let known: HashSet<String> = detail
+                .tracks
+                .iter()
+                .filter_map(|t| t.catalog_id.clone())
+                .collect();
+            imp.complete_request.start(
+                self,
+                move |c| async move { c.album(catalog_id).await },
+                move |this, result| {
+                    let Ok(catalog) = result else { return };
+                    let missing: Vec<proto::Song> = catalog
+                        .tracks
+                        .into_iter()
+                        .filter(|t| t.catalog_id.as_ref().is_some_and(|id| !known.contains(id)))
+                        .collect();
+                    if missing.is_empty() {
+                        return;
+                    }
+                    this.imp().missing_tracks.replace(missing);
+                    this.imp().complete_button.set_visible(true);
+                },
+            );
+            let this = self.downgrade();
+            imp.complete_button.connect_clicked(move |button| {
+                let Some(this) = this.upgrade() else { return };
+                button.set_visible(false);
+                let imp = this.imp();
+                let missing = imp.missing_tracks.take();
+                let mut all = imp.library_tracks.borrow().clone();
+                all.extend(missing.iter().cloned());
+                all.sort_by_key(|t| {
+                    (
+                        t.disc_number.unwrap_or(1).max(1),
+                        t.track_number.unwrap_or(0),
+                    )
+                });
+                let added: HashSet<String> = missing.into_iter().map(|t| t.uri).collect();
+                this.fill_tracks_marking(&all, &added);
+            });
+        }
+        imp.stack.set_visible_child_name("album");
+    }
+
+    fn fill_tracks(&self, tracks: &[proto::Song]) {
+        self.fill_tracks_marking(tracks, &HashSet::new());
+    }
+
+    fn fill_tracks_marking(&self, tracks: &[proto::Song], added: &HashSet<String>) {
+        let imp = self.imp();
+        while let Some(child) = imp.tracks_box.first_child() {
+            imp.tracks_box.remove(&child);
+        }
+        let songs: Vec<Song> = tracks.iter().map(Song::from_catalog).collect();
+        let total: u64 = songs.iter().map(Song::duration_ms).sum();
+        imp.info_label.set_label(&info_line(
+            year(imp.release_date.borrow().as_deref()),
+            songs.len(),
+            total,
+        ));
+        let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
+        imp.uris.replace(uris.clone());
+        imp.play_button.set_sensitive(!songs.is_empty());
+        imp.shuffle_button.set_sensitive(!songs.is_empty());
         let discs = discs(&songs);
         let multi = discs.len() > 1;
         let mut offset = 0;
@@ -231,29 +299,26 @@ impl AlbumView {
                 imp.tracks_box.append(&label);
             }
             let count = tracks.len() as u32;
-            imp.tracks_box.append(&song_list::build(
+            let list = song_list::build(
                 &tracks,
                 song_list::Options {
                     leading: Leading::Number,
                     show_album: false,
                     context: Some((uris.clone(), offset)),
                 },
-            ));
+            );
+            let mut index = 0;
+            while let Some(row) = list.row_at_index(index) {
+                index += 1;
+                let Some(song_row) = row.child().and_downcast::<SongRow>() else {
+                    continue;
+                };
+                if song_row.song().is_some_and(|s| added.contains(&s.uri())) {
+                    song_row.set_addable();
+                }
+            }
+            imp.tracks_box.append(&list);
             offset += count;
         }
-        if let (Some(catalog_id), Kind::LibraryAlbum) = (
-            album.catalog_id.as_deref(),
-            Uri::parse(&album.uri)
-                .map(|u| u.kind)
-                .unwrap_or(Kind::Album),
-        ) {
-            imp.complete_button.set_visible(true);
-            crate::context::on_click(
-                &*imp.complete_button,
-                "nav.show-album",
-                format!("am:album:{catalog_id}"),
-            );
-        }
-        imp.stack.set_visible_child_name("album");
     }
 }
