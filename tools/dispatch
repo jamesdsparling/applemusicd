@@ -485,10 +485,10 @@ def read_usage(force=False):
     return cached
 
 
-def usage_mode(limits):
+def usage_mode(limits, pace=True):
     session, week = limits.get("session", {}), limits.get("week", {})
     s_used, w_used = session.get("used", 0), week.get("used", 0)
-    w_gone = week.get("elapsed")
+    w_gone = week.get("elapsed") if pace else None
     if s_used >= 90 or w_used >= 95:
         return "stop"
     if s_used >= 75 or (w_gone is not None and w_used > w_gone + 15):
@@ -510,7 +510,7 @@ def usage_line(limits):
 
 def budget(args, supervised, force=False):
     u = read_usage(force)
-    mode = usage_mode(u.get("limits", {}))
+    mode = usage_mode(u.get("limits", {}), not getattr(args, "ignore_pace", False))
     changed = mode != u.get("mode", "normal")
     actions = [sys.executable, "-I", str(MAIN / "tools" / "actions")]
     if mode in ("stop", "tight"):
@@ -610,6 +610,9 @@ def _tick(args):
             args.no_audit = True
         args.max = {"stop": 0, "tight": min(args.max, 1), "spare": args.max + 1}[mode]
         args.priorities = ("highest", "high") if mode == "tight" else None
+    if args.high_only:
+        args = argparse.Namespace(**vars(args))
+        args.priorities = ("highest", "high")
     audits(args, live)
     if supervised:
         james_feedback(sup)
@@ -826,6 +829,8 @@ def main():
         s.add_argument("--audit-lines", type=int, default=1500, help="changed lines since the last audit that call for one")
         s.add_argument("--audit-days", type=float, default=1, help="minimum days between audits")
         s.add_argument("--only", type=int, nargs="+", help="work only on these issues")
+        s.add_argument("--high-only", action="store_true", help="start workers on highest and high priority issues only")
+        s.add_argument("--ignore-pace", action="store_true", help="no tight mode for being ahead of the week's pace")
         s.add_argument("--no-supervisor", action="store_true", help="no supervisor session; James gets every event")
         s.add_argument("--supervisor-model")
         s.add_argument("--supervisor-cap", type=int, default=40, help="supervisor wakes a day")

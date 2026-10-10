@@ -270,5 +270,16 @@ sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
 [ -n "$(session "$u1")" ] && [ -n "$(session "$((u1 + 2))")" ] || fail "normal usage runs everything again"
 python3 -I tools/actions | grep -q "Claude usage" && fail "the usage item clears"
 python3 -I tools/dispatch status | grep "^usage: session 10%" >/dev/null || fail "status shows usage"
+issue new bug "Pace low" --area pacea/x --priority normal >/dev/null
+issue new bug "Pace high" --area paceb/x --priority high >/dev/null
+issue new bug "Pace high two" --area pacec/x --priority high >/dev/null
+git add -A; git commit -qm x >/dev/null || true
+p1=$(ls issues/*-pace-low.md | sed 's|issues/0*||; s|-.*||')
+usage 10 80
+sdispatch --ignore-pace --high-only --only "$p1" "$((p1 + 1))" "$((p1 + 2))"
+[ -z "$(session "$p1")" ] && [ -n "$(session "$((p1 + 1))")" ] && [ -n "$(session "$((p1 + 2))")" ] ||
+  fail "--ignore-pace runs several workers and --high-only keeps them to high priority issues"
+python3 -I tools/dispatch usage --ignore-pace | grep -q "→ normal" || fail "--ignore-pace is not tight for the week's pace"
+python3 -I tools/dispatch usage | grep -q "→ tight" || fail "the week's pace still makes it tight by default"
 issue check || fail "check"
 echo DISPATCH-TEST-OK
