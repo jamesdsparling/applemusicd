@@ -57,6 +57,7 @@ mod imp {
         #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         pub uri: RefCell<String>,
+        pub catalog_uri: RefCell<String>,
         pub syncing: std::cell::Cell<bool>,
         #[property(get)]
         pub title: RefCell<String>,
@@ -84,6 +85,12 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             crate::context::star_toggle(&self.favourite_button);
+            let obj = self.obj().downgrade();
+            self.catalog_button.connect_clicked(move |b| {
+                let Some(this) = obj.upgrade() else { return };
+                let target = this.imp().catalog_uri.borrow().to_variant();
+                let _ = WidgetExt::activate_action(b, "nav.show-artist", Some(&target));
+            });
             let obj = self.obj().downgrade();
             self.show_all_button.connect_clicked(move |_| {
                 let Some(this) = obj.upgrade() else { return };
@@ -224,11 +231,7 @@ impl ArtistView {
             .filter(|_| detail.artist.uri.starts_with("am:library-artist:"));
         imp.catalog_button.set_visible(catalog.is_some());
         if let Some(id) = catalog {
-            crate::context::on_click(
-                &*imp.catalog_button,
-                "nav.show-artist",
-                (format!("am:artist:{id}")).to_string(),
-            );
+            imp.catalog_uri.replace(format!("am:artist:{id}"));
         }
         imp.essential_box.remove_all();
         for album in &detail.essential_albums {
