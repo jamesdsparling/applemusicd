@@ -4,10 +4,5 @@ using Adw 1;
 template $AmAlbumPage: Adw.NavigationPage {
   title: _("Album");
 
-  child: Adw.ToolbarView {
-    [top]
-    Adw.HeaderBar {}
-
-    content: $AmAlbumView view {};
-  };
+  child: $AmAlbumView view {};
 }

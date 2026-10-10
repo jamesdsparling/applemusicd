@@ -65,6 +65,20 @@ mod imp {
         #[template_child]
         pub tab_view: TemplateChild<adw::TabView>,
         #[template_child]
+        pub window_title: TemplateChild<adw::WindowTitle>,
+        #[template_child]
+        pub back_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub header_controls: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub albums_play_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub albums_shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub songs_play_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub songs_shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub player_bar: TemplateChild<PlayerBar>,
         #[template_child]
         pub sidebar_body: TemplateChild<gtk::Box>,
@@ -145,6 +159,15 @@ mod imp {
                     }
                 },
             );
+            klass.install_action(
+                "nav.new-section-tab",
+                Some(glib::VariantTy::STRING),
+                |win, _, name| {
+                    if let Some(name) = name.and_then(String::from_variant) {
+                        win.open_section_in_new_tab(&name);
+                    }
+                },
+            );
             klass.install_action("tab.new", None, |win, _, _| {
                 win.new_tab();
             });
@@ -195,7 +218,12 @@ pub fn section_accels() -> impl Iterator<Item = (&'static str, &'static str, Str
 }
 
 fn sidebar_row(name: &str, title: &str, icon: &str) -> gtk::ListBoxRow {
-    sidebar_row_with(name, title, &gtk::Image::from_icon_name(icon))
+    let row = sidebar_row_with(name, title, &gtk::Image::from_icon_name(icon));
+    let section = name.to_string();
+    crate::context::attach(&row, move |_, _, _| {
+        Some(crate::menus::section_menu(&section).upcast())
+    });
+    row
 }
 
 fn sidebar_row_with(name: &str, title: &str, icon: &impl IsA<gtk::Widget>) -> gtk::ListBoxRow {
@@ -299,6 +327,26 @@ impl Window {
                     this.show_pin(uri);
                 }
                 this.hide_overlay_sidebar();
+            }
+        });
+
+        for (button, shuffle) in [
+            (&*imp.albums_play_button, false),
+            (&*imp.albums_shuffle_button, true),
+            (&*imp.songs_play_button, false),
+            (&*imp.songs_shuffle_button, true),
+        ] {
+            let this = self.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.current_tab().play_section(shuffle);
+                }
+            });
+        }
+        let this = self.downgrade();
+        imp.back_button.connect_clicked(move |_| {
+            if let Some(this) = this.upgrade() {
+                this.current_tab().pop();
             }
         });
 
@@ -489,7 +537,32 @@ impl Window {
             .transform_to(|_, name: String| Some(gio::ThemedIcon::new(&name).upcast::<gio::Icon>()))
             .sync_create()
             .build();
+        for property in ["title", "controls", "can-pop"] {
+            let this = self.downgrade();
+            let weak = tab.downgrade();
+            tab.connect_notify_local(Some(property), move |_, _| {
+                if let (Some(this), Some(tab)) = (this.upgrade(), weak.upgrade())
+                    && tab == this.current_tab()
+                {
+                    this.sync_header();
+                }
+            });
+        }
         view.set_selected_page(&page);
+    }
+
+    fn sync_header(&self) {
+        let imp = self.imp();
+        let tab = self.current_tab();
+        imp.window_title.set_title(&tab.title());
+        imp.header_controls.set_visible_child_name(&tab.controls());
+        imp.back_button.set_visible(tab.can_pop());
+    }
+
+    fn open_section_in_new_tab(&self, name: &str) {
+        let tab = self.new_tab();
+        tab.show_section(name);
+        self.hide_overlay_sidebar();
     }
 
     fn new_tab(&self) -> Tab {
@@ -534,6 +607,7 @@ impl Window {
             }
         }
         if view.selected_page().is_some() {
+            self.sync_header();
             self.sync_sidebar(&self.current_tab().section());
         }
     }

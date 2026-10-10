@@ -53,6 +53,16 @@ pub fn pin_item(uri: &str) -> Option<gio::MenuItem> {
     Some(item(label, "app.pin", &(uri, !pinned).to_variant()))
 }
 
+pub fn section_menu(name: &str) -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append_item(&item(
+        "Open in New Tab",
+        "nav.new-section-tab",
+        &name.to_variant(),
+    ));
+    menu
+}
+
 pub fn pin_menu(uri: &str) -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_item(&new_tab_item("Open in New Tab", uri));

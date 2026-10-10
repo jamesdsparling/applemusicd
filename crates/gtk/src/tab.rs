@@ -62,19 +62,7 @@ mod imp {
         #[template_child]
         pub content_page: TemplateChild<adw::NavigationPage>,
         #[template_child]
-        pub sidebar_toggle: TemplateChild<gtk::ToggleButton>,
-        #[template_child]
-        pub header_controls: TemplateChild<gtk::Stack>,
-        #[template_child]
         pub sections: TemplateChild<gtk::Stack>,
-        #[template_child]
-        pub albums_play_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub albums_shuffle_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub songs_play_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub songs_shuffle_button: TemplateChild<gtk::Button>,
         pub split: OnceCell<adw::OverlaySplitView>,
         pub section: RefCell<String>,
         pub active: Cell<bool>,
@@ -84,6 +72,10 @@ mod imp {
         pub title: RefCell<String>,
         #[property(get)]
         pub icon_name: RefCell<String>,
+        #[property(get)]
+        pub controls: RefCell<String>,
+        #[property(get)]
+        pub can_pop: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -124,15 +116,6 @@ impl Tab {
         let tab: Self = glib::Object::new();
         let imp = tab.imp();
         let _ = imp.split.set(split.clone());
-        split
-            .bind_property("collapsed", &*imp.sidebar_toggle, "visible")
-            .sync_create()
-            .build();
-        split
-            .bind_property("show-sidebar", &*imp.sidebar_toggle, "active")
-            .bidirectional()
-            .sync_create()
-            .build();
         tab
     }
 
@@ -146,34 +129,33 @@ impl Tab {
                 this.refresh();
             }
         });
-        for (button, grid) in [
-            (&*imp.albums_play_button, true),
-            (&*imp.albums_shuffle_button, true),
-            (&*imp.songs_play_button, false),
-            (&*imp.songs_shuffle_button, false),
-        ] {
-            let shuffle = button.icon_name().is_some_and(|n| n.contains("shuffle"));
-            let this = self.downgrade();
-            button.connect_clicked(move |_| {
-                let Some(this) = this.upgrade() else { return };
-                if grid {
-                    if let Some(w) = this.section_widget("albums") {
-                        let g = w.downcast::<LibraryGrid>().unwrap();
-                        if shuffle {
-                            g.shuffle_all()
-                        } else {
-                            g.play_all()
-                        }
-                    }
-                } else if let Some(w) = this.section_widget("songs") {
-                    let s = w.downcast::<SongsView>().unwrap();
+    }
+
+    pub fn pop(&self) {
+        self.imp().navigation_view.pop();
+    }
+
+    pub fn play_section(&self, shuffle: bool) {
+        match self.section().as_str() {
+            "albums" => {
+                if let Some(g) = self.section_widget("albums").and_downcast::<LibraryGrid>() {
                     if shuffle {
-                        s.shuffle_all()
+                        g.shuffle_all()
                     } else {
-                        s.play_all()
+                        g.play_all()
                     }
                 }
-            });
+            }
+            "songs" => {
+                if let Some(v) = self.section_widget("songs").and_downcast::<SongsView>() {
+                    if shuffle {
+                        v.shuffle_all()
+                    } else {
+                        v.play_all()
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -296,10 +278,6 @@ impl Tab {
         }
         let imp = self.imp();
         imp.content_page.set_title(title);
-        imp.header_controls.set_visible_child_name(match *name {
-            "albums" | "recent" | "songs" | "artists" => name,
-            _ => "none",
-        });
         self.refresh();
         if *name == "search" {
             self.focus_search();
@@ -326,7 +304,6 @@ impl Tab {
             }
         }
         imp.content_page.set_title(title);
-        imp.header_controls.set_visible_child_name("none");
         self.refresh();
     }
 
@@ -378,6 +355,18 @@ impl Tab {
         };
         if imp.icon_name.replace(icon.to_string()) != icon {
             self.notify_icon_name();
+        }
+        let controls = match (page.tag().as_deref(), imp.section.borrow().as_str()) {
+            (Some("root"), s @ ("albums" | "recent" | "songs" | "artists")) => s.to_string(),
+            _ => "none".to_string(),
+        };
+        if *imp.controls.borrow() != controls {
+            imp.controls.replace(controls);
+            self.notify_controls();
+        }
+        let can_pop = imp.navigation_view.navigation_stack().n_items() > 1;
+        if imp.can_pop.replace(can_pop) != can_pop {
+            self.notify_can_pop();
         }
         let title = page.title().to_string();
         if *imp.title.borrow() != title {

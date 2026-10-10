@@ -296,10 +296,7 @@ fn fill_in_chunks(list: &gtk::ListBox, songs: Rc<Vec<Song>>, from: usize) {
 
 pub fn artist_page(uri: &str) -> adw::NavigationPage {
     let view = ArtistView::default();
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
-    toolbar.set_content(Some(&view));
-    let page = adw::NavigationPage::new(&toolbar, "Artist");
+    let page = adw::NavigationPage::new(&view, "Artist");
     page.set_tag(Some(uri));
     view.bind_property("title", &page, "title")
         .transform_to(|_, t: String| (!t.is_empty()).then_some(t))
