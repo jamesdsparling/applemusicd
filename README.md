@@ -35,7 +35,9 @@ State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run fr
 Issues, changes and feature requests live in `issues/` and are managed with `tools/issue`. Each one is worked on in its
 own git worktree and branch (`tools/issue claim <id>`), either by hand or by an unattended worker started with
 `tools/dispatch`. Changes to the GTK app wait for James's approval before they are merged; everything else merges once
-`tools/check.sh` passes. `CLAUDE.md` and the `issue` skill (`.claude/skills/issue`) have the details.
+`tools/check.sh` passes. A supervisor session checks each worker's result before it reaches James, answers or unblocks
+workers where it can, and keeps the list of what waits for James (`tools/actions`). `CLAUDE.md` and the `issue` and
+`supervise` skills (`.claude/skills/`) have the details.
 
 ## Development notes
 
