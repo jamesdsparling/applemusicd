@@ -1,11 +1,11 @@
 use std::cell::OnceCell;
 use std::future::Future;
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use applemusicd_client::proto::{InsertAt, ItemId, PlayerStatus, Topic};
 use applemusicd_client::{Client, Error, Event, RecvError, Session, default_socket_path};
 use gtk::glib;
-use gtk::prelude::*;
 
 use crate::APP_ID;
 use crate::coalesce::Coalesce;
@@ -222,6 +222,34 @@ impl Application {
     }
 
     pub fn set_in_library(&self, uri: String, in_library: bool, done: impl FnOnce(bool) + 'static) {
+        if in_library {
+            self.apply_in_library(uri, true, done);
+            return;
+        }
+        let dialog = adw::AlertDialog::new(
+            Some("Remove from Library?"),
+            Some("It will be removed from your Apple Music library."),
+        );
+        dialog.add_responses(&[("cancel", "_Cancel"), ("remove", "_Remove")]);
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let app = self.downgrade();
+        let done = std::cell::Cell::new(Some(done));
+        dialog.connect_response(None, move |_, response| {
+            let (Some(app), Some(done)) = (app.upgrade(), done.take()) else {
+                return;
+            };
+            if response == "remove" {
+                app.apply_in_library(uri.clone(), false, done);
+            } else {
+                done(true);
+            }
+        });
+        dialog.present(self.active_window().as_ref());
+    }
+
+    fn apply_in_library(&self, uri: String, in_library: bool, done: impl FnOnce(bool) + 'static) {
         let Some(client) = self.session().client() else {
             self.toast(&error_message(&Error::Disconnected));
             return;
