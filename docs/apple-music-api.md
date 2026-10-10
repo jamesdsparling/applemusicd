@@ -89,3 +89,9 @@ fresh `setQueue` + `play()` instead costs about 1 s of silence.
 There is no incremental change feed. Cider re-lists the whole library with parallel 100-item pages,
 treats an empty page against a non-zero `meta.total` as a dropped (429) page, and keeps the result
 in IndexedDB. A sequential 100-item walk of 3325 songs took about 34 s.
+
+## Calling from Node
+
+Library reads and writes go from the daemon to `amp-api.music.apple.com` with the developer token, the
+`Music-User-Token` the page reports after authorising, and the `Origin`/`Referer` from `apple/headers.js`
+(`apple/client.js`). The page only plays.

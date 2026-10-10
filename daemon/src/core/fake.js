@@ -179,10 +179,10 @@ class FakeEngine extends EventEmitter {
 function fakeServices({ db, now, delay = async () => {} } = {}) {
   const { MirrorLibrary } = require("../library");
   const { LibraryDb } = require("../library/db");
-  const { PageLibrary } = require("../apple/library");
+  const { AmpLibrary } = require("../apple/library");
   const { combinedResolver } = require("./resolve");
   const apple = fakeAppleLibrary();
-  const live = new PageLibrary({ engine: { api: apple.get } });
+  const live = new AmpLibrary({ client: { api: apple.get } });
   const library = new MirrorLibrary({ db: db ?? new LibraryDb(), live, write: apple.write, now, delay });
   const resolver = combinedResolver({ catalog: fakeCatalog, library });
   return { apple, library, resolver };

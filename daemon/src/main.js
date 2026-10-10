@@ -4,7 +4,8 @@ const { TokenSource } = require("./apple/token");
 const { installAppleHeaders } = require("./apple/headers");
 const { MusicKitEngine } = require("./engine/musickit");
 const { CatalogResolver } = require("./apple/catalog");
-const { PageLibrary } = require("./apple/library");
+const { AmpLibrary } = require("./apple/library");
+const { AmpClient } = require("./apple/client");
 const { combinedResolver } = require("./core/resolve");
 const { LibraryDb } = require("./library/db");
 const { MirrorLibrary } = require("./library");
@@ -35,10 +36,11 @@ app.whenReady().then(async () => {
     const engine = new MusicKitEngine({ tokens, log });
     const catalog = new CatalogResolver({ tokens, storefront: async () => (await engine.ready).storefront ?? "us", log });
     const db = new LibraryDb(path.join(app.getPath("userData"), "library.sqlite"));
+    const amp = new AmpClient({ tokens, userToken: () => engine.userToken, log });
     const library = new MirrorLibrary({
       db,
-      live: new PageLibrary({ engine }),
-      write: (method, apiPath, query) => engine.request(method, apiPath, query),
+      live: new AmpLibrary({ client: amp }),
+      write: (method, apiPath, query) => amp.request(method, apiPath, query),
       log,
     });
     const resolver = combinedResolver({ catalog, library });

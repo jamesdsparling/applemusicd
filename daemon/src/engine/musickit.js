@@ -40,6 +40,7 @@ class MusicKitEngine extends EventEmitter {
     this.seq = 0;
     this.pending = new Map();
     this.pageTokenExpiry = null;
+    this.userToken = null;
     this.playing = false;
     this.volume = null;
     this.crashes = [];
@@ -101,6 +102,12 @@ class MusicKitEngine extends EventEmitter {
         const token = await this.tokens.get();
         this.pageTokenExpiry = expiryOf(token);
         return token;
+      }),
+    );
+    ipcMain.on(
+      "engine:user-token",
+      fromWindow((token) => {
+        this.userToken = token || null;
       }),
     );
     ipcMain.on("engine:log", fromWindow((m) => this.log("page", m)));
@@ -257,14 +264,6 @@ class MusicKitEngine extends EventEmitter {
   setVolume(volume) {
     this.volume = volume;
     return this.command("volume", { volume });
-  }
-
-  request(method, path, query) {
-    return this.command("request", { method, path, query });
-  }
-
-  api(path, query) {
-    return this.command("api", { path, query });
   }
 
   close() {

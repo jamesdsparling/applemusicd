@@ -7,14 +7,14 @@ const PLAYLIST_MAX_TRACKS = 2000;
 const SONG_INCLUDE = { include: "albums,artists", extend: "inFavorites" };
 const ALBUM_INCLUDE = { include: "catalog,artists", extend: "inFavorites,dateAdded" };
 
-class PageLibrary {
-  constructor({ engine }) {
-    this.engine = engine;
+class AmpLibrary {
+  constructor({ client }) {
+    this.client = client;
   }
 
   async get(path, query = {}) {
     try {
-      return await this.engine.api(path, query);
+      return await this.client.api(path, query);
     } catch (e) {
       if (e.status === 401 || e.status === 403 || /UNAUTHORIZED|USER_TOKEN|not signed in/i.test(`${e.code} ${e.message}`))
         throw new RpcError(codes.not_authorized, "sign in to Apple Music to see your library");
@@ -85,4 +85,4 @@ class PageLibrary {
   }
 }
 
-module.exports = { PageLibrary };
+module.exports = { AmpLibrary };

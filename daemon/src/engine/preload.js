@@ -4,6 +4,7 @@ const fmt = (x) => (typeof x === "string" ? x : x instanceof Error ? `${x.name}:
 
 window.bridge = {
   token: () => ipcRenderer.invoke("engine:token"),
+  userToken: (token) => ipcRenderer.send("engine:user-token", token),
   log: (...a) => ipcRenderer.send("engine:log", a.map(fmt).join(" ")),
   show: () => ipcRenderer.send("engine:show"),
   hide: () => ipcRenderer.send("engine:hide"),

@@ -3,11 +3,11 @@ const assert = require("node:assert/strict");
 const { LibraryDb, sortKey, ftsQuery } = require("../src/library/db");
 const { LibrarySync } = require("../src/library/sync");
 const { fakeAppleLibrary } = require("../src/core/fake-apple");
-const { PageLibrary } = require("../src/apple/library");
+const { AmpLibrary } = require("../src/apple/library");
 
 function setup(opts) {
   const apple = fakeAppleLibrary(opts);
-  const live = new PageLibrary({ engine: { api: apple.get } });
+  const live = new AmpLibrary({ client: { api: apple.get } });
   const db = new LibraryDb();
   let t = 1_000_000;
   const sync = new LibrarySync({ db, get: (p, q) => live.get(p, q), now: () => t, delay: async () => {} });
@@ -129,7 +129,7 @@ test("items repeated across pages while the library shifts are stored once", asy
     if (path === "/v1/me/library/songs" && query.offset === 0) body.data = [...body.data, body.data[0]];
     return body;
   };
-  const live = new PageLibrary({ engine: { api: apple.get } });
+  const live = new AmpLibrary({ client: { api: apple.get } });
   sync.get = (p, q) => live.get(p, q);
   await sync.full(["songs"]);
   assert.equal(sync.status().state, "idle");
@@ -178,7 +178,7 @@ test("only a sync of every kind counts as the full sync", async () => {
 test("a removal made while a sync is fetching is not undone by it", async () => {
   const { MirrorLibrary } = require("../src/library");
   const apple = fakeAppleLibrary();
-  const live = new PageLibrary({ engine: { api: (p, q) => apple.get(p, q) } });
+  const live = new AmpLibrary({ client: { api: (p, q) => apple.get(p, q) } });
   const mirror = new MirrorLibrary({ live, write: apple.write, delay: async () => {}, resyncDelay: 60_000 });
   await mirror.sync.full();
   assert.ok(mirror.db.album("l.5"));
@@ -198,7 +198,7 @@ test("a removal made while a sync is fetching is not undone by it", async () => 
 test("playlist tracks are cached and refreshed in the background", async () => {
   const { MirrorLibrary } = require("../src/library/index");
   const apple = fakeAppleLibrary();
-  const live = new PageLibrary({ engine: { api: apple.get } });
+  const live = new AmpLibrary({ client: { api: apple.get } });
   let t = 1_000_000;
   const library = new MirrorLibrary({ db: new LibraryDb(), live, write: async () => {}, now: () => t });
   const events = [];

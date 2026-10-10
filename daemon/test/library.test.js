@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { PageLibrary } = require("../src/apple/library");
+const { AmpLibrary } = require("../src/apple/library");
 const { librarySong } = require("../src/apple/library-map");
 const { combinedResolver } = require("../src/core/resolve");
 const { codes } = require("../src/core/errors");
@@ -16,7 +16,7 @@ function setup(responses) {
       return typeof r === "function" ? r(query) : r;
     },
   };
-  return { library: new PageLibrary({ engine }), calls };
+  return { library: new AmpLibrary({ client: engine }), calls };
 }
 
 const libSong = (n, catalogId, extra = {}) => ({
