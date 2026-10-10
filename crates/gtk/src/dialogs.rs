@@ -41,6 +41,16 @@ pub fn shortcuts() -> adw::Dialog {
     }
     section.add(adw::ShortcutsItem::new("Go Back", "<Alt>Left"));
     dialog.add(section);
+    let section = adw::ShortcutsSection::new(Some("Tabs"));
+    for (name, accel) in [
+        ("New Tab", "<Ctrl>t"),
+        ("Close Tab", "<Ctrl>w"),
+        ("Next Tab", "<Ctrl>Tab"),
+        ("Previous Tab", "<Ctrl><Shift>Tab"),
+    ] {
+        section.add(adw::ShortcutsItem::new(name, accel));
+    }
+    dialog.add(section);
     dialog.upcast()
 }
 

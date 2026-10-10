@@ -17,8 +17,6 @@ template $AmWindow: Adw.ApplicationWindow {
       split.enable-show-gesture: true;
       split.enable-hide-gesture: true;
       player_bar.compact: true;
-      artists_split.collapsed: true;
-      playlists_split.collapsed: true;
     }
   }
 
@@ -122,177 +120,23 @@ template $AmWindow: Adw.ApplicationWindow {
               };
             };
 
-            content: Adw.NavigationView navigation_view {
-              Adw.NavigationPage content_page {
-                tag: "root";
-                title: _("Albums");
+            content: Adw.ToolbarView {
+              [top]
+              Adw.TabBar tab_bar {
+                view: tab_view;
+                autohide: true;
 
-                child: Adw.ToolbarView {
-                  [top]
-                  Adw.HeaderBar {
-                    [start]
-                    Gtk.ToggleButton {
-                      icon-name: "sidebar-show-symbolic";
-                      tooltip-text: _("Show Sidebar");
-                      visible: bind split.collapsed;
-                      active: bind split.show-sidebar bidirectional;
-                    }
-
-                    [end]
-                    Gtk.Stack header_controls {
-                      hhomogeneous: false;
-
-                      Gtk.StackPage {
-                        name: "none";
-
-                        child: Adw.Bin {};
-                      }
-
-                      Gtk.StackPage {
-                        name: "albums";
-
-                        child: Gtk.Box {
-                          spacing: 6;
-
-                          Gtk.Button albums_play_button {
-                            icon-name: "media-playback-start-symbolic";
-                            tooltip-text: _("Play");
-                          }
-
-                          Gtk.Button albums_shuffle_button {
-                            icon-name: "media-playlist-shuffle-symbolic";
-                            tooltip-text: _("Shuffle");
-                          }
-
-                          Gtk.ToggleButton {
-                            icon-name: "view-dual-symbolic";
-                            tooltip-text: _("Show Albums Beside the List");
-                            action-name: "win.album-pane";
-                          }
-
-                          Gtk.ToggleButton {
-                            icon-name: "starred-symbolic";
-                            tooltip-text: _("Only Favourites");
-                            action-name: "win.album-favourites";
-                          }
-
-                          Gtk.MenuButton {
-                            icon-name: "view-sort-descending-symbolic";
-                            tooltip-text: _("Sort");
-                            menu-model: album_sort_menu;
-                          }
-                        };
-                      }
-
-                      Gtk.StackPage {
-                        name: "recent";
-
-                        child: Gtk.ToggleButton {
-                          icon-name: "view-dual-symbolic";
-                          tooltip-text: _("Show Albums Beside the List");
-                          action-name: "win.album-pane";
-                        };
-                      }
-
-                      Gtk.StackPage {
-                        name: "artists";
-
-                        child: Gtk.ToggleButton {
-                          icon-name: "starred-symbolic";
-                          tooltip-text: _("Only Favourites");
-                          action-name: "win.artist-favourites";
-                        };
-                      }
-
-                      Gtk.StackPage {
-                        name: "songs";
-
-                        child: Gtk.Box {
-                          spacing: 6;
-
-                          Gtk.Button songs_play_button {
-                            icon-name: "media-playback-start-symbolic";
-                            tooltip-text: _("Play");
-                          }
-
-                          Gtk.Button songs_shuffle_button {
-                            icon-name: "media-playlist-shuffle-symbolic";
-                            tooltip-text: _("Shuffle");
-                          }
-
-                          Gtk.ToggleButton {
-                            icon-name: "starred-symbolic";
-                            tooltip-text: _("Only Favourites");
-                            action-name: "win.song-favourites";
-                          }
-
-                          Gtk.MenuButton {
-                            icon-name: "view-sort-descending-symbolic";
-                            tooltip-text: _("Sort");
-                            menu-model: song_sort_menu;
-                          }
-                        };
-                      }
-                    }
-                  }
-
-                  content: Gtk.Stack sections {
-                    hhomogeneous: false;
-                    vhomogeneous: false;
-                    transition-type: crossfade;
-
-                    Gtk.StackPage {
-                      name: "search";
-
-                      child: $AmSearchPage search_page {};
-                    }
-
-                    Gtk.StackPage {
-                      name: "recent";
-
-                      child: $AmLibraryGrid recent_grid {
-                        recent: true;
-                      };
-                    }
-
-                    Gtk.StackPage {
-                      name: "artists";
-
-                      child: $AmLibrarySplit artists_split {
-                        kind: "artists";
-                      };
-                    }
-
-                    Gtk.StackPage {
-                      name: "albums";
-
-                      child: $AmLibraryGrid albums_grid {
-                        recent: false;
-                      };
-                    }
-
-                    Gtk.StackPage {
-                      name: "songs";
-
-                      child: $AmSongsView songs_view {};
-                    }
-
-                    Gtk.StackPage {
-                      name: "playlists";
-
-                      child: $AmLibrarySplit playlists_split {
-                        kind: "playlists";
-                      };
-                    }
-
-                    Gtk.StackPage {
-                      name: "queue";
-
-                      child: $AmQueuePage {};
-                    }
-                  };
-                };
+                [end]
+                Gtk.Button {
+                  icon-name: "tab-new-symbolic";
+                  tooltip-text: _("New Tab");
+                  action-name: "tab.new";
+                }
               }
+
+              content: Adw.TabView tab_view {
+                shortcuts: control_tab | control_shift_tab | control_page_up | control_page_down | control_home | control_end;
+              };
             };
           };
 
@@ -326,62 +170,6 @@ menu primary_menu {
     item {
       label: _("_About Music");
       action: "app.about";
-    }
-  }
-}
-
-menu album_sort_menu {
-  section {
-    item {
-      label: _("Title");
-      action: "win.album-sort";
-      target: "title";
-    }
-
-    item {
-      label: _("Artist");
-      action: "win.album-sort";
-      target: "artist";
-    }
-
-    item {
-      label: _("Recently Added");
-      action: "win.album-sort";
-      target: "added_newest";
-    }
-
-    item {
-      label: _("Oldest Added");
-      action: "win.album-sort";
-      target: "added_oldest";
-    }
-  }
-}
-
-menu song_sort_menu {
-  section {
-    item {
-      label: _("Title");
-      action: "win.song-sort";
-      target: "title";
-    }
-
-    item {
-      label: _("Artist");
-      action: "win.song-sort";
-      target: "artist";
-    }
-
-    item {
-      label: _("Recently Added");
-      action: "win.song-sort";
-      target: "added_newest";
-    }
-
-    item {
-      label: _("Oldest Added");
-      action: "win.song-sort";
-      target: "added_oldest";
     }
   }
 }

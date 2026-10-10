@@ -174,6 +174,17 @@ pub fn on_click(button: &impl IsA<gtk::Button>, action: &'static str, target: St
     });
 }
 
+pub fn on_middle_click(widget: &impl IsA<gtk::Widget>, target: String) {
+    let click = gtk::GestureClick::new();
+    click.set_button(gdk::BUTTON_MIDDLE);
+    click.connect_released(move |gesture, _, _, _| {
+        if let Some(widget) = gesture.widget() {
+            let _ = WidgetExt::activate_action(&widget, "nav.new-tab", Some(&target.to_variant()));
+        }
+    });
+    widget.add_controller(click);
+}
+
 pub fn lazy_menu(button: &gtk::MenuButton, menu: Option<MenuFn>) {
     button.set_popover(None::<&gtk::Popover>);
     match menu {

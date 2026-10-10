@@ -142,6 +142,7 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
     tile.follow_favourite(&gtk::ConstantExpression::new(&item).chain_property::<Item>("favourite"));
     tile.set_menu(Some(menu_fn(move || item.album_menu())));
     crate::context::on_click(&tile, "nav.show-album", (album.uri).to_string());
+    crate::context::on_middle_click(&tile, album.uri.to_string());
     tile
 }
 
@@ -164,5 +165,6 @@ pub fn artist_tile(artist: &Artist) -> Tile {
         )
     })));
     crate::context::on_click(&tile, "nav.show-artist", (artist.uri).to_string());
+    crate::context::on_middle_click(&tile, artist.uri.to_string());
     tile
 }

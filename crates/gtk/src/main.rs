@@ -27,6 +27,7 @@ mod song_list;
 mod song_row;
 mod songs_view;
 mod status_stack;
+mod tab;
 mod tile;
 mod window;
 

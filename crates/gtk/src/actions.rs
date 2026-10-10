@@ -57,6 +57,8 @@ impl Application {
             }),
         ];
         self.set_accels_for_action("nav.search", &["<Ctrl>f"]);
+        self.set_accels_for_action("tab.new", &["<Ctrl>t"]);
+        self.set_accels_for_action("tab.close", &["<Ctrl>w"]);
         for (view, _, accel) in crate::window::section_accels() {
             self.set_accels_for_action(&format!("nav.view::{view}"), &[&accel]);
         }

@@ -55,13 +55,18 @@ pub fn pin_item(uri: &str) -> Option<gio::MenuItem> {
 
 pub fn pin_menu(uri: &str) -> gio::Menu {
     let menu = gio::Menu::new();
+    menu.append_item(&new_tab_item("Open in New Tab", uri));
     if let Some(pin) = pin_item(uri) {
         menu.append_item(&pin);
     }
     menu
 }
 
-fn navigation(album_uri: &str, artist_uri: &str) -> Option<gio::Menu> {
+fn new_tab_item(label: &str, uri: &str) -> gio::MenuItem {
+    item(label, "nav.new-tab", &uri.to_variant())
+}
+
+fn navigation(album_uri: &str, artist_uri: &str, tabs: bool) -> Option<gio::Menu> {
     let nav = gio::Menu::new();
     if !album_uri.is_empty() {
         nav.append_item(&item(
@@ -69,6 +74,9 @@ fn navigation(album_uri: &str, artist_uri: &str) -> Option<gio::Menu> {
             "nav.show-album",
             &album_uri.to_variant(),
         ));
+        if tabs {
+            nav.append_item(&new_tab_item("Open Album in New Tab", album_uri));
+        }
     }
     if !artist_uri.is_empty() {
         nav.append_item(&item(
@@ -87,7 +95,7 @@ pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
         String::new()
     };
     let artist = song.artist_uri();
-    let nav = navigation(&album, &artist).unwrap_or_default();
+    let nav = navigation(&album, &artist, true).unwrap_or_default();
     let album_catalog = !song.album_catalog_id().is_empty();
     let artist_catalog = !song.artist_catalog_id().is_empty();
     for (label, uri, has_catalog) in [
@@ -143,7 +151,8 @@ pub fn album_menu(a: AlbumMenu) -> gio::Menu {
         state.append_item(&pin);
     }
     menu.append_section(None, &state);
-    let nav = navigation("", a.artist_uri).unwrap_or_default();
+    let nav = navigation("", a.artist_uri, false).unwrap_or_default();
+    nav.insert_item(0, &new_tab_item("Open in New Tab", a.uri));
     if let Some(entry) = catalog_item("Show in Apple Music", a.uri, a.has_catalog) {
         nav.append_item(&entry);
     }
@@ -161,7 +170,10 @@ pub fn artist_menu(uri: &str, favourite: bool, go_to: bool, has_catalog: bool) -
         state.append_item(&pin);
     }
     menu.append_section(None, &state);
-    let nav = navigation("", uri).filter(|_| go_to).unwrap_or_default();
+    let nav = navigation("", uri, false)
+        .filter(|_| go_to)
+        .unwrap_or_default();
+    nav.insert_item(0, &new_tab_item("Open in New Tab", uri));
     if let Some(entry) = catalog_item("Show in Apple Music", uri, has_catalog) {
         nav.append_item(&entry);
     }
@@ -210,7 +222,7 @@ mod tests {
                     "Remove from Library",
                     "Pin to Sidebar"
                 ],
-                vec!["Go to Artist", "Show in Apple Music"],
+                vec!["Open in New Tab", "Go to Artist", "Show in Apple Music"],
             ]
         );
     }
@@ -222,15 +234,18 @@ mod tests {
             labels(library.upcast_ref()),
             [
                 vec!["Favourite", "Pin to Sidebar"],
-                vec!["Show in Apple Music"]
+                vec!["Open in New Tab", "Show in Apple Music"]
             ]
         );
         let catalog = artist_menu("am:artist:1", false, false, true);
-        assert_eq!(labels(catalog.upcast_ref()), [vec!["Favourite"]]);
+        assert_eq!(
+            labels(catalog.upcast_ref()),
+            [vec!["Favourite"], vec!["Open in New Tab"]]
+        );
         let unmatched = artist_menu("am:library-artist:r.1", false, false, false);
         assert_eq!(
             labels(unmatched.upcast_ref()),
-            [vec!["Favourite", "Pin to Sidebar"]]
+            [vec!["Favourite", "Pin to Sidebar"], vec!["Open in New Tab"]]
         );
     }
 }

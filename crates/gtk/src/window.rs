@@ -10,15 +10,11 @@ use applemusicd_client::proto::uri::{Kind, Uri};
 
 use crate::album_page::AlbumPage;
 use crate::application::Application;
-use crate::artist_page::{artist_page, artist_view};
-use crate::library_grid::LibraryGrid;
-use crate::library_split::LibrarySplit;
+use crate::artist_page::artist_page;
 use crate::player_bar::PlayerBar;
-use crate::playlist_view::{playlist_page, playlist_view};
-use crate::queue_page::QueuePage;
-use crate::search_page::SearchPage;
+use crate::playlist_view::playlist_page;
 use crate::settings::settings;
-use crate::songs_view::SongsView;
+use crate::tab::Tab;
 
 pub const SECTIONS: &[(&str, &str, &str, &str)] = &[
     ("", "search", "Search", "system-search-symbolic"),
@@ -67,27 +63,7 @@ mod imp {
         #[template_child]
         pub sidebar: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub content_page: TemplateChild<adw::NavigationPage>,
-        #[template_child]
-        pub navigation_view: TemplateChild<adw::NavigationView>,
-        #[template_child]
-        pub header_controls: TemplateChild<gtk::Stack>,
-        #[template_child]
-        pub sections: TemplateChild<gtk::Stack>,
-        #[template_child]
-        pub albums_grid: TemplateChild<LibraryGrid>,
-        #[template_child]
-        pub albums_play_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub albums_shuffle_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub songs_view: TemplateChild<SongsView>,
-        #[template_child]
-        pub songs_play_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub songs_shuffle_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub search_page: TemplateChild<SearchPage>,
+        pub tab_view: TemplateChild<adw::TabView>,
         #[template_child]
         pub player_bar: TemplateChild<PlayerBar>,
         #[template_child]
@@ -98,6 +74,7 @@ mod imp {
         pub large_art: TemplateChild<gtk::Picture>,
         pub large_art_generation: Cell<u64>,
         pub settings: OnceCell<gio::Settings>,
+        pub syncing: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -108,11 +85,6 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             PlayerBar::ensure_type();
-            QueuePage::ensure_type();
-            SearchPage::ensure_type();
-            LibraryGrid::ensure_type();
-            LibrarySplit::ensure_type();
-            SongsView::ensure_type();
             klass.install_action("nav.view", Some(glib::VariantTy::STRING), |win, _, view| {
                 if let Some(view) = view.and_then(String::from_variant) {
                     win.select_section(&view);
@@ -120,13 +92,15 @@ mod imp {
             });
             klass.install_action("nav.search", None, |win, _, _| {
                 win.select_section("search");
-                win.imp().search_page.entry().grab_focus();
+                win.current_tab().focus_search();
             });
             klass.install_action(
                 "nav.show-album",
                 Some(glib::VariantTy::STRING),
                 |win, _, uri| {
-                    if let Some(uri) = uri.and_then(String::from_variant) {
+                    if let Some(uri) = uri.and_then(String::from_variant)
+                        && !win.current_tab().shows(&uri)
+                    {
                         win.push_unique(AlbumPage::new(&uri).upcast());
                     }
                 },
@@ -135,7 +109,9 @@ mod imp {
                 "nav.show-artist",
                 Some(glib::VariantTy::STRING),
                 |win, _, uri| {
-                    if let Some(uri) = uri.and_then(String::from_variant) {
+                    if let Some(uri) = uri.and_then(String::from_variant)
+                        && !win.current_tab().shows(&uri)
+                    {
                         win.push_unique(artist_page(&uri));
                     }
                 },
@@ -153,11 +129,28 @@ mod imp {
                 "nav.show-playlist",
                 Some(glib::VariantTy::STRING),
                 |win, _, uri| {
-                    if let Some(uri) = uri.and_then(String::from_variant) {
+                    if let Some(uri) = uri.and_then(String::from_variant)
+                        && !win.current_tab().shows(&uri)
+                    {
                         win.push_unique(playlist_page(&uri));
                     }
                 },
             );
+            klass.install_action(
+                "nav.new-tab",
+                Some(glib::VariantTy::STRING),
+                |win, _, uri| {
+                    if let Some(uri) = uri.and_then(String::from_variant) {
+                        win.open_in_new_tab(&uri);
+                    }
+                },
+            );
+            klass.install_action("tab.new", None, |win, _, _| {
+                win.new_tab();
+            });
+            klass.install_action("tab.close", None, |win, _, _| {
+                win.close_current_tab();
+            });
             klass.bind_template();
         }
 
@@ -217,7 +210,7 @@ fn sidebar_row_with(name: &str, title: &str, icon: &impl IsA<gtk::Widget>) -> gt
     row
 }
 
-const PIN_PREFIX: &str = "pin:";
+pub const PIN_PREFIX: &str = "pin:";
 
 fn pin_row(pin: &PinnedItem) -> gtk::ListBoxRow {
     let cover = crate::cover::Cover::default();
@@ -253,28 +246,6 @@ fn group_of(row: &gtk::ListBoxRow) -> &'static str {
         .map_or("", |s| s.0)
 }
 
-fn hide_inactive_pages(stack: &gtk::Stack) {
-    if stack.is_transition_running() {
-        return;
-    }
-    let visible = stack.visible_child();
-    let mut child = stack.first_child();
-    while let Some(c) = child {
-        child = c.next_sibling();
-        if Some(&c) == visible.as_ref() {
-            c.set_visible(true);
-        } else if stack
-            .page(&c)
-            .name()
-            .is_some_and(|n| n.starts_with(PIN_PREFIX))
-        {
-            stack.remove(&c);
-        } else {
-            c.set_visible(false);
-        }
-    }
-}
-
 impl Window {
     pub fn new(app: &Application) -> Self {
         glib::Object::builder().property("application", app).build()
@@ -299,8 +270,6 @@ impl Window {
         for (_, name, title, icon) in SECTIONS {
             imp.sidebar.append(&sidebar_row(name, title, icon));
         }
-        imp.sections
-            .connect_transition_running_notify(hide_inactive_pages);
         imp.sidebar.set_header_func(|row, before| {
             let group = group_of(row);
             if group.is_empty() || before.is_some_and(|b| group_of(b) == group) {
@@ -317,9 +286,10 @@ impl Window {
         let this = self.downgrade();
         imp.sidebar.connect_row_selected(move |_, row| {
             if let (Some(this), Some(row)) = (this.upgrade(), row)
+                && !this.imp().syncing.get()
                 && !row.widget_name().starts_with(PIN_PREFIX)
             {
-                this.show_section(&row.widget_name());
+                this.current_tab().show_section(&row.widget_name());
             }
         });
         let this = self.downgrade();
@@ -332,30 +302,25 @@ impl Window {
             }
         });
 
-        let albums = imp.albums_grid.get();
-        imp.albums_play_button.connect_clicked({
-            let albums = albums.clone();
-            move |_| albums.play_all()
-        });
-        imp.albums_shuffle_button
-            .connect_clicked(move |_| albums.shuffle_all());
-
-        let songs = imp.songs_view.get();
-        imp.songs_play_button.connect_clicked({
-            let songs = songs.clone();
-            move |_| songs.play_all()
-        });
-        imp.songs_shuffle_button
-            .connect_clicked(move |_| songs.shuffle_all());
-
-        let entry = imp.search_page.entry();
-        entry.set_key_capture_widget(Some(self));
-        let this = self.downgrade();
-        entry.connect_search_started(move |_| {
-            if let Some(this) = this.upgrade() {
-                this.select_section("search");
+        let tab = self.new_tab_widget();
+        self.add_tab(&tab);
+        imp.tab_view.connect_selected_page_notify({
+            let this = self.downgrade();
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.sync_tabs();
+                }
             }
         });
+        imp.tab_view.connect_n_pages_notify({
+            let this = self.downgrade();
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.sync_tab_actions();
+                }
+            }
+        });
+        self.sync_tab_actions();
 
         let player = Application::default().player();
         let this = self.downgrade();
@@ -405,6 +370,7 @@ impl Window {
             ("show-artist", Some(glib::VariantTy::STRING)),
             ("open-catalog", Some(glib::VariantTy::STRING)),
             ("show-playlist", Some(glib::VariantTy::STRING)),
+            ("new-tab", Some(glib::VariantTy::STRING)),
         ] {
             let action = gtk::gio::SimpleAction::new(name, param);
             let this = self.downgrade();
@@ -501,6 +467,98 @@ impl Window {
         );
     }
 
+    pub fn current_tab(&self) -> Tab {
+        self.imp()
+            .tab_view
+            .selected_page()
+            .and_then(|p| p.child().downcast::<Tab>().ok())
+            .expect("a tab is always open")
+    }
+
+    fn new_tab_widget(&self) -> Tab {
+        Tab::new(&self.imp().split)
+    }
+
+    fn add_tab(&self, tab: &Tab) {
+        let view = &self.imp().tab_view;
+        let page = view.add_page(tab, view.selected_page().as_ref());
+        tab.bind_property("title", &page, "title")
+            .sync_create()
+            .build();
+        tab.bind_property("icon-name", &page, "icon")
+            .transform_to(|_, name: String| Some(gio::ThemedIcon::new(&name).upcast::<gio::Icon>()))
+            .sync_create()
+            .build();
+        view.set_selected_page(&page);
+    }
+
+    fn new_tab(&self) -> Tab {
+        let tab = self.new_tab_widget();
+        self.add_tab(&tab);
+        tab.show_section("albums");
+        self.sync_tabs();
+        tab
+    }
+
+    fn open_in_new_tab(&self, uri: &str) {
+        let page: adw::NavigationPage = match Uri::parse(uri).map(|u| u.kind) {
+            Some(Kind::Album | Kind::LibraryAlbum) => AlbumPage::new(uri).upcast(),
+            Some(Kind::Artist | Kind::LibraryArtist) => artist_page(uri),
+            Some(Kind::LibraryPlaylist) => playlist_page(uri),
+            _ => return,
+        };
+        let tab = self.new_tab();
+        tab.push_unique(page);
+        self.hide_overlay_sidebar();
+    }
+
+    fn close_current_tab(&self) {
+        let view = &self.imp().tab_view;
+        if view.n_pages() > 1
+            && let Some(page) = view.selected_page()
+        {
+            view.close_page(&page);
+        }
+    }
+
+    fn sync_tab_actions(&self) {
+        self.action_set_enabled("tab.close", self.imp().tab_view.n_pages() > 1);
+    }
+
+    fn sync_tabs(&self) {
+        let view = &self.imp().tab_view;
+        for i in 0..view.n_pages() {
+            let page = view.nth_page(i);
+            if let Ok(tab) = page.child().downcast::<Tab>() {
+                tab.set_active(page.is_selected());
+            }
+        }
+        if view.selected_page().is_some() {
+            self.sync_sidebar(&self.current_tab().section());
+        }
+    }
+
+    fn sync_sidebar(&self, section: &str) {
+        let imp = self.imp();
+        imp.syncing.set(true);
+        let mut found = false;
+        let mut row = imp.sidebar.first_child();
+        while let Some(r) = row {
+            if let Ok(r) = r.clone().downcast::<gtk::ListBoxRow>()
+                && r.widget_name() == section
+            {
+                imp.sidebar.select_row(Some(&r));
+                found = true;
+                break;
+            }
+            row = r.next_sibling();
+        }
+        if !found {
+            imp.sidebar.unselect_all();
+        }
+        imp.syncing.set(false);
+    }
+
     pub fn select_section(&self, name: &str) {
         let imp = self.imp();
         let mut row = imp.sidebar.first_child();
@@ -508,7 +566,9 @@ impl Window {
             if let Ok(r) = r.clone().downcast::<gtk::ListBoxRow>()
                 && r.widget_name() == name
             {
+                imp.syncing.set(true);
                 imp.sidebar.select_row(Some(&r));
+                imp.syncing.set(false);
                 break;
             }
             row = r.next_sibling();
@@ -516,7 +576,7 @@ impl Window {
         if let Some(uri) = name.strip_prefix(PIN_PREFIX) {
             self.show_pin(uri);
         } else {
-            self.show_section(name);
+            self.current_tab().show_section(name);
         }
         self.hide_overlay_sidebar();
     }
@@ -565,24 +625,8 @@ impl Window {
     }
 
     fn show_pin(&self, uri: &str) {
-        let imp = self.imp();
-        let name = format!("{PIN_PREFIX}{uri}");
-        let title = self.pin_title(&name);
-        if imp.sections.visible_child_name().as_deref() != Some(name.as_str()) {
-            let view: gtk::Widget = match uri.split(':').nth(1) {
-                Some("library-album") => crate::album_view::AlbumView::new(uri).upcast(),
-                Some("library-artist") => artist_view(uri).upcast(),
-                Some("library-playlist") => playlist_view(uri).upcast(),
-                _ => return,
-            };
-            if let Some(old) = imp.sections.child_by_name(&name) {
-                imp.sections.remove(&old);
-            }
-            imp.sections.add_named(&view, Some(&name));
-            self.show_in_sections(&name);
-        }
-        imp.content_page.set_title(&title);
-        imp.header_controls.set_visible_child_name("none");
+        let title = self.pin_title(&format!("{PIN_PREFIX}{uri}"));
+        self.current_tab().show_pin(uri, &title);
     }
 
     fn pin_title(&self, name: &str) -> String {
@@ -594,43 +638,6 @@ impl Window {
             row = r.next_sibling();
         }
         String::new()
-    }
-
-    fn show_in_sections(&self, name: &str) {
-        let imp = self.imp();
-        let nav = &imp.navigation_view;
-        let at_root = nav.navigation_stack().n_items() == 1
-            && nav.visible_page().is_some_and(|p| p == *imp.content_page);
-        if let Some(page) = imp.sections.child_by_name(name) {
-            page.set_visible(true);
-        }
-        let transition = imp.sections.transition_type();
-        if !at_root {
-            imp.sections
-                .set_transition_type(gtk::StackTransitionType::None);
-        }
-        imp.sections.set_visible_child_name(name);
-        imp.sections.set_transition_type(transition);
-        hide_inactive_pages(&imp.sections);
-        if !at_root {
-            nav.replace(&[imp.content_page.get()]);
-        }
-    }
-
-    fn show_section(&self, name: &str) {
-        let imp = self.imp();
-        let Some((_, name, title, _)) = SECTIONS.iter().find(|s| s.1 == name) else {
-            return;
-        };
-        self.show_in_sections(name);
-        imp.content_page.set_title(title);
-        imp.header_controls.set_visible_child_name(match *name {
-            "albums" | "recent" | "songs" | "artists" => name,
-            _ => "none",
-        });
-        if *name == "search" {
-            imp.search_page.entry().grab_focus();
-        }
     }
 
     fn restore_state(&self) {
@@ -657,9 +664,7 @@ impl Window {
         let _ = s.set_int("window-width", w);
         let _ = s.set_int("window-height", h);
         let _ = s.set_boolean("window-maximized", self.is_maximized());
-        if let Some(view) = self.imp().sections.visible_child_name() {
-            let _ = s.set_string("last-view", &view);
-        }
+        let _ = s.set_string("last-view", &self.current_tab().section());
     }
 
     fn open_catalog(&self, uri: &str) {
@@ -691,14 +696,7 @@ impl Window {
     }
 
     fn push_unique(&self, page: adw::NavigationPage) {
-        let imp = self.imp();
-        let nav = &imp.navigation_view;
-        if let Some(tag) = page.tag()
-            && nav.visible_page().and_then(|p| p.tag()) == Some(tag)
-        {
-            return;
-        }
-        nav.push(&page);
+        self.current_tab().push_unique(page);
         self.hide_overlay_sidebar();
     }
 
