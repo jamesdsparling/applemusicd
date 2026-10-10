@@ -1,12 +1,11 @@
 const { EventEmitter } = require("node:events");
-const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { BrowserWindow, ipcMain } = require("electron");
+const { BrowserWindow, ipcMain, net, session } = require("electron");
 const { expiryOf } = require("../apple/token");
 
-const PAGE_PORT = 46819;
-const PAGE_URL = `http://127.0.0.1:${PAGE_PORT}/`;
+const PAGE_ORIGIN = "http://127.0.0.1:46819";
+const PAGE_URL = `${PAGE_ORIGIN}/`;
 const COMMAND_TIMEOUT_MS = 30_000;
 const TOKEN_RELOAD_MARGIN_S = Number(process.env.APPLEMUSICD_TOKEN_RELOAD_MARGIN_S ?? 3600);
 const IDLE_CHECK_MS = 5 * 60_000;
@@ -53,23 +52,19 @@ class MusicKitEngine extends EventEmitter {
   }
 
   serve() {
-    const server = http.createServer((req, res) => {
-      const entry = FILES[req.url];
-      if (!entry) {
-        res.writeHead(404).end();
-        return;
-      }
-      res.writeHead(200, { "content-type": entry[1], "cache-control": "no-store" });
-      res.end(fs.readFileSync(path.join(WEB_DIR, entry[0])));
-    });
-    return new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(PAGE_PORT, "127.0.0.1", () => resolve(server));
+    session.defaultSession.protocol.handle("http", (req) => {
+      const url = new URL(req.url);
+      if (url.origin !== PAGE_ORIGIN) return net.fetch(req, { bypassCustomProtocolHandlers: true });
+      const entry = FILES[url.pathname];
+      if (!entry) return new Response(null, { status: 404 });
+      return new Response(fs.readFileSync(path.join(WEB_DIR, entry[0])), {
+        headers: { "content-type": entry[1], "cache-control": "no-store" },
+      });
     });
   }
 
   async start() {
-    this.server = await this.serve();
+    this.serve();
     const win = new BrowserWindow({
       show: false,
       width: 520,
@@ -269,7 +264,6 @@ class MusicKitEngine extends EventEmitter {
   close() {
     this.quitting = true;
     clearInterval(this.idleTimer);
-    this.server?.close();
     this.window?.destroy();
   }
 }
