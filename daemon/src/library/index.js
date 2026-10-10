@@ -226,12 +226,15 @@ class MirrorLibrary extends EventEmitter {
       await this.wait(wait);
       if (this.pendingInLibrary(catalogId) !== true) return;
       try {
-        if (await this.appeared(type, catalogId)) return void (await this.sync.full(first), await this.sync.full(rest));
+        if (await this.appeared(type, catalogId)) {
+          await this.sync.full(first);
+          if (this.db.byCatalog(type, catalogId)) return void (await this.sync.full(rest));
+        }
       } catch (e) {
         this.log("waiting for the added item failed:", e.message);
       }
     }
-    this.log(`${catalogId} was not listed after adding; the next library check will look again`);
+    this.log(`${catalogId} did not reach the library after adding; the next library check will look again`);
     this.sync.quick();
   }
 

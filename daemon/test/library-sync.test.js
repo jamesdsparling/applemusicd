@@ -234,6 +234,28 @@ test("an added song that Apple lists late still reaches the mirror", async () =>
   assert.ok(mirror.db.byCatalog("songs", "777"));
 });
 
+test("an added song that the newest-items listing shows before the full listing still reaches the mirror", async () => {
+  const { MirrorLibrary } = require("../src/library");
+  const apple = fakeAppleLibrary();
+  let hidden = 3;
+  const get = async (p, q) => {
+    const body = await apple.get(p, q);
+    if (p === "/v1/me/library/songs" && q.include && hidden > 0) {
+      hidden--;
+      return { ...body, data: body.data.filter((i) => i.id !== "i.add777"), meta: { total: body.meta.total - 1 } };
+    }
+    return body;
+  };
+  const live = new AmpLibrary({ client: { api: get } });
+  const mirror = new MirrorLibrary({ live, write: apple.write, delay: async () => {}, resyncDelay: 60_000 });
+  await mirror.sync.full();
+  hidden = 3;
+  await mirror.setInLibrary({ uri: "am:song:777", in_library: true });
+  for (let i = 0; i < 200 && !mirror.db.byCatalog("songs", "777"); i++) await new Promise((r) => setImmediate(r));
+  mirror.stop();
+  assert.ok(mirror.db.byCatalog("songs", "777"));
+});
+
 test("library songs carry the catalog ids of their album and artist when matched", async () => {
   const { db, sync } = setup();
   await sync.full();
