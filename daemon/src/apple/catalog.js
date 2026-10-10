@@ -10,6 +10,8 @@ const API = "https://api.music.apple.com/v1";
 const BATCH = 100;
 const ARTIST_ALBUMS_PAGE = 100;
 const ARTIST_ALBUMS_MAX = 1000;
+const TOP_SONGS_PAGE = 20;
+const TOP_SONGS_MAX = 100;
 const SONG_CACHE = 5000;
 const ALBUM_CACHE = 300;
 const RETRIES = 3;
@@ -171,16 +173,28 @@ class CatalogResolver {
   }
 
   async artist({ id }) {
-    const body = await this.request(`/artists/${encodeURIComponent(id)}`);
+    const path = `/artists/${encodeURIComponent(id)}`;
+    const [body, albumPages, top] = await Promise.all([
+      this.request(`${path}?views=essential-albums`),
+      listAll((offset) => this.request(`${path}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}`), {
+        size: ARTIST_ALBUMS_PAGE,
+        max: ARTIST_ALBUMS_MAX,
+      }),
+      listAll((offset) => this.request(`${path}/view/top-songs?limit=${TOP_SONGS_PAGE}&offset=${offset}`), {
+        size: TOP_SONGS_PAGE,
+        max: TOP_SONGS_MAX,
+      }).catch((e) => {
+        this.log(`top songs for artist ${id}: ${e.message}`);
+        return { items: [] };
+      }),
+    ]);
     const artist = body?.data?.[0];
     if (!artist) throw notFound(`no catalog artist ${id}`);
-    const { items } = await listAll(
-      (offset) => this.request(`/artists/${encodeURIComponent(id)}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}`),
-      { size: ARTIST_ALBUMS_PAGE, max: ARTIST_ALBUMS_MAX },
-    );
-    const albums = items.map(albumInfo);
+    const albums = albumPages.items.map(albumInfo);
     albums.sort((a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""));
-    return { artist: artistInfo(artist), albums };
+    const top_songs = top.items.filter(playable).map((t) => songInfo(t, { artistId: id }));
+    const essential_albums = (artist.views?.["essential-albums"]?.data ?? []).map(albumInfo);
+    return { artist: artistInfo(artist), albums, top_songs, essential_albums };
   }
 }
 

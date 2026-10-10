@@ -192,7 +192,18 @@ test("search maps songs, albums and artists", async () => {
 test("artist albums follow pages and are sorted newest first", async () => {
   const album = (id, date) => ({ id, type: "albums", attributes: { name: id, releaseDate: date } });
   const { catalog, requests } = setup({
-    "/v1/catalog/gb/artists/9": { data: [{ id: "9", type: "artists", attributes: { name: "Band" } }] },
+    "/v1/catalog/gb/artists/9": {
+      data: [
+        {
+          id: "9",
+          type: "artists",
+          attributes: { name: "Band" },
+          views: { "essential-albums": { data: [album("best", "1999-01-01")] } },
+        },
+      ],
+    },
+    "/v1/catalog/gb/artists/9/view/top-songs": (q) =>
+      q.get("offset") === "0" ? { data: [song("2"), song("1")], next: "/more" } : { data: [song("3")] },
     "/v1/catalog/gb/artists/9/albums": (q) =>
       q.get("offset") === "0"
         ? { data: [album("old", "2001-01-01")], next: "/more" }
@@ -200,6 +211,9 @@ test("artist albums follow pages and are sorted newest first", async () => {
   });
   const r = await catalog.artist({ id: "9" });
   assert.deepEqual(r.albums.map((a) => a.catalog_id), ["new", "old"]);
-  assert.equal(requests.length, 3);
+  assert.deepEqual(r.essential_albums.map((a) => a.catalog_id), ["best"]);
+  assert.deepEqual(r.top_songs.map((t) => [t.catalog_id, t.artist_uri]), [["2", "am:artist:9"], ["1", "am:artist:9"], ["3", "am:artist:9"]]);
+  assert.equal(requests[0].query.get("views"), "essential-albums");
+  assert.equal(requests.length, 5);
   await assert.rejects(catalog.artist({ id: "8" }), { code: codes.not_found });
 });

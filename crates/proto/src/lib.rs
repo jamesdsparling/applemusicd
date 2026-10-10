@@ -414,6 +414,16 @@ pub struct ArtistDetail {
         description = "The artist's songs in the library, by album then track; only set by library.artist."
     )]
     pub songs: Vec<Song>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "The artist's most popular songs, most popular first; only set by catalog.artist."
+    )]
+    pub top_songs: Vec<Song>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Apple Music's essential albums for the artist; only set by catalog.artist."
+    )]
+    pub essential_albums: Vec<Album>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

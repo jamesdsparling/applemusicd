@@ -194,7 +194,12 @@ class MirrorLibrary extends EventEmitter {
   }
 
   annotateArtist(detail) {
-    return { artist: this.annotateArtistInfo(detail.artist), albums: detail.albums.map((a) => this.annotateAlbumInfo(a)) };
+    return {
+      artist: this.annotateArtistInfo(detail.artist),
+      albums: detail.albums.map((a) => this.annotateAlbumInfo(a)),
+      top_songs: detail.top_songs?.map((s) => this.annotateSong(s)),
+      essential_albums: detail.essential_albums?.map((a) => this.annotateAlbumInfo(a)),
+    };
   }
 
   annotateResults(r) {

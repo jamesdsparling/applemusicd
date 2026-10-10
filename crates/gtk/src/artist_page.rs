@@ -16,6 +16,8 @@ use crate::song_list;
 use crate::song_row::Leading;
 use crate::tile::album_tile;
 
+const TOP_SONGS_SHOWN: usize = 5;
+
 mod imp {
     use super::*;
 
@@ -39,6 +41,18 @@ mod imp {
         pub songs_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub catalog_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub top_songs_header: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub top_songs_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub show_all_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub essential_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub essential_box: TemplateChild<gtk::FlowBox>,
+        pub top_songs: RefCell<Vec<Song>>,
+        pub all_top_songs: std::cell::Cell<bool>,
         #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         pub uri: RefCell<String>,
@@ -69,6 +83,13 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             crate::context::star_toggle(&self.favourite_button);
+            let obj = self.obj().downgrade();
+            self.show_all_button.connect_clicked(move |_| {
+                let Some(this) = obj.upgrade() else { return };
+                let imp = this.imp();
+                imp.all_top_songs.set(!imp.all_top_songs.get());
+                this.show_top_songs();
+            });
             let obj = self.obj().downgrade();
             self.favourite_button.connect_toggled(move |b| {
                 let Some(this) = obj.upgrade() else { return };
@@ -127,6 +148,37 @@ impl ArtistView {
         );
     }
 
+    fn show_top_songs(&self) {
+        let imp = self.imp();
+        while let Some(child) = imp.top_songs_box.first_child() {
+            imp.top_songs_box.remove(&child);
+        }
+        let all = imp.top_songs.borrow();
+        let expanded = imp.all_top_songs.get();
+        let shown = if expanded {
+            all.len()
+        } else {
+            all.len().min(TOP_SONGS_SHOWN)
+        };
+        imp.top_songs_header.set_visible(!all.is_empty());
+        imp.top_songs_box.set_visible(!all.is_empty());
+        imp.show_all_button.set_visible(all.len() > TOP_SONGS_SHOWN);
+        imp.show_all_button
+            .set_label(if expanded { "Show Less" } else { "Show All" });
+        if all.is_empty() {
+            return;
+        }
+        let uris: Rc<[String]> = all.iter().map(Song::uri).collect();
+        imp.top_songs_box.append(&song_list::build(
+            &all[..shown],
+            song_list::Options {
+                leading: Leading::Cover,
+                show_album: true,
+                context: Some((uris, 0)),
+            },
+        ));
+    }
+
     fn set_favourite_state(&self, on: bool) {
         let imp = self.imp();
         imp.syncing.set(true);
@@ -164,6 +216,19 @@ impl ArtistView {
                 (format!("am:artist:{id}")).to_string(),
             );
         }
+        imp.essential_box.remove_all();
+        for album in &detail.essential_albums {
+            let tile = album_tile(album, year(album.release_date.as_deref()).unwrap_or(""));
+            imp.essential_box.append(&tile);
+        }
+        imp.essential_heading
+            .set_visible(!detail.essential_albums.is_empty());
+        imp.essential_box
+            .set_visible(!detail.essential_albums.is_empty());
+        imp.top_songs
+            .replace(detail.top_songs.iter().map(Song::from_catalog).collect());
+        imp.all_top_songs.set(false);
+        self.show_top_songs();
         imp.albums_box.remove_all();
         for album in &detail.albums {
             let tile = album_tile(album, year(album.release_date.as_deref()).unwrap_or(""));

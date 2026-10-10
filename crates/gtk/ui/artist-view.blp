@@ -91,6 +91,53 @@ template $AmArtistView: Adw.Bin {
               }
             }
 
+            Gtk.Box top_songs_header {
+              visible: false;
+
+              Gtk.Label {
+                label: _("Top Songs");
+                xalign: 0;
+                hexpand: true;
+
+                styles [
+                  "title-4",
+                ]
+              }
+
+              Gtk.Button show_all_button {
+                label: _("Show All");
+                valign: center;
+
+                styles [
+                  "flat",
+                ]
+              }
+            }
+
+            Gtk.Box top_songs_box {
+              orientation: vertical;
+              visible: false;
+            }
+
+            Gtk.Label essential_heading {
+              label: _("Essential Albums");
+              xalign: 0;
+              visible: false;
+
+              styles [
+                "title-4",
+              ]
+            }
+
+            Gtk.FlowBox essential_box {
+              selection-mode: none;
+              homogeneous: true;
+              min-children-per-line: 2;
+              max-children-per-line: 8;
+              valign: start;
+              visible: false;
+            }
+
             Gtk.Label {
               label: _("Albums");
               xalign: 0;

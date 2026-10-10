@@ -64,7 +64,12 @@ const fakeCatalog = {
 
   async artist({ id }) {
     if (id === "0") throw notFound(`no catalog artist ${id}`);
-    return { artist: fakeArtist(id), albums: ["3", "2", "1"].map((a) => fakeAlbum(a)) };
+    return {
+      artist: fakeArtist(id),
+      albums: ["3", "2", "1"].map((a) => fakeAlbum(a)),
+      top_songs: Array.from({ length: 12 }, (_, i) => fakeSong(String(i + 1))),
+      essential_albums: ["2", "1"].map((a) => fakeAlbum(a)),
+    };
   },
 };
 

@@ -246,8 +246,22 @@
         "artist": {
           "$ref": "#/$defs/Artist"
         },
+        "essential_albums": {
+          "description": "Apple Music's essential albums for the artist; only set by catalog.artist.",
+          "items": {
+            "$ref": "#/$defs/Album"
+          },
+          "type": "array"
+        },
         "songs": {
           "description": "The artist's songs in the library, by album then track; only set by library.artist.",
+          "items": {
+            "$ref": "#/$defs/Song"
+          },
+          "type": "array"
+        },
+        "top_songs": {
+          "description": "The artist's most popular songs, most popular first; only set by catalog.artist.",
           "items": {
             "$ref": "#/$defs/Song"
           },
