@@ -242,13 +242,6 @@ template $AmWindow: Adw.ApplicationWindow {
               Adw.TabBar tab_bar {
                 view: tab_view;
                 autohide: true;
-
-                [end]
-                Gtk.Button {
-                  icon-name: "tab-new-symbolic";
-                  tooltip-text: _("New Tab");
-                  action-name: "tab.new";
-                }
               }
 
               content: Adw.TabView tab_view {
@@ -266,6 +259,13 @@ template $AmWindow: Adw.ApplicationWindow {
 }
 
 menu primary_menu {
+  section {
+    item {
+      label: _("New _Tab");
+      action: "tab.new";
+    }
+  }
+
   section {
     item {
       label: _("_Sync Library Now");
