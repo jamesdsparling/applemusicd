@@ -16,6 +16,8 @@ const RETRY_MAX_MS = 10 * 60_000;
 const WEB_DIR = path.join(__dirname, "web");
 const FILES = { "/": ["index.html", "text/html"], "/engine.js": ["engine.js", "text/javascript"],
   "/splice-worklet.js": ["splice-worklet.js", "text/javascript"],
+  "/hooks.js": ["hooks.js", "text/javascript"],
+  "/vendor/musickit-3.2526.0.js": ["vendor/musickit-3.2526.0.js", "text/javascript"],
 };
 
 function deferred() {

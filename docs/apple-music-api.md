@@ -18,6 +18,12 @@ The engine pins `mk.bitrate = PlaybackBitrate.HIGH` (256 kbps AAC, `*.rmhq.aac.w
 
 ## Seamless transitions
 
+The engine page loads a vendored MusicKit (`daemon/src/engine/web/vendor/musickit-3.2526.0.js`, from the unversioned
+`js-cdn.music.apple.com/musickit/v3/musickit.js`, which Apple serves under no versioned URL). Every private member below
+is touched only in `web/hooks.js`; at startup the engine checks the stable ones and reports `hooks` in `engine ready`,
+and before arming a next item it checks the player and buffer ones. If any is missing, it plays one song at a time.
+To update MusicKit, replace the vendored file and re-run `tools/measure-gap.sh`.
+
 MusicKit JS v3 (3.2526) plays songs through `AudioPlayer`, which feeds an `MseBuffer` (MSE `SourceBuffer`,
 segments of 430 AAC frames). With the `seamless-audio-transitions` bag feature (on), it appends the next queue
 item's segments to the same buffer and switches `nowPlayingItem` at the boundary without `ended`/`loading`. Each
