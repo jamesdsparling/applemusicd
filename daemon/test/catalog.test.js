@@ -65,6 +65,8 @@ test("maps catalog songs to full song records", async () => {
     album: "Album",
     album_uri: "am:album:70",
     artist_uri: "am:artist:700",
+    album_catalog_id: null,
+    artist_catalog_id: null,
     duration_ms: 7000,
     artwork_url: "https://is1-ssl.mzstatic.com/x/{w}x{h}bb.jpg",
     explicit: true,

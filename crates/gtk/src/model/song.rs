@@ -35,6 +35,10 @@ mod imp {
         pub album_uri: RefCell<String>,
         #[property(get)]
         pub artist_uri: RefCell<String>,
+        #[property(get)]
+        pub album_catalog_id: RefCell<String>,
+        #[property(get)]
+        pub artist_catalog_id: RefCell<String>,
         #[property(get, set)]
         pub current: Cell<bool>,
         #[property(get, set)]
@@ -78,6 +82,10 @@ impl Song {
             .replace(s.album_uri.clone().unwrap_or_default());
         imp.artist_uri
             .replace(s.artist_uri.clone().unwrap_or_default());
+        imp.album_catalog_id
+            .replace(s.album_catalog_id.clone().unwrap_or_default());
+        imp.artist_catalog_id
+            .replace(s.artist_catalog_id.clone().unwrap_or_default());
         imp.favourite.set(s.favourite.unwrap_or(false));
         imp.in_library.set(s.in_library.unwrap_or(false));
         imp.in_library_known.set(s.in_library.is_some());

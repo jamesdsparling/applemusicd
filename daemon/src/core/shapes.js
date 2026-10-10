@@ -5,6 +5,8 @@ const song = (fields) => ({
   album: null,
   album_uri: null,
   artist_uri: null,
+  album_catalog_id: null,
+  artist_catalog_id: null,
   duration_ms: null,
   artwork_url: null,
   explicit: false,

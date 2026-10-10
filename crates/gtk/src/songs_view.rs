@@ -29,6 +29,8 @@ fn placeholder() -> Song {
             album: None,
             album_uri: None,
             artist_uri: None,
+            album_catalog_id: None,
+            artist_catalog_id: None,
             duration_ms: None,
             artwork_url: None,
             explicit: false,

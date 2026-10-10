@@ -25,6 +25,14 @@ create virtual table if not exists search using fts5(
   kind unindexed, ref unindexed, title, artist, album, tokenize = 'unicode61 remove_diacritics 2');
 `;
 
+const VIEWS = `
+create view if not exists song_rows as
+  select s.*,
+    (select catalog_id from albums where library_id = s.library_album_id) as album_catalog_id,
+    (select catalog_id from artists where library_id = s.library_artist_id) as artist_catalog_id
+  from songs s;
+`;
+
 const INDEXES = `
 create index if not exists songs_catalog on songs(catalog_id);
 create index if not exists albums_catalog on albums(catalog_id);
@@ -74,6 +82,8 @@ function songRow(r) {
     album: r.album,
     album_uri: uriOf("library-album", r.library_album_id),
     artist_uri: uriOf("library-artist", r.library_artist_id),
+    album_catalog_id: r.album_catalog_id ?? null,
+    artist_catalog_id: r.artist_catalog_id ?? null,
     duration_ms: r.duration_ms,
     artwork_url: r.artwork_url,
     explicit: r.explicit === 1,
@@ -146,6 +156,7 @@ class LibraryDb {
       this.db.exec(SCHEMA);
       this.db.exec(`pragma user_version = ${SCHEMA_VERSION}`);
     }
+    this.db.exec(VIEWS);
     this.db.exec(INDEXES);
     this.statements = new Map();
   }
@@ -277,7 +288,7 @@ class LibraryDb {
   page(table, map, { where = "", args = [], order, offset = 0, limit = 50 }) {
     const filter = where ? `where ${where}` : "";
     const total = Number(this.stmt(`select count(*) as n from ${table} ${filter}`).get(...args).n);
-    const rows = this.stmt(`select * from ${table} ${filter} order by ${order} limit ? offset ?`).all(...args, limit, offset);
+    const rows = this.stmt(`select * from ${table === "songs" ? "song_rows" : table} ${filter} order by ${order} limit ? offset ?`).all(...args, limit, offset);
     return { items: rows.map(map), next: offset + rows.length < total ? offset + rows.length : null, total };
   }
 
@@ -349,7 +360,7 @@ class LibraryDb {
   album(id) {
     const r = this.stmt("select * from albums where library_id = ?").get(id);
     if (!r) return null;
-    const tracks = this.stmt("select * from songs where library_album_id = ? order by coalesce(disc_number, 1), track_number, sort_title")
+    const tracks = this.stmt("select * from song_rows where library_album_id = ? order by coalesce(disc_number, 1), track_number, sort_title")
       .all(id)
       .map(songRow);
     return { album: albumRow(r), tracks };
@@ -362,7 +373,7 @@ class LibraryDb {
       .all(id)
       .map(albumRow);
     const songs = this.stmt(
-      "select * from songs where library_artist_id = ? order by sort_album, coalesce(disc_number, 1), track_number, sort_title",
+      "select * from song_rows where library_artist_id = ? order by sort_album, coalesce(disc_number, 1), track_number, sort_title",
     )
       .all(id)
       .map(songRow);
@@ -374,7 +385,7 @@ class LibraryDb {
     if (!q) return { songs: [], albums: [], artists: [] };
     const hits = (kind, table, map) =>
       this.stmt(
-          `select t.* from search s join ${table} t on t.library_id = s.ref
+          `select t.* from search s join ${table === "songs" ? "song_rows" : table} t on t.library_id = s.ref
            where search match ? and s.kind = ? order by rank limit ?`,
         )
         .all(q, kind, limit)

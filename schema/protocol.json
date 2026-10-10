@@ -788,6 +788,14 @@
             "null"
           ]
         },
+        "album_catalog_id": {
+          "default": null,
+          "description": "Catalog id of the song's album when album_uri is a library album that has a catalog match.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "album_uri": {
           "description": "URI of the song's album page (am:album:… or am:library-album:…), when known.",
           "type": [
@@ -797,6 +805,14 @@
         },
         "artist": {
           "type": "string"
+        },
+        "artist_catalog_id": {
+          "default": null,
+          "description": "Catalog id of the song's artist when artist_uri is a library artist that has a catalog match.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "artist_uri": {
           "description": "URI of the song's artist page (am:artist:… or am:library-artist:…), when known.",
@@ -1102,6 +1118,14 @@
             "null"
           ]
         },
+        "album_catalog_id": {
+          "default": null,
+          "description": "Catalog id of the song's album when album_uri is a library album that has a catalog match.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "album_uri": {
           "description": "URI of the song's album page (am:album:… or am:library-album:…), when known.",
           "type": [
@@ -1111,6 +1135,14 @@
         },
         "artist": {
           "type": "string"
+        },
+        "artist_catalog_id": {
+          "default": null,
+          "description": "Catalog id of the song's artist when artist_uri is a library artist that has a catalog match.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "artist_uri": {
           "description": "URI of the song's artist page (am:artist:… or am:library-artist:…), when known.",

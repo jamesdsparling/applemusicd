@@ -233,3 +233,16 @@ test("an added song that Apple lists late still reaches the mirror", async () =>
   mirror.stop();
   assert.ok(mirror.db.byCatalog("songs", "777"));
 });
+
+test("library songs carry the catalog ids of their album and artist when matched", async () => {
+  const { db, sync } = setup();
+  await sync.full();
+  const album = db.album("l.1");
+  const song = album.tracks[0];
+  assert.equal(song.album_catalog_id, album.album.catalog_id);
+  const artistId = song.artist_uri.replace("am:library-artist:", "");
+  assert.equal(song.artist_catalog_id, db.artist(artistId).artist.catalog_id);
+  assert.equal(db.songs({ limit: 1 }).items[0].album_catalog_id !== undefined, true);
+  const unmatched = db.album("l.30").tracks[0];
+  assert.equal(unmatched.album_catalog_id, null);
+});

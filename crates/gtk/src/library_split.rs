@@ -151,7 +151,12 @@ impl LibrarySplit {
             host.set_menu((kind == Kind::Artists && !data.uri().is_empty()).then(|| {
                 let data = data.clone();
                 crate::context::menu_fn(move || {
-                    menus::artist_menu(&data.uri(), data.favourite(), false)
+                    menus::artist_menu(
+                        &data.uri(),
+                        data.favourite(),
+                        false,
+                        !data.catalog_id().is_empty(),
+                    )
                 })
             }));
         });

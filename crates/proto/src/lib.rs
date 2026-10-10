@@ -77,6 +77,16 @@ pub struct Song {
         description = "URI of the song's artist page (am:artist:… or am:library-artist:…), when known."
     )]
     pub artist_uri: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Catalog id of the song's album when album_uri is a library album that has a catalog match."
+    )]
+    pub album_catalog_id: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Catalog id of the song's artist when artist_uri is a library artist that has a catalog match."
+    )]
+    pub artist_catalog_id: Option<String>,
     #[schemars(
         description = "Track length from the catalog in milliseconds; may differ slightly from the length the player reports."
     )]

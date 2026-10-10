@@ -38,6 +38,8 @@ mod imp {
         #[template_child]
         pub songs_box: TemplateChild<gtk::Box>,
         #[template_child]
+        pub catalog_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         pub uri: RefCell<String>,
         pub syncing: std::cell::Cell<bool>,
@@ -149,6 +151,19 @@ impl ArtistView {
         self.set_favourite_state(detail.artist.favourite.unwrap_or(false));
         imp.cover
             .set_url(detail.artist.artwork_url.clone().unwrap_or_default());
+        let catalog = detail
+            .artist
+            .catalog_id
+            .as_ref()
+            .filter(|_| detail.artist.uri.starts_with("am:library-artist:"));
+        imp.catalog_button.set_visible(catalog.is_some());
+        if let Some(id) = catalog {
+            crate::context::on_click(
+                &*imp.catalog_button,
+                "nav.show-artist",
+                (format!("am:artist:{id}")).to_string(),
+            );
+        }
         imp.albums_box.remove_all();
         for album in &detail.albums {
             let tile = album_tile(album, year(album.release_date.as_deref()).unwrap_or(""));

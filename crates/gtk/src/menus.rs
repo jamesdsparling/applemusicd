@@ -37,8 +37,8 @@ pub fn library_item(uri: &str, in_library: bool) -> gio::MenuItem {
     item(label, "app.in-library", &(uri, !in_library).to_variant())
 }
 
-fn catalog_item(label: &str, uri: &str) -> Option<gio::MenuItem> {
-    (uri.starts_with("am:library-album:") || uri.starts_with("am:library-artist:"))
+fn catalog_item(label: &str, uri: &str, has_catalog: bool) -> Option<gio::MenuItem> {
+    (has_catalog && (uri.starts_with("am:library-album:") || uri.starts_with("am:library-artist:")))
         .then(|| item(label, "nav.open-catalog", &uri.to_variant()))
 }
 
@@ -69,11 +69,13 @@ pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
     };
     let artist = song.artist_uri();
     let nav = navigation(&album, &artist).unwrap_or_default();
-    for (label, uri) in [
-        ("Open Album in Apple Music", &album),
-        ("Open Artist in Apple Music", &artist),
+    let album_catalog = !song.album_catalog_id().is_empty();
+    let artist_catalog = !song.artist_catalog_id().is_empty();
+    for (label, uri, has_catalog) in [
+        ("Open Album in Apple Music", &album, album_catalog),
+        ("Open Artist in Apple Music", &artist, artist_catalog),
     ] {
-        if let Some(entry) = catalog_item(label, uri) {
+        if let Some(entry) = catalog_item(label, uri, has_catalog) {
             nav.append_item(&entry);
         }
     }
@@ -97,6 +99,7 @@ pub fn song_menu(song: &Song, show_album: bool) -> gio::Menu {
 
 pub struct AlbumMenu<'a> {
     pub uri: &'a str,
+    pub has_catalog: bool,
     pub artist_uri: &'a str,
     pub favourite: bool,
     pub in_library: Option<bool>,
@@ -119,7 +122,7 @@ pub fn album_menu(a: AlbumMenu) -> gio::Menu {
     }
     menu.append_section(None, &state);
     let nav = navigation("", a.artist_uri).unwrap_or_default();
-    if let Some(entry) = catalog_item("Open in Apple Music", a.uri) {
+    if let Some(entry) = catalog_item("Open in Apple Music", a.uri, a.has_catalog) {
         nav.append_item(&entry);
     }
     if nav.n_items() > 0 {
@@ -128,13 +131,13 @@ pub fn album_menu(a: AlbumMenu) -> gio::Menu {
     menu
 }
 
-pub fn artist_menu(uri: &str, favourite: bool, go_to: bool) -> gio::Menu {
+pub fn artist_menu(uri: &str, favourite: bool, go_to: bool, has_catalog: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     let state = gio::Menu::new();
     state.append_item(&favourite_item(uri, favourite));
     menu.append_section(None, &state);
     let nav = navigation("", uri).filter(|_| go_to).unwrap_or_default();
-    if let Some(entry) = catalog_item("Open in Apple Music", uri) {
+    if let Some(entry) = catalog_item("Open in Apple Music", uri, has_catalog) {
         nav.append_item(&entry);
     }
     if nav.n_items() > 0 {
@@ -167,6 +170,7 @@ mod tests {
     fn album_menus_offer_play_state_and_navigation() {
         let menu = album_menu(AlbumMenu {
             uri: "am:library-album:l.1",
+            has_catalog: true,
             artist_uri: "am:library-artist:r.1",
             favourite: true,
             in_library: Some(true),
@@ -184,12 +188,14 @@ mod tests {
 
     #[test]
     fn artist_menus_offer_catalog_only_for_library_artists() {
-        let library = artist_menu("am:library-artist:r.1", false, false);
+        let library = artist_menu("am:library-artist:r.1", false, false, true);
         assert_eq!(
             labels(library.upcast_ref()),
             [vec!["Favourite"], vec!["Open in Apple Music"]]
         );
-        let catalog = artist_menu("am:artist:1", false, false);
+        let catalog = artist_menu("am:artist:1", false, false, true);
         assert_eq!(labels(catalog.upcast_ref()), [vec!["Favourite"]]);
+        let unmatched = artist_menu("am:library-artist:r.1", false, false, false);
+        assert_eq!(labels(unmatched.upcast_ref()), [vec!["Favourite"]]);
     }
 }

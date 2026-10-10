@@ -156,7 +156,12 @@ pub fn artist_tile(artist: &Artist) -> Tile {
     let item = Item::from_artist(artist);
     tile.follow_favourite(&gtk::ConstantExpression::new(&item).chain_property::<Item>("favourite"));
     tile.set_menu(Some(menu_fn(move || {
-        crate::menus::artist_menu(&item.uri(), item.favourite(), true)
+        crate::menus::artist_menu(
+            &item.uri(),
+            item.favourite(),
+            true,
+            !item.catalog_id().is_empty(),
+        )
     })));
     crate::context::on_click(&tile, "nav.show-artist", (artist.uri).to_string());
     tile

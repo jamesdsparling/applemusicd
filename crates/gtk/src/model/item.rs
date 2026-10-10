@@ -23,6 +23,8 @@ mod imp {
         #[property(get, set)]
         pub artist_uri: RefCell<String>,
         #[property(get, set)]
+        pub catalog_id: RefCell<String>,
+        #[property(get, set)]
         pub favourite: std::cell::Cell<bool>,
         #[property(get, set)]
         pub in_library: std::cell::Cell<bool>,
@@ -74,6 +76,7 @@ impl Item {
             a.artwork_url.as_deref(),
         );
         item.set_artist_uri(a.artist_uri.clone().unwrap_or_default());
+        item.set_catalog_id(a.catalog_id.clone().unwrap_or_default());
         item.set_favourite(a.favourite.unwrap_or(false));
         item.set_in_library(a.in_library.unwrap_or(false));
         item.set_in_library_known(a.in_library.is_some());
@@ -83,12 +86,14 @@ impl Item {
     pub fn from_artist(a: &applemusicd_client::proto::Artist) -> Self {
         let item = Self::new(&a.uri, &a.uri, &a.name, "", a.artwork_url.as_deref());
         item.set_favourite(a.favourite.unwrap_or(false));
+        item.set_catalog_id(a.catalog_id.clone().unwrap_or_default());
         item
     }
 
     pub fn album_menu(&self) -> gtk::gio::Menu {
         crate::menus::album_menu(crate::menus::AlbumMenu {
             uri: &self.uri(),
+            has_catalog: !self.catalog_id().is_empty(),
             artist_uri: &self.artist_uri(),
             favourite: self.favourite(),
             in_library: self.in_library_known().then(|| self.in_library()),
