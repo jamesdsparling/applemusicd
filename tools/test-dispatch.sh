@@ -168,6 +168,8 @@ grep "worktrees/audit " "$FAKE_CLAUDE/launched" | tail -1 | grep -q "changes sin
 sdispatch() { python3 -I tools/dispatch run --once --no-audit --cap 99 --max 9 "$@" >>"$tmp/dispatch.log" 2>&1; }
 sup() { grep -- "-n applemusicd supervisor" "$FAKE_CLAUDE/launched" || true; }
 state="$(git rev-parse --git-common-dir)/am-dispatch"
+python3 -I tools/issue log 3 | grep -q "## Sessions" || fail "issue log prints the sessions section"
+ls .review/logs/*/index.jsonl >/dev/null 2>&1 || fail "ending workers are archived under .review/logs"
 rm "$state/outcomes.jsonl"
 issue new bug "Supervised" --area sup/a --priority high >/dev/null
 git add -A; git commit -qm x >/dev/null || true

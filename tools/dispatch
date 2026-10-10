@@ -39,6 +39,7 @@ BRIEFS = STATE / "briefs"
 INBOX = STATE / "inbox.jsonl"
 EVENTS = STATE / "events.log"
 OUTCOMES = STATE / "outcomes.jsonl"
+LOGS = MAIN / ".review" / "logs"
 SUPERVISOR = STATE / "supervisor.json"
 LOCK = STATE / "dispatch.lock"
 STALL_TIMEOUT = int(os.environ.get("AM_STALL_TIMEOUT", 3600))
@@ -125,6 +126,37 @@ def outcome(**row):
         f.write(json.dumps({"ts": time.time(), **row}) + "\n")
 
 
+def transcript_path(session):
+    hits = sorted((Path.home() / ".claude" / "projects").glob(f"*/{session}*.jsonl"), key=lambda p: p.stat().st_mtime)
+    return hits[-1] if hits else None
+
+
+def archive(issue_id, w, state, status, minutes):
+    dest = LOGS / str(issue_id)
+    dest.mkdir(parents=True, exist_ok=True)
+    full = w.get("full") or w["session"]
+    src = transcript_path(full)
+    cost = None
+    if src:
+        shutil.copy2(src, dest / f"{src.stem}.jsonl")
+        for line in src.read_text().splitlines():
+            if '"cost-state"' in line:
+                try:
+                    cost = json.loads(line).get("totalCostUSD", cost)
+                except ValueError:
+                    pass
+    try:
+        lines = [x for x in EVENTS.read_text().splitlines() if re.search(rf"#{issue_id}\b", x)]
+    except OSError:
+        lines = []
+    (dest / "dispatcher.log").write_text("\n".join(lines) + ("\n" if lines else ""))
+    row = {"issue": issue_id, "session": w["session"], "full": full, "ended": datetime.datetime.now().isoformat(
+        timespec="seconds"), "minutes": minutes, "state": state, "status": status, "resumed": w.get("resumed", 0),
+        "cost": cost, "transcript": str(dest / f"{src.stem}.jsonl") if src else None}
+    with (dest / "index.jsonl").open("a") as f:
+        f.write(json.dumps(row) + "\n")
+
+
 def save_workers(workers):
     STATE.mkdir(exist_ok=True)
     WORKERS.write_text(json.dumps(workers, indent=1))
@@ -170,6 +202,10 @@ def reap(workers, all_issues, live, supervised):
         minutes = round((time.time() - w.get("started", time.time())) / 60)
         outcome(issue=issue_id, session=w["session"], state=state, status=status, minutes=minutes,
                 resumed=w.get("resumed", 0))
+        try:
+            archive(issue_id, w, state, status, minutes)
+        except OSError as e:
+            log(f"#{issue_id}: could not archive the worker's log: {e}")
         if status == "in-progress":
             how = "is waiting for input" if state == "blocked" else f"ended ({state}) without finishing"
             if supervised:

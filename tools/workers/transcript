@@ -2,14 +2,18 @@
 import argparse
 import datetime
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 PROJECTS = Path.home() / ".claude" / "projects"
+ARCHIVE = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=Path(__file__).resolve().parent,
+                              capture_output=True, text=True).stdout.strip()).parent / ".review" / "logs"
 
 
 def find(prefix):
     hits = sorted(PROJECTS.glob(f"*/{prefix}*.jsonl"), key=lambda p: p.stat().st_mtime)
+    hits = hits or sorted(ARCHIVE.glob(f"*/{prefix}*.jsonl"), key=lambda p: p.stat().st_mtime)
     if not hits:
         sys.exit(f"no transcript for session {prefix} under {PROJECTS}")
     return hits[-1]

@@ -285,6 +285,28 @@ def cmd_show(args):
     print(find(args.id, root)[2].read_text(), end="")
 
 
+def cmd_log(args):
+    import json
+
+    cmd_show(args)
+    meta = find(args.id)[0]
+    branch = meta.get("branch", f"issue/{args.id}")
+    commits = git("log", "--format=%h %s", f"--grep=#{args.id}:", "master", cwd=MAIN, check=False)
+    print("\n## Commits\n" + (commits or "none on master"))
+    dest = REVIEWS / "logs" / str(args.id)
+    index = dest / "index.jsonl"
+    print(f"\n## Sessions ({branch})")
+    if not index.exists():
+        print(f"none archived yet ({dest})")
+        return
+    for line in index.read_text().splitlines():
+        r = json.loads(line)
+        cost = f", ${r['cost']:.2f}" if r.get("cost") else ""
+        print(f"{r['ended']} {r['session']} ({r['full']}): {r['state']}, issue {r['status']}, {r['minutes']} min"
+              f"{cost}, resumed {r['resumed']}x\n  {r['transcript'] or 'transcript not found'}")
+    print(f"\nDispatcher lines: {dest / 'dispatcher.log'}\nRead one with tools/workers/transcript <full id>")
+
+
 def append(body, section, lines):
     lines = "\n".join(lines)
     head = f"## {section}\n"
@@ -633,6 +655,9 @@ def main():
     se.add_argument("field", metavar="key=value")
     se.add_argument("ids", type=int, nargs="+")
     se.set_defaults(fn=cmd_set)
+    lg = sub.add_parser("log")
+    lg.add_argument("id", type=int)
+    lg.set_defaults(fn=cmd_log)
     cl = sub.add_parser("claim")
     cl.add_argument("id", type=int)
     cl.set_defaults(fn=cmd_claim)
