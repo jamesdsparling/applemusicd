@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -320,6 +321,8 @@ def cmd_run(args):
         tick(args)
         return
     STOP.unlink(missing_ok=True)
+    term = []
+    signal.signal(signal.SIGTERM, lambda *_: term.append(1))
     log(f"dispatching: up to {args.max} workers, {args.cap} launches a day, every {args.interval} s")
     while True:
         try:
@@ -332,7 +335,11 @@ def cmd_run(args):
         if STOP.exists() and not load(WORKERS, {}) and not load(AUDIT, {}).get("running"):
             log("stopped and no workers left")
             return
-        time.sleep(args.interval)
+        for _ in range(args.interval):
+            if term:
+                log("restarting; workers keep running")
+                return
+            time.sleep(1)
 
 
 def cmd_start(args):
@@ -340,8 +347,13 @@ def cmd_start(args):
     keep = ["PATH", "HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "NIX_PATH", "LANG", "TMPDIR"]
     env = [f"--setenv={k}={os.environ[k]}" for k in keep if k in os.environ]
     passthrough = [a for a in sys.argv[2:]]
+    if subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0:
+        print("replacing the running dispatcher (its workers keep running)")
+        subprocess.run(["systemctl", "--user", "stop", unit], check=True)
+    subprocess.run(["systemctl", "--user", "reset-failed", unit], capture_output=True)
     subprocess.run(
-        ["systemd-run", "--user", "--collect", f"--unit={unit}", f"--working-directory={MAIN}", *env,
+        ["systemd-run", "--user", "--collect", f"--unit={unit}", "-p", "TimeoutStopSec=900",
+         f"--working-directory={MAIN}", *env,
          str(MAIN / "tools" / "dispatch"), "run", *passthrough],
         check=True,
     )
