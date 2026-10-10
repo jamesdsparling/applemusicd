@@ -619,7 +619,7 @@ def _tick(args):
         retrospective_due(sup)
     if not STOP.exists():
         start_workers(args, workers)
-    if supervised:
+    if supervised and not STOP.exists():
         wake_supervisor(args, sup, live)
     SUPERVISOR.write_text(json.dumps(sup, indent=1))
     subprocess.run([sys.executable, "-I", str(MAIN / "tools" / "actions"), "render"], capture_output=True)
