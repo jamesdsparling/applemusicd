@@ -29,6 +29,15 @@ const INDEXES = `
 create index if not exists songs_catalog on songs(catalog_id);
 create index if not exists albums_catalog on albums(catalog_id);
 create index if not exists artists_catalog on artists(catalog_id);
+create index if not exists songs_order_title on songs(sort_title, sort_artist, library_id);
+create index if not exists songs_order_artist on songs(sort_artist, sort_album, disc_number, track_number, library_id);
+create index if not exists songs_order_added on songs(added_rank, library_id);
+create index if not exists songs_order_added_desc on songs(added_rank desc, library_id);
+create index if not exists albums_order_title on albums(sort_title, sort_artist, library_id);
+create index if not exists albums_order_artist on albums(sort_artist, release_date, sort_title, library_id);
+create index if not exists albums_order_added on albums(date_added, library_id);
+create index if not exists albums_order_added_desc on albums(date_added desc, library_id);
+create index if not exists artists_order on artists(sort_name, library_id);
 `;
 
 function sortKey(s, { article = false } = {}) {
