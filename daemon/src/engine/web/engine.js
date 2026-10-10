@@ -16,6 +16,9 @@
   let loadGen = 0;
   let pausedGen = -1;
   let loadChain = Promise.resolve();
+  let spliceAt = null;
+  let audio = null;
+  let audioReady = null;
 
   const ms = (s) => (Number.isFinite(s) ? Math.round(s * 1000) : null);
 
@@ -134,6 +137,7 @@
       if (this.nextSeamlessTransition != null) {
         trimPriming(this);
         this.primingBoundary = this.nextSeamlessTransition;
+        spliceAt = this.nextSeamlessTransition - SPLICE_OVERLAP_S;
       }
       return result;
     };
@@ -143,9 +147,39 @@
       if (this.nextSeamlessTransition != null) {
         this.primingBoundary = null;
         this.appendWindowFrom = 0;
+        spliceAt = null;
       }
       return revert.apply(this, args);
     };
+  }
+
+  async function createAudio() {
+    const context = new AudioContext();
+    await context.audioWorklet.addModule("/splice-worklet.js");
+    const node = new AudioWorkletNode(context, "splice", { outputChannelCount: [2] });
+    node.port.onmessage = (e) => bridge.log("splice worklet:", JSON.stringify(e.data));
+    node.connect(context.destination);
+    return { context, node, element: null };
+  }
+
+  async function hookAudio() {
+    const element = mk._services.mediaItemPlayback._currentPlayer?._targetElement;
+    if (!element || hooked.has(element)) return;
+    hooked.add(element);
+    audioReady ??= createAudio();
+    const created = await audioReady;
+    created.context.createMediaElementSource(element).connect(created.node);
+    created.element = element;
+    audio = created;
+    if (created.context.state !== "running") await created.context.resume();
+  }
+
+  const hooked = new WeakSet();
+
+  function reportSplice() {
+    if (!audio?.element) return;
+    const expect = spliceAt == null ? null : (spliceAt - audio.element.currentTime) / (audio.element.playbackRate || 1);
+    audio.node.port.postMessage({ expect: expect != null && expect > -1 ? expect : null });
   }
 
   function maybeArm() {
@@ -189,6 +223,10 @@
     currentId = current.id;
     armed = null;
     endedFor = null;
+    const passed = spliceAt;
+    setTimeout(() => {
+      if (spliceAt === passed) spliceAt = null;
+    }, 1000);
     bridge.event({ type: "advanced", item_id: from, next_id: currentId });
   }
 
@@ -216,6 +254,8 @@
     const names = Object.fromEntries(Object.entries(MusicKit.PlaybackStates).map(([k, v]) => [v, k]));
     mk.addEventListener("playbackStateDidChange", (e) => onState(names[e.state]));
     mk.addEventListener("nowPlayingItemDidChange", onItemChange);
+    mk.addEventListener("playbackStateDidChange", () => hookAudio().catch((e) => bridge.log("audio hook failed:", e?.message ?? String(e))));
+    setInterval(reportSplice, 50);
     mk.addEventListener("playbackTimeDidChange", () => {
       const now = Date.now();
       if (now - lastTimeEvent < TIME_EVENT_INTERVAL_MS) return;

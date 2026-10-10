@@ -40,7 +40,13 @@ fresh `setQueue` + `play()` instead costs about 1 s of silence.
 - The boundary MusicKit uses is the playlist's nominal end, but the last ~20 ms of each track is unmarked encoder
   padding (the catalog duration includes it). The engine starts the next item 20 ms early; Chromium splices it over
   the padding (`Audio buffer splice … Trimmed tail of overlapped buffer` in the `Media` DevTools log). About 10 ms
-  of silence remains at every join measured.
+  of exact digital silence remains at every join measured (the AAC overlap-add at the splice).
+- MusicKit's media element (`_currentPlayer._targetElement`, EME/Widevine) can feed Web Audio: a
+  `createMediaElementSource` tap sees real samples. The engine routes it through an `AudioWorklet`
+  (`web/splice-worklet.js`) with a 30 ms delay line; around the splice time (`nextSeamlessTransition` minus the
+  overlap, sent as a ±300 ms window) it looks for a run of 2–20 ms of exact zeros after loud audio and removes it
+  with a 1.5 ms crossfade. The delay then shrinks by ~12 ms and regrows at 0.995x read speed (~2.5 s). The element
+  keeps the volume. An element can be wrapped once, so each new one is hooked once.
 - Debug logs: set `localStorage` `mk-console-logging=1` and `mk-logging-levels=*=debug`, then reload the page.
 
 ## Library albums `/v1/me/library/albums`
