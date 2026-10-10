@@ -18,7 +18,13 @@ already in `issues/` and `tools/team/status.sh` is not repeated here.
   + [+]; C = dimmed only). Record his answer under the issue's `## Questions`, then a fresh dev
   continues on `issue/58`.
 
+### Run 2026-10-10 (afternoon)
+- #11 reviewer APPROVED (d8bae6e), state approved, waiting on James (packet .review/11/, check Show All -> Top Songs page by hand with tools/try.sh 11). On OK: merge.sh 11 --james-approved.
+- dev-1 idle; usage tight (hook .claude/hooks/usage-watch.sh reports mode changes). #56 and #14 deferred behind #58 (song_row/album_view overlap). Free: #60 (player bar), #37.
+- Tooling fixes on master: app id gets `i` prefix; TEAM_CWD leak fixed.
+
 ### Waiting on James (ask again, don't decide)
+- #11 approval (above).
 - #59 approval and tab-bar position (above).
 - #58 A/B/C (above).
 - #15 (wontfix): stray branch `issue/15` still exists. Ask James: delete or keep?
