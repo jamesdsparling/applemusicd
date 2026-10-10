@@ -270,7 +270,11 @@ impl Application {
     }
 
     pub fn play_uris(&self, uris: Vec<String>, index: u32) {
-        self.player_command(move |c| async move { c.set_queue(uris, Some(index)).await });
+        self.player_command(move |c| async move { c.set_queue(uris, Some(index), None).await });
+    }
+
+    pub fn shuffle_uris(&self, uris: Vec<String>) {
+        self.player_command(move |c| async move { c.set_queue(uris, None, Some(true)).await });
     }
 
     pub fn queue_move_onto(&self, id: ItemId, target: ItemId) {

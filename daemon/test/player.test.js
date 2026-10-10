@@ -457,3 +457,11 @@ test("the next item is sent again after the engine page resets", async () => {
   await ctx.player.play();
   assert.equal(nextId(ctx), 2);
 });
+
+test("queue.set with shuffle turns it on and starts at a random item", async () => {
+  const ctx = setup({ random: () => 0.7 });
+  const entries = await ctx.player.resolve({ uris: ["am:song:1", "am:song:2", "am:song:3"] });
+  const s = await ctx.player.replace(entries, { shuffle: true });
+  assert.equal(s.shuffle, true);
+  assert.equal(s.current.catalog_id, "3");
+});

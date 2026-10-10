@@ -119,6 +119,16 @@ template $AmAlbumPage: Adw.NavigationPage {
                         };
                       }
 
+                      Gtk.Button shuffle_button {
+                        icon-name: "media-playlist-shuffle-symbolic";
+                        tooltip-text: _("Shuffle");
+                        valign: center;
+
+                        styles [
+                          "circular",
+                        ]
+                      }
+
                       Gtk.ToggleButton favourite_button {
                         icon-name: "starred-symbolic";
                         tooltip-text: _("Favourite");

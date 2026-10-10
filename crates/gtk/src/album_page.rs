@@ -36,6 +36,8 @@ mod imp {
         #[template_child]
         pub play_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
@@ -206,6 +208,11 @@ impl AlbumPage {
         let all = uris.clone();
         imp.play_button.connect_clicked(move |_| {
             Application::default().play_uris(all.to_vec(), 0);
+        });
+        imp.shuffle_button.set_sensitive(!songs.is_empty());
+        let all = uris.clone();
+        imp.shuffle_button.connect_clicked(move |_| {
+            Application::default().shuffle_uris(all.to_vec());
         });
 
         let discs = discs(&songs);

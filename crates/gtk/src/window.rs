@@ -72,6 +72,12 @@ mod imp {
         #[template_child]
         pub sections: TemplateChild<gtk::Stack>,
         #[template_child]
+        pub songs_view: TemplateChild<SongsView>,
+        #[template_child]
+        pub songs_play_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub songs_shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub search_page: TemplateChild<SearchPage>,
         #[template_child]
         pub player_bar: TemplateChild<PlayerBar>,
@@ -251,6 +257,14 @@ impl Window {
                 this.hide_overlay_sidebar();
             }
         });
+
+        let songs = imp.songs_view.get();
+        imp.songs_play_button.connect_clicked({
+            let songs = songs.clone();
+            move |_| songs.play_all()
+        });
+        imp.songs_shuffle_button
+            .connect_clicked(move |_| songs.shuffle_all());
 
         let entry = imp.search_page.entry();
         entry.set_key_capture_widget(Some(self));

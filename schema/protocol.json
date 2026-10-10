@@ -1074,6 +1074,13 @@
             "null"
           ]
         },
+        "shuffle": {
+          "description": "Set shuffle before replacing the queue. When true and play_index is omitted, playback starts at a random song.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "uris": {
           "description": "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks.",
           "items": {

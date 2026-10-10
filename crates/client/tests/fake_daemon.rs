@@ -164,7 +164,7 @@ fn catalog_and_queue_set() {
         let artist = c.artist("1".into()).await.unwrap();
         assert_eq!(artist.albums[0].uri, "am:album:3");
         let s = c
-            .set_queue(vec![album.album.uri.clone()], Some(1))
+            .set_queue(vec![album.album.uri.clone()], Some(1), None)
             .await
             .unwrap();
         assert_eq!(s.current.unwrap().song.uri, album.tracks[1].uri);

@@ -300,6 +300,11 @@ pub struct SetParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(description = "Index into the expanded songs to start playing; 0 when omitted.")]
     pub play_index: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Set shuffle before replacing the queue. When true and play_index is omitted, playback starts at a random song."
+    )]
+    pub shuffle: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

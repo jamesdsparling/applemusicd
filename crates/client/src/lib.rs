@@ -298,9 +298,14 @@ impl Client {
         &self,
         uris: Vec<String>,
         play_index: Option<u32>,
+        shuffle: Option<bool>,
     ) -> Result<PlayerStatus, Error> {
-        self.call::<methods::QueueSet>(SetParams { uris, play_index })
-            .await
+        self.call::<methods::QueueSet>(SetParams {
+            uris,
+            play_index,
+            shuffle,
+        })
+        .await
     }
 
     pub async fn search(&self, term: String, limit: Option<u32>) -> Result<SearchResults, Error> {

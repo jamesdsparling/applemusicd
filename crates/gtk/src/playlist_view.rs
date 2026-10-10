@@ -38,6 +38,8 @@ mod imp {
         #[template_child]
         pub play_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub list_view: TemplateChild<gtk::ListView>,
@@ -75,6 +77,15 @@ mod imp {
                     let uris = obj.imp().uris.borrow().to_vec();
                     if !uris.is_empty() {
                         Application::default().play_uris(uris, 0);
+                    }
+                }
+            });
+            let obj = self.obj().downgrade();
+            self.shuffle_button.connect_clicked(move |_| {
+                if let Some(obj) = obj.upgrade() {
+                    let uris = obj.imp().uris.borrow().to_vec();
+                    if !uris.is_empty() {
+                        Application::default().shuffle_uris(uris);
                     }
                 }
             });
@@ -204,6 +215,7 @@ impl PlaylistView {
             })),
         );
         imp.play_button.set_sensitive(!songs.is_empty());
+        imp.shuffle_button.set_sensitive(!songs.is_empty());
         imp.uris.replace(uris.clone());
         let store = imp.store.get().unwrap();
         let mut items: Vec<glib::Object> = vec![imp.marker.get().unwrap().clone()];

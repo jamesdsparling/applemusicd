@@ -15,6 +15,7 @@ use crate::song_row::{Leading, SongRow};
 use crate::status_stack::StatusStack;
 
 const PLAY_WINDOW: u32 = 500;
+const SHUFFLE_LIMIT: usize = 5000;
 
 fn placeholder() -> Song {
     Song::from_proto(
@@ -168,6 +169,43 @@ impl SongsView {
                     .await?;
                 Ok(page_items(page, Song::from_catalog))
             });
+    }
+
+    pub fn shuffle_all(&self) {
+        let query = self.query();
+        let app = Application::default();
+        let Some(client) = app.session().client() else {
+            return;
+        };
+        app.spawn(
+            async move {
+                let mut uris = Vec::new();
+                let mut offset = 0;
+                loop {
+                    let page = client
+                        .library_songs(LibraryQuery {
+                            offset: Some(offset),
+                            limit: Some(PLAY_WINDOW),
+                            ..query
+                        })
+                        .await?;
+                    uris.extend(page.items.into_iter().map(|s| s.uri));
+                    match page.next {
+                        Some(next) if uris.len() < SHUFFLE_LIMIT => offset = next,
+                        _ => return Ok(uris),
+                    }
+                }
+            },
+            |app, uris| {
+                if !uris.is_empty() {
+                    app.shuffle_uris(uris);
+                }
+            },
+        );
+    }
+
+    pub fn play_all(&self) {
+        self.play_from(0);
     }
 
     fn play_from(&self, position: u32) {

@@ -156,7 +156,9 @@ class Player extends EventEmitter {
     return { ids, version: this.queue.version };
   }
 
-  async replace(entries, { play_index = 0 }) {
+  async replace(entries, { play_index, shuffle }) {
+    if (shuffle !== undefined) this.setShuffle(shuffle);
+    if (play_index === undefined) play_index = shuffle && entries.length ? Math.floor(this.random() * entries.length) : 0;
     if (entries.length && play_index >= entries.length)
       throw new RpcError(codes.invalid_params, `play_index ${play_index} out of range 0..${entries.length - 1}`);
     this.queue.replace(entries);
