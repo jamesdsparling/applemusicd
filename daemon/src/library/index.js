@@ -9,6 +9,7 @@ const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album
 const LIBRARY_KINDS = new Set(["song", "library-song", "album", "library-album"]);
 const PENDING_MS = 5 * 60_000;
 const RESYNC_DELAY_MS = 5_000;
+const PLAYLIST_FRESH_MS = 60_000;
 const LOOKUP_TRIES = 4;
 const LOOKUP_WAIT_MS = 1_500;
 
@@ -74,8 +75,32 @@ class MirrorLibrary extends EventEmitter {
     return this.db.artist(id) ?? this.live.artist({ id });
   }
 
-  playlist(p) {
-    return this.live.playlist(p);
+  async playlist({ id }) {
+    const cached = this.db.cachedPlaylist(id);
+    if (!cached) return this.fetchPlaylist(id);
+    if (this.now() - cached.fetchedAt >= PLAYLIST_FRESH_MS) {
+      this.refreshing ??= new Map();
+      if (!this.refreshing.has(id)) {
+        const job = this.fetchPlaylist(id, cached.detail)
+          .catch((e) => this.log("playlist refresh failed:", e.message))
+          .finally(() => this.refreshing.delete(id));
+        this.refreshing.set(id, job);
+      }
+    }
+    return cached.detail;
+  }
+
+  async fetchPlaylist(id, previous = null) {
+    let detail;
+    try {
+      detail = await this.live.playlist({ id });
+    } catch (e) {
+      if (e.code === codes.not_found) this.db.uncachePlaylist(id);
+      throw e;
+    }
+    this.db.cachePlaylist(id, detail, this.now());
+    if (previous && JSON.stringify(previous) !== JSON.stringify(detail)) this.changed(["playlists"]);
+    return detail;
   }
 
   pendingInLibrary(catalogId) {

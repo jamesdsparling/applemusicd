@@ -1,7 +1,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const { uriOf } = require("../core/uri");
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 create table if not exists meta(key text primary key, value text);
@@ -20,6 +20,7 @@ create table if not exists artists(
   library_id text primary key, catalog_id text, name text not null, artwork_url text, sort_name text, favourite integer);
 create table if not exists playlists(
   library_id text primary key, name text not null, description text, artwork_url text, position integer, sort_name text);
+create table if not exists playlist_cache(library_id text primary key, detail text not null, fetched_at integer not null);
 create virtual table if not exists search using fts5(
   kind unindexed, ref unindexed, title, artist, album, tokenize = 'unicode61 remove_diacritics 2');
 `;
@@ -132,7 +133,7 @@ class LibraryDb {
     if (version !== SCHEMA_VERSION) {
       this.db.exec(`
         drop table if exists meta; drop table if exists songs; drop table if exists albums;
-        drop table if exists artists; drop table if exists playlists; drop table if exists search;`);
+        drop table if exists artists; drop table if exists playlists; drop table if exists playlist_cache; drop table if exists search;`);
       this.db.exec(SCHEMA);
       this.db.exec(`pragma user_version = ${SCHEMA_VERSION}`);
     }
@@ -226,7 +227,23 @@ class LibraryDb {
       this.db.exec("delete from playlists");
       const ins = this.stmt(`insert into playlists values (?,?,?,?,?,?)`);
       playlists.forEach((p, i) => ins.run(p.library_id, p.name, p.description, p.artwork_url, i, sortKey(p.name)));
+      this.db.exec("delete from playlist_cache where library_id not in (select library_id from playlists)");
     });
+  }
+
+  cachedPlaylist(id) {
+    const r = this.stmt("select detail, fetched_at from playlist_cache where library_id = ?").get(id);
+    return r ? { detail: JSON.parse(r.detail), fetchedAt: Number(r.fetched_at) } : null;
+  }
+
+  cachePlaylist(id, detail, fetchedAt) {
+    this.stmt(
+      "insert into playlist_cache values (?, ?, ?) on conflict(library_id) do update set detail = excluded.detail, fetched_at = excluded.fetched_at",
+    ).run(id, JSON.stringify(detail), fetchedAt);
+  }
+
+  uncachePlaylist(id) {
+    this.stmt("delete from playlist_cache where library_id = ?").run(id);
   }
 
   setFavourites(table, ids, favourite) {

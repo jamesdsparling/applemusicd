@@ -194,3 +194,30 @@ test("a removal made while a sync is fetching is not undone by it", async () => 
   assert.equal(mirror.db.album("l.5"), null);
   assert.equal(mirror.db.row("songs", "i.501"), null);
 });
+
+test("playlist tracks are cached and refreshed in the background", async () => {
+  const { MirrorLibrary } = require("../src/library/index");
+  const apple = fakeAppleLibrary();
+  const live = new PageLibrary({ engine: { api: apple.get } });
+  let t = 1_000_000;
+  const library = new MirrorLibrary({ db: new LibraryDb(), live, write: async () => {}, now: () => t });
+  const events = [];
+  library.on("changed", (e) => events.push(e.kinds));
+  const count = () => apple.state.requests.filter((r) => String(r[0] ?? r.path ?? r).includes("playlists/p.1/tracks")).length;
+
+  const first = await library.playlist({ id: "p.1" });
+  assert.equal(first.tracks.length, 5);
+  const fetched = count();
+  assert.ok(fetched > 0);
+
+  await library.playlist({ id: "p.1" });
+  assert.equal(count(), fetched);
+
+  t += 120_000;
+  apple.state.playlistTracks["p.1"] = apple.state.playlistTracks["p.1"].slice(0, 3);
+  const stale = await library.playlist({ id: "p.1" });
+  assert.equal(stale.tracks.length, 5);
+  await Promise.all(library.refreshing.values());
+  assert.deepEqual(events, [["playlists"]]);
+  assert.equal((await library.playlist({ id: "p.1" })).tracks.length, 3);
+});
