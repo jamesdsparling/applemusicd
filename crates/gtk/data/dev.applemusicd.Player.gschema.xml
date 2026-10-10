@@ -31,6 +31,10 @@
       <default>false</default>
       <summary>Only show favourite albums</summary>
     </key>
+    <key name="album-pane" type="b">
+      <default>true</default>
+      <summary>Open albums in a pane beside the grid on wide layouts</summary>
+    </key>
     <key name="song-sort" type="s">
       <choices>
         <choice value="title"/>

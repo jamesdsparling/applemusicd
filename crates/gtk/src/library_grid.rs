@@ -34,6 +34,7 @@ mod imp {
         pub model: OnceCell<PagedModel>,
         pub split: OnceCell<adw::OverlaySplitView>,
         pub pane: OnceCell<adw::Bin>,
+        pub uri: std::cell::RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]
@@ -123,7 +124,9 @@ impl LibraryGrid {
                 .and_downcast::<Item>()
             {
                 match this.upgrade() {
-                    Some(this) if !this.narrow() => this.open_album(&album.uri()),
+                    Some(this) if !this.narrow() && settings().boolean("album-pane") => {
+                        this.open_album(&album.uri())
+                    }
                     _ => {
                         let _ =
                             grid.activate_action("nav.show-album", Some(&album.uri().to_variant()));
@@ -155,18 +158,28 @@ impl LibraryGrid {
             "No Albums Here",
         );
         let pane = adw::Bin::new();
+        let full = gtk::Button::builder()
+            .icon_name("view-fullscreen-symbolic")
+            .tooltip_text("Open Album as Page")
+            .css_classes(["osd", "circular"])
+            .build();
         let close = gtk::Button::builder()
             .icon_name("window-close-symbolic")
             .tooltip_text("Close Album")
+            .css_classes(["osd", "circular"])
+            .build();
+        let buttons = gtk::Box::builder()
+            .spacing(6)
             .halign(gtk::Align::End)
             .valign(gtk::Align::Start)
             .margin_end(12)
             .margin_top(12)
-            .css_classes(["osd", "circular"])
             .build();
+        buttons.append(&full);
+        buttons.append(&close);
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&pane));
-        overlay.add_overlay(&close);
+        overlay.add_overlay(&buttons);
         let split = adw::OverlaySplitView::builder()
             .content(&status.stack)
             .sidebar(&overlay)
@@ -180,7 +193,30 @@ impl LibraryGrid {
             let split = split.clone();
             move |_| split.set_show_sidebar(false)
         });
+        full.connect_clicked({
+            let split = split.clone();
+            let this = self.downgrade();
+            move |button| {
+                let Some(this) = this.upgrade() else { return };
+                if let Some(uri) = this.imp().uri.take() {
+                    split.set_show_sidebar(false);
+                    let _ = button.activate_action("nav.show-album", Some(&uri.to_variant()));
+                }
+            }
+        });
         self.set_child(Some(&split));
+        settings().connect_changed(
+            Some("album-pane"),
+            glib::clone!(
+                #[weak]
+                split,
+                move |s, key| {
+                    if !s.boolean(key) {
+                        split.set_show_sidebar(false);
+                    }
+                }
+            ),
+        );
         let _ = imp.split.set(split);
         let _ = imp.pane.set(pane);
         status.follow(&model);
@@ -257,6 +293,7 @@ impl LibraryGrid {
 
     fn open_album(&self, uri: &str) {
         let imp = self.imp();
+        imp.uri.replace(Some(uri.to_string()));
         imp.pane
             .get()
             .unwrap()

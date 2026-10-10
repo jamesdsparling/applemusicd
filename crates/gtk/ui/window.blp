@@ -144,6 +144,12 @@ template $AmWindow: Adw.ApplicationWindow {
                           }
 
                           Gtk.ToggleButton {
+                            icon-name: "view-dual-symbolic";
+                            tooltip-text: _("Show Albums Beside the List");
+                            action-name: "win.album-pane";
+                          }
+
+                          Gtk.ToggleButton {
                             icon-name: "starred-symbolic";
                             tooltip-text: _("Only Favourites");
                             action-name: "win.album-favourites";
@@ -154,6 +160,16 @@ template $AmWindow: Adw.ApplicationWindow {
                             tooltip-text: _("Sort");
                             menu-model: album_sort_menu;
                           }
+                        };
+                      }
+
+                      Gtk.StackPage {
+                        name: "recent";
+
+                        child: Gtk.ToggleButton {
+                          icon-name: "view-dual-symbolic";
+                          tooltip-text: _("Show Albums Beside the List");
+                          action-name: "win.album-pane";
                         };
                       }
 

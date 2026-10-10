@@ -225,6 +225,7 @@ impl Window {
         for key in [
             "album-sort",
             "album-favourites",
+            "album-pane",
             "song-sort",
             "song-favourites",
             "artist-favourites",
@@ -368,7 +369,7 @@ impl Window {
         hide_inactive_pages(&imp.sections);
         imp.content_page.set_title(title);
         imp.header_controls.set_visible_child_name(match *name {
-            "albums" | "songs" | "artists" => name,
+            "albums" | "recent" | "songs" | "artists" => name,
             _ => "none",
         });
         if *name == "search" {
