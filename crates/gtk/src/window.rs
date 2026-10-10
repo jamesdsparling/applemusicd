@@ -1,4 +1,4 @@
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 use applemusicd_client::proto::PinnedItem;
 
@@ -90,6 +90,11 @@ mod imp {
         pub search_page: TemplateChild<SearchPage>,
         #[template_child]
         pub player_bar: TemplateChild<PlayerBar>,
+        #[template_child]
+        pub large_art_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub large_art: TemplateChild<gtk::Picture>,
+        pub large_art_generation: Cell<u64>,
         pub settings: OnceCell<gio::Settings>,
     }
 
@@ -283,6 +288,7 @@ impl Window {
             "song-sort",
             "song-favourites",
             "artist-favourites",
+            "large-art",
         ] {
             self.add_action(&s.create_action(key));
         }
@@ -374,6 +380,7 @@ impl Window {
             .bind_property("has-track", &*imp.player_bar, "visible")
             .sync_create()
             .build();
+        self.setup_large_art();
 
         let library = Application::default().library();
         let this = self.downgrade();
@@ -406,6 +413,88 @@ impl Window {
             });
             self.add_action(&action);
         }
+    }
+
+    fn setup_large_art(&self) {
+        let imp = self.imp();
+        let player = Application::default().player();
+        let settings = settings();
+        let this = self.downgrade();
+        let sync = move || {
+            if let Some(this) = this.upgrade() {
+                this.sync_large_art();
+            }
+        };
+        settings.connect_changed(Some("large-art"), {
+            let sync = sync.clone();
+            move |_, _| sync()
+        });
+        imp.split.connect_collapsed_notify({
+            let sync = sync.clone();
+            move |_| sync()
+        });
+        imp.split.connect_show_sidebar_notify({
+            let sync = sync.clone();
+            move |_| sync()
+        });
+        player.connect_has_track_notify({
+            let sync = sync.clone();
+            move |_| sync()
+        });
+        player.connect_artwork_url_notify({
+            let sync = sync.clone();
+            move |_| sync()
+        });
+        imp.large_art_button.connect_clicked({
+            let settings = settings.clone();
+            move |_| {
+                let _ = settings.set_boolean("large-art", false);
+            }
+        });
+        let click = gtk::GestureClick::new();
+        click.connect_released(move |_, _, _, _| {
+            let _ = settings.set_boolean("large-art", true);
+        });
+        imp.player_bar.imp().cover.add_controller(click);
+        sync();
+    }
+
+    fn sync_large_art(&self) {
+        let imp = self.imp();
+        let player = Application::default().player();
+        let sidebar_visible = !imp.split.is_collapsed() || imp.split.shows_sidebar();
+        let large = settings().boolean("large-art") && player.has_track();
+        imp.large_art_button.set_visible(large);
+        imp.player_bar
+            .imp()
+            .cover
+            .set_visible(!(large && sidebar_visible));
+        let generation = imp.large_art_generation.get() + 1;
+        imp.large_art_generation.set(generation);
+        let url = player.artwork_url();
+        if !large || url.is_empty() {
+            imp.large_art.set_paintable(None::<&gtk::gdk::Paintable>);
+            return;
+        }
+        let pixels = 520 * self.scale_factor().max(1) as u32;
+        let wanted = self.downgrade();
+        let target = self.downgrade();
+        crate::artwork::load(
+            &url,
+            pixels,
+            move || {
+                wanted
+                    .upgrade()
+                    .is_some_and(|w| w.imp().large_art_generation.get() == generation)
+            },
+            move |texture| {
+                if let Some(this) = target.upgrade()
+                    && this.imp().large_art_generation.get() == generation
+                {
+                    this.imp().large_art.set_paintable(Some(texture));
+                }
+            },
+        );
     }
 
     pub fn select_section(&self, name: &str) {

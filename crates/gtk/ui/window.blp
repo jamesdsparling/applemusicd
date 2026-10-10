@@ -98,6 +98,26 @@ template $AmWindow: Adw.ApplicationWindow {
                   ]
                 };
               };
+
+              [bottom]
+              Gtk.Button large_art_button {
+                visible: false;
+                tooltip-text: _("Hide Large Artwork");
+
+                styles [
+                  "flat",
+                  "large-art",
+                ]
+
+                child: Gtk.AspectFrame {
+                  ratio: 1;
+
+                  child: Gtk.Picture large_art {
+                    content-fit: cover;
+                    can-shrink: true;
+                  };
+                };
+              }
             };
 
             content: Adw.NavigationView navigation_view {

@@ -53,6 +53,10 @@
       <default>false</default>
       <summary>Only show favourite artists</summary>
     </key>
+    <key name="large-art" type="b">
+      <default>false</default>
+      <summary>Show the playing artwork large at the bottom of the sidebar</summary>
+    </key>
     <key name="search-scope" type="s">
       <choices>
         <choice value="catalog"/>

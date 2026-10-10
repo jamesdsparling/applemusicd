@@ -2,6 +2,18 @@ cover {
   border-radius: 6px;
 }
 
+button.large-art {
+  padding: 0;
+  margin: 6px;
+  border-radius: 8px;
+  min-height: 0;
+}
+
+button.large-art picture {
+  border-radius: 8px;
+  background-color: alpha(currentColor, 0.08);
+}
+
 cover.placeholder {
   background-color: alpha(currentColor, 0.08);
   color: alpha(currentColor, 0.5);
