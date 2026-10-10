@@ -57,25 +57,28 @@ template $AmPlaylistView: Adw.Bin {
   };
 }
 
-Gtk.Box header {
-  spacing: 24;
+Adw.WrapBox header {
+  child-spacing: 24;
+  line-spacing: 24;
   margin-top: 24;
   margin-bottom: 18;
-  margin-start: 6;
-  margin-end: 6;
+  margin-start: 0;
+  margin-end: 0;
 
   $AmCover cover {
-    size: 160;
+    size: 260;
+    halign: start;
+    valign: start;
   }
 
   Gtk.Box {
     orientation: vertical;
     valign: center;
     spacing: 6;
-    hexpand: true;
 
     Gtk.Label name_label {
       wrap: true;
+      max-width-chars: 20;
       xalign: 0;
 
       styles [

@@ -44,7 +44,7 @@ mod imp {
         #[template_child]
         pub list_view: TemplateChild<gtk::ListView>,
         #[template_child]
-        pub header: TemplateChild<gtk::Box>,
+        pub header: TemplateChild<adw::WrapBox>,
         pub store: std::cell::OnceCell<gtk::gio::ListStore>,
         pub marker: std::cell::OnceCell<glib::Object>,
         pub request: Request,
