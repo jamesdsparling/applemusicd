@@ -21,20 +21,20 @@ use crate::settings::settings;
 use crate::songs_view::SongsView;
 
 pub const SECTIONS: &[(&str, &str, &str, &str)] = &[
-    ("Apple Music", "search", "Search", "system-search-symbolic"),
+    ("", "search", "Search", "system-search-symbolic"),
     (
         "Library",
         "recent",
         "Recently Added",
         "document-open-recent-symbolic",
     ),
-    ("Library", "artists", "Artists", "avatar-default-symbolic"),
     (
         "Library",
         "albums",
         "Albums",
         "media-optical-cd-audio-symbolic",
     ),
+    ("Library", "artists", "Artists", "avatar-default-symbolic"),
     ("Library", "songs", "Songs", "audio-x-generic-symbolic"),
     (
         "Library",
@@ -295,7 +295,7 @@ impl Window {
             .connect_transition_running_notify(hide_inactive_pages);
         imp.sidebar.set_header_func(|row, before| {
             let group = group_of(row);
-            if before.is_some_and(|b| group_of(b) == group) {
+            if group.is_empty() || before.is_some_and(|b| group_of(b) == group) {
                 row.set_header(None::<&gtk::Widget>);
                 return;
             }

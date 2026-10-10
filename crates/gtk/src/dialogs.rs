@@ -46,7 +46,7 @@ pub fn shortcuts() -> adw::Dialog {
 
 pub fn about() -> adw::Dialog {
     adw::AboutDialog::builder()
-        .application_name("Music")
+        .application_name("Apple Music")
         .application_icon(APP_ID)
         .developer_name("James Sparling")
         .version(env!("CARGO_PKG_VERSION"))
