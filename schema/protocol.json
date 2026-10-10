@@ -245,6 +245,13 @@
         },
         "artist": {
           "$ref": "#/$defs/Artist"
+        },
+        "songs": {
+          "description": "The artist's songs in the library, by album then track; only set by library.artist.",
+          "items": {
+            "$ref": "#/$defs/Song"
+          },
+          "type": "array"
         }
       },
       "required": [

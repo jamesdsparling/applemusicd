@@ -394,6 +394,11 @@ pub struct ArtistDetail {
     pub artist: Artist,
     #[schemars(description = "The artist's albums, newest first.")]
     pub albums: Vec<Album>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "The artist's songs in the library, by album then track; only set by library.artist."
+    )]
+    pub songs: Vec<Song>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

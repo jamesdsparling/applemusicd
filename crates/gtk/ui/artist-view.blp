@@ -96,6 +96,21 @@ template $AmArtistView: Adw.Bin {
               max-children-per-line: 8;
               valign: start;
             }
+
+            Gtk.Label songs_heading {
+              label: _("Songs");
+              xalign: 0;
+              visible: false;
+
+              styles [
+                "title-4",
+              ]
+            }
+
+            Gtk.Box songs_box {
+              orientation: vertical;
+              visible: false;
+            }
           };
         };
       };

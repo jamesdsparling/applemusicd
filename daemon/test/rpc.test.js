@@ -377,6 +377,7 @@ test("library detail, uploads in the queue and favourites", async (t) => {
   const artist = await c.call("library.artist", { id: "r.1" });
   assert.equal(artist.artist.name, "The Beatles");
   assert.ok(artist.albums.every((a) => a.artist === "The Beatles"));
+  assert.ok(artist.songs.length > 0 && artist.songs.every((s) => s.artist_uri === "am:library-artist:r.1"));
   await c.call("queue.add", { uris: ["am:library-album:l.30", "am:library-song:i.402"] });
   const q = await c.call("queue.get");
   assert.deepEqual(q.items.map((i) => i.uri), [

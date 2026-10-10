@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -9,7 +10,10 @@ use gtk::{CompositeTemplate, glib};
 use crate::application::Application;
 use crate::cover::Cover;
 use crate::format::year;
+use crate::model::Song;
 use crate::request::Request;
+use crate::song_list;
+use crate::song_row::Leading;
 use crate::tile::album_tile;
 
 mod imp {
@@ -29,6 +33,10 @@ mod imp {
         pub name_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub albums_box: TemplateChild<gtk::FlowBox>,
+        #[template_child]
+        pub songs_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub songs_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         pub uri: RefCell<String>,
@@ -145,6 +153,24 @@ impl ArtistView {
         for album in &detail.albums {
             let tile = album_tile(album, year(album.release_date.as_deref()).unwrap_or(""));
             imp.albums_box.append(&tile);
+        }
+        while let Some(child) = imp.songs_box.first_child() {
+            imp.songs_box.remove(&child);
+        }
+        let has_songs = !detail.songs.is_empty();
+        imp.songs_heading.set_visible(has_songs);
+        imp.songs_box.set_visible(has_songs);
+        if has_songs {
+            let songs: Vec<Song> = detail.songs.iter().map(Song::from_catalog).collect();
+            let uris: Rc<[String]> = songs.iter().map(Song::uri).collect();
+            imp.songs_box.append(&song_list::build(
+                &songs,
+                song_list::Options {
+                    leading: Leading::Cover,
+                    show_album: true,
+                    context: Some((uris, 0)),
+                },
+            ));
         }
         imp.stack.set_visible_child_name("artist");
     }

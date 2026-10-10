@@ -361,7 +361,12 @@ class LibraryDb {
     const albums = this.stmt("select * from albums where library_artist_id = ? order by release_date desc, sort_title")
       .all(id)
       .map(albumRow);
-    return { artist: artistRow(r), albums };
+    const songs = this.stmt(
+      "select * from songs where library_artist_id = ? order by sort_album, coalesce(disc_number, 1), track_number, sort_title",
+    )
+      .all(id)
+      .map(songRow);
+    return { artist: artistRow(r), albums, songs };
   }
 
   search(term, limit = 25) {
