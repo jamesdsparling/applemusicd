@@ -124,7 +124,6 @@ impl SongsView {
             Some(factory),
         );
         list.set_single_click_activate(true);
-        list.add_css_class("navigation-sidebar");
         list.add_css_class("song-list");
         let this = self.downgrade();
         list.connect_activate(move |_, position| {

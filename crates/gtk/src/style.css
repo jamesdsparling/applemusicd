@@ -22,7 +22,23 @@ cover.placeholder {
 }
 
 .song-list > row {
-  border-radius: 8px;
+  border-radius: 0;
+}
+
+listview.song-list {
+  background-color: var(--card-bg-color);
+  color: var(--card-fg-color);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--card-shade-color);
+  margin: 12px;
+}
+
+listview.song-list > row:first-child {
+  border-radius: 12px 12px 0 0;
+}
+
+listview.song-list > row:last-child {
+  border-radius: 0 0 12px 12px;
 }
 
 cover.circular {
