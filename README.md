@@ -33,7 +33,7 @@ State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run fr
 ## Workflow
 
 Issues, changes and feature requests live in `issues/`, one Markdown file each (the `issue` skill describes the
-format). A Claude Code agent team works them: `claude --agent supervisor` plans from `tools/team/status.sh`, starts
+format). A Claude Code agent team works them: `claude --agent team:supervisor "begin the run"` plans from `team status`, starts
 teammates that each work one issue in its own worktree (`.worktrees/<id>`, branch `issue/<id>`) and may change only the
 paths the issue owns, has a reviewer teammate check the result, and fast-forwards master. Changes to the GTK app wait
 for James's approval; everything else merges once the review approves and `tools/check.sh` passes. Nothing is pushed.
