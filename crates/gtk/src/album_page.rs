@@ -43,6 +43,8 @@ mod imp {
         pub library_button: TemplateChild<gtk::ToggleButton>,
         pub syncing: std::cell::Cell<bool>,
         #[template_child]
+        pub complete_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub tracks_box: TemplateChild<gtk::Box>,
         pub request: Request,
     }
@@ -227,6 +229,19 @@ impl AlbumPage {
                 },
             ));
             offset += count;
+        }
+        if let (Some(catalog_id), Kind::LibraryAlbum) = (
+            album.catalog_id.as_deref(),
+            Uri::parse(&album.uri)
+                .map(|u| u.kind)
+                .unwrap_or(Kind::Album),
+        ) {
+            imp.complete_button.set_visible(true);
+            crate::context::on_click(
+                &*imp.complete_button,
+                "nav.show-album",
+                format!("am:album:{catalog_id}"),
+            );
         }
         imp.stack.set_visible_child_name("album");
     }

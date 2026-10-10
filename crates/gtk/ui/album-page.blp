@@ -48,31 +48,31 @@ template $AmAlbumPage: Adw.NavigationPage {
               margin-start: 12;
               margin-end: 12;
 
-              Gtk.FlowBox {
-                selection-mode: none;
+              Adw.BreakpointBin {
+                width-request: 280;
+                height-request: 160;
 
-                styles [
-                  "album-header",
-                ]
+                Adw.Breakpoint {
+                  condition ("max-width: 560px")
 
-                max-children-per-line: 2;
-                min-children-per-line: 1;
-                column-spacing: 24;
-                row-spacing: 18;
-
-                Gtk.FlowBoxChild {
-                  focusable: false;
-
-                  child: $AmCover cover {
-                    size: 220;
-                  };
+                  setters {
+                    header.orientation: vertical;
+                    info_box.valign: start;
+                  }
                 }
 
-                Gtk.FlowBoxChild {
-                  focusable: false;
+                child: Gtk.Box header {
+                  spacing: 24;
 
-                  child: Gtk.Box {
+                  $AmCover cover {
+                    size: 220;
+                    halign: start;
+                    valign: start;
+                  }
+
+                  Gtk.Box info_box {
                     orientation: vertical;
+                    hexpand: true;
                     valign: center;
                     spacing: 6;
 
@@ -150,13 +150,24 @@ template $AmAlbumPage: Adw.NavigationPage {
                         ]
                       }
                     }
-                  };
-                }
+                  }
+                };
               }
 
               Gtk.Box tracks_box {
                 orientation: vertical;
                 spacing: 12;
+              }
+
+              Gtk.Button complete_button {
+                label: _("Show Complete Album");
+                halign: start;
+                visible: false;
+
+                styles [
+                  "flat",
+                  "artist-link",
+                ]
               }
             };
           };
