@@ -32,12 +32,12 @@ State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run fr
 
 ## Workflow
 
-Issues, changes and feature requests live in `issues/` and are managed with `tools/issue`. Each one is worked on in its
-own git worktree and branch (`tools/issue claim <id>`), either by hand or by an unattended worker started with
-`tools/dispatch`. Changes to the GTK app wait for James's approval before they are merged; everything else merges once
-`tools/check.sh` passes. A supervisor session checks each worker's result before it reaches James, answers or unblocks
-workers where it can, and keeps the list of what waits for James (`tools/actions`). `CLAUDE.md` and the `issue` and
-`supervise` skills (`.claude/skills/`) have the details.
+Issues, changes and feature requests live in `issues/`, one Markdown file each (the `issue` skill describes the
+format). A Claude Code agent team works them: `claude --agent supervisor` plans from `tools/team/status.sh`, starts
+teammates that each work one issue in its own worktree (`.worktrees/<id>`, branch `issue/<id>`) and may change only the
+paths the issue owns, has a reviewer teammate check the result, and fast-forwards master. Changes to the GTK app wait
+for James's approval; everything else merges once the review approves and `tools/check.sh` passes. Nothing is pushed.
+`docs/team.md` has the details.
 
 ## Development notes
 
