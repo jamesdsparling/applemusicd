@@ -56,6 +56,7 @@ git config user.email test@example.com
 printf ".claude/worktrees/\n.review/\n" >.gitignore
 issue() { python3 -I tools/issue "$@"; }
 dispatch() { python3 -I tools/dispatch run --once --no-audit --no-supervisor "$@" >>"$tmp/dispatch.log" 2>&1; }
+git add -A && git commit -qm base
 issue new feature "One" --area gtk/album --priority high >/dev/null
 issue new change "Two" --area gtk/album --priority high --related 1 >/dev/null
 issue new bug "Three" --area daemon/rpc >/dev/null
@@ -64,7 +65,7 @@ issue new bug "Five" --area daemon/engine >/dev/null
 issue new chore "Six" --area build >/dev/null
 issue set auto=no 4 >/dev/null
 issue set needs=playback 5 >/dev/null
-git add -A && git commit -qm init
+git add -A; git commit -qm init >/dev/null || true
 
 dispatch --max 2
 [ "$(wc -l <"$FAKE_CLAUDE/launched")" = 2 ] || fail "should start two workers"
@@ -98,7 +99,7 @@ grep -q '^status: in-progress' issues/0001-*.md || fail "resume claims again"
 git merge-base --is-ancestor master issue/1 || fail "a resumed branch is rebased on master before its worker starts"
 
 setstate "$(session 1)" done
-issue status 1 open >/dev/null && git commit -qam reopen
+issue status 1 open >/dev/null
 n=$(wc -l <"$FAKE_CLAUDE/launched")
 dispatch --max 1 --cap "$n"
 [ "$(wc -l <"$FAKE_CLAUDE/launched")" = "$n" ] || fail "daily cap"
@@ -113,7 +114,7 @@ grep "issue-5 " "$FAKE_CLAUDE/launched" | grep -q "Real playback is granted" && 
 python3 -I tools/dispatch status >/dev/null || fail "status"
 issue new chore "Seven" --area docs --priority highest >/dev/null
 issue new chore "Eight" --area docs --priority highest --related 7 >/dev/null
-git add -A && git commit -qm more
+git add -A; git commit -qm x >/dev/null || true
 n=$(wc -l <"$FAKE_CLAUDE/launched")
 FAKE_FAIL=issue-7 dispatch --max 5 --allow-playback
 grep -q '^status: blocked' issues/0007-*.md || fail "a failed launch blocks the issue"
@@ -121,13 +122,13 @@ grep -q 'could not start a worker: Workspace not trusted' issues/0007-*.md || fa
 [ -z "$(session 8)" ] || fail "an issue related to one attempted in the same pass waits"
 issue new chore "Only" --area misc --priority low >/dev/null
 issue new chore "Not this" --area misc --priority highest >/dev/null
-git add -A && git commit -qm only
+git add -A; git commit -qm x >/dev/null || true
 o=$(ls issues/*-only.md | sed 's|issues/0*||; s|-.*||')
 dispatch --max 5 --only "$o"
 [ -n "$(session "$o")" ] || fail "--only starts the named issue"
 [ -z "$(session "$((o + 1))")" ] || fail "--only leaves other issues alone"
 for t in "Lab x:lab/x" "Lab y:lab/y" "Other z:other/z" "Lab x2:lab/x"; do issue new feature "${t%%:*}" --area "${t#*:}" --priority highest >/dev/null; done
-git add -A && git commit -qm overlap
+git add -A; git commit -qm x >/dev/null || true
 x=$(ls issues/*-lab-x.md | sed 's|issues/0*||; s|-.*||')
 dispatch --max 5 --cap 99 --only "$x" "$((x + 1))" "$((x + 2))"
 [ -n "$(session "$x")" ] && [ -n "$(session "$((x + 2))")" ] || fail "issues in different components run together"
@@ -169,7 +170,7 @@ sup() { grep -- "-n applemusicd supervisor" "$FAKE_CLAUDE/launched" || true; }
 state="$(git rev-parse --git-common-dir)/am-dispatch"
 rm "$state/outcomes.jsonl"
 issue new bug "Supervised" --area sup/a --priority high >/dev/null
-git add -A && git commit -qm supervised
+git add -A; git commit -qm x >/dev/null || true
 s1=$(ls issues/*-supervised.md | sed 's|issues/0*||; s|-.*||')
 python3 -I tools/dispatch brief "$s1" "Mind the gap" >/dev/null
 sdispatch --only "$s1"
@@ -218,7 +219,7 @@ python3 -I tools/dispatch commit "Add a lesson" tools/workers/worker.md >/dev/nu
 git log -1 --format=%s | grep -q "^Supervisor: Add a lesson$" || fail "supervisor commits are marked"
 python3 -I tools/dispatch commit "No" tools/issue >/dev/null 2>&1 && fail "the supervisor commits only prompts and skills"
 issue new bug "Stalls" --area sup/b >/dev/null
-git add -A && git commit -qm stalls
+git add -A; git commit -qm x >/dev/null || true
 s2=$(ls issues/*-stalls.md | sed 's|issues/0*||; s|-.*||')
 sdispatch --only "$s2"
 setstate "$(session "$s2")" done
@@ -242,7 +243,7 @@ export AM_USAGE_FILE="$tmp/usage.txt"
 issue new bug "Usage low" --area usea/x --priority normal >/dev/null
 issue new bug "Usage high" --area useb/x --priority high >/dev/null
 issue new bug "Usage high two" --area usec/x --priority high >/dev/null
-git add -A && git commit -qm usage
+git add -A; git commit -qm x >/dev/null || true
 u1=$(ls issues/*-usage-low.md | sed 's|issues/0*||; s|-.*||')
 usage 95 10
 sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"

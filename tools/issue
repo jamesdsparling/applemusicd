@@ -51,9 +51,6 @@ TEMPLATE = """## Report
 """
 
 
-COMMITTING = ("claim", "ask", "answer", "finish", "approve", "reject")
-
-
 def default_approval(meta):
     gui = meta["area"].startswith("gtk/") and meta["type"] in ("change", "feature")
     return "required" if gui else "auto"
@@ -93,20 +90,20 @@ def commit(paths, message):
 
 
 @contextlib.contextmanager
-def writing(message, always=False):
+def writing(message):
     with locked():
         before = {p: p.read_bytes() for p in files()}
         touched = []
         yield touched
         after = {p: p.read_bytes() for p in files()}
         changed = sorted({p for p in before.keys() | after.keys() if before.get(p) != after.get(p)} | set(touched))
-        if changed and (always or IN_WORKTREE):
+        if changed:
             commit(changed, message() if callable(message) else message)
 
 
 def guard(*ids):
     paths = [find(i)[2] for i in ids]
-    if (IN_WORKTREE or ARGS.cmd in COMMITTING) and dirty(paths):
+    if dirty(paths):
         sys.exit(f"uncommitted changes in the main checkout: {dirty(paths)}")
 
 
@@ -202,7 +199,7 @@ def validate(root=LOCAL):
 
 def cmd_new(args):
     ROOT.mkdir(exist_ok=True)
-    with writing(lambda: f"File #{next_id}: {args.title}") as touched:
+    with writing(lambda: f"#{next_id}: File {args.title}") as touched:
         guard(*(args.related or []))
         next_id = max([m["id"] for m, _, _ in every()] + [0]) + 1
         new(args, next_id, touched)
@@ -246,7 +243,7 @@ def link(a, b):
 
 def cmd_relate(args):
     group = args.ids
-    with writing(f"Relate {', '.join(f'#{i}' for i in group)}"):
+    with writing(f"#{group[0]}: Relate to {', '.join(f'#{i}' for i in group[1:])}"):
         guard(*group)
         for a in group:
             for b in group:
@@ -326,7 +323,7 @@ def cmd_status(args):
 
 
 def cmd_priority(args):
-    with writing(f"Priority {args.priority} for {', '.join(f'#{i}' for i in args.ids)}"):
+    with writing(f"#{args.ids[0]}: Priority {args.priority}" + "".join(f", #{i}" for i in args.ids[1:])):
         guard(*args.ids)
         for issue_id in args.ids:
             meta, body, path = find(issue_id)
@@ -339,7 +336,7 @@ def cmd_set(args):
     allowed = {"approval": APPROVALS, "auto": AUTOS, "needs": NEEDS + [""]}
     if key not in allowed or value not in allowed[key]:
         sys.exit(f"usage: set <id> {' | '.join(f'{k}={'|'.join(v)}' for k, v in allowed.items())}")
-    with writing(f"Set {key}={value} on {', '.join(f'#{i}' for i in args.ids)}"):
+    with writing(f"#{args.ids[0]}: Set {key}={value}" + "".join(f", #{i}" for i in args.ids[1:])):
         guard(*args.ids)
         for issue_id in args.ids:
             meta, body, path = find(issue_id)
@@ -356,7 +353,7 @@ def branch_exists(name):
 def cmd_claim(args):
     branch = f"issue/{args.id}"
     tree = WORKTREES / f"issue-{args.id}"
-    with writing(f"#{args.id}: Claim", always=True):
+    with writing(f"#{args.id}: Claim"):
         guard(args.id)
         meta, _, _ = find(args.id)
         if meta["status"] in ("done", "wontfix"):
@@ -380,7 +377,7 @@ def cmd_claim(args):
 
 
 def cmd_ask(args):
-    with writing(f"#{args.id}: Ask James", always=True):
+    with writing(f"#{args.id}: Ask James"):
         guard(args.id)
         meta, body, path = find(args.id)
         meta["status"] = "blocked"
@@ -388,7 +385,7 @@ def cmd_ask(args):
 
 
 def cmd_answer(args):
-    with writing(f"#{args.id}: Answer{BY}", always=True):
+    with writing(f"#{args.id}: Answer{BY}"):
         guard(args.id)
         meta, body, path = find(args.id)
         if meta["status"] == "blocked":
@@ -448,10 +445,10 @@ def land(issue_id, tree):
             )
             if not merged or merged.returncode:
                 why = merged.stderr.strip() if merged else "the main checkout is not on master"
-                with writing(f"#{issue_id}: Merging", always=True):
+                with writing(f"#{issue_id}: Merging"):
                     set_status(issue_id, "merging", quiet=True)
                 sys.exit(f"could not merge {branch} into master, left as merging: {why}")
-            with writing(f"#{issue_id}: Done", always=True):
+            with writing(f"#{issue_id}: Done"):
                 guard(issue_id)
                 set_status(issue_id, "done", commits, quiet=True)
             print(f"merged {branch} into master: {' '.join(commits)}")
@@ -490,7 +487,7 @@ def cmd_finish(args):
     packet = REVIEWS / str(args.id) / "review.md"
     if not packet.exists():
         sys.exit(f"#{args.id} needs James's approval: write {packet} (summary, before/after screenshots beside it) first")
-    with writing(f"#{args.id}: Ready for review", always=True):
+    with writing(f"#{args.id}: Ready for review"):
         guard(args.id)
         set_status(args.id, "review", quiet=True, approval="required")
     print(f"#{args.id} is waiting for James's approval; review packet {packet}")
@@ -506,7 +503,7 @@ def cmd_approve(args):
     try:
         land(args.id, tree)
     except Conflict as e:
-        with writing(f"#{args.id}: Rebase conflict", always=True):
+        with writing(f"#{args.id}: Rebase conflict"):
             guard(args.id)
             meta, body, path = find(args.id)
             meta["status"] = "open"
@@ -515,7 +512,7 @@ def cmd_approve(args):
 
 
 def cmd_reject(args):
-    with writing(f"#{args.id}: Changes requested{BY}", always=True):
+    with writing(f"#{args.id}: Changes requested{BY}"):
         guard(args.id)
         meta, body, path = find(args.id)
         if meta["status"] not in ("review", "merging", "in-progress"):

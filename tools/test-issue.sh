@@ -13,9 +13,10 @@ git config user.name test
 git config user.email test@example.com
 printf ".claude/worktrees/\n.review/\n" >.gitignore
 issue() { python3 -I tools/issue "$@"; }
+git add -A && git commit -qm base
 issue new feature "Lists" --area gtk/lists >/dev/null
 issue new bug "Daemon" --area daemon/rpc --related 1 >/dev/null
-git add -A && git commit -qm init
+true
 grep -q '^approval: required' issues/0001-*.md || fail "gtk feature should need approval"
 grep -q '^approval: auto' issues/0002-*.md || fail "daemon bug should not need approval"
 
@@ -33,11 +34,19 @@ wt new chore "Found while working" --area build --related 2 >/dev/null
 [ -f issues/0003-found-while-working.md ] || fail "new from a worktree should write to the main checkout"
 [ ! -f "$tree/issues/0003-found-while-working.md" ] || fail "new from a worktree wrote to the worktree"
 grep -q '^related: 1, 3' issues/0002-*.md || fail "relate from a worktree"
-git log -1 --format=%s | grep -q '^File #3: Found while working$' || fail "new from a worktree did not commit"
+git log -1 --format=%s | grep -q '^#3: File Found while working$' || fail "new from a worktree did not commit"
 issue new chore "Desk" --area build >/dev/null
 [ -f issues/0004-desk.md ] || fail "ids must stay unique"
-[ -n "$(git status --porcelain issues/0004-desk.md)" ] || fail "desk writes stay uncommitted"
-git add -A && git commit -qm "File #4"
+[ -z "$(git status --porcelain)" ] || fail "desk new left the main checkout dirty"
+git log -1 --format=%s | grep -q '^#4: File Desk$' || fail "desk new did not commit"
+issue priority high 4 >/dev/null
+git log -1 --format=%s | grep -q '^#4: Priority high$' || fail "desk priority did not commit"
+issue relate 1 4 >/dev/null
+git log -1 --format=%s | grep -q '^#1: Relate to #4$' || fail "desk relate did not commit"
+echo unrelated >other.txt; git add other.txt
+issue priority low 4 >/dev/null
+[ "$(git diff --cached --name-only)" = other.txt ] || fail "desk commit swept in staged unrelated files"
+git commit -qm other
 wt ls | grep -q 'in-progress' || fail "ls in a worktree should show master's state"
 
 printf 'x\n' >>issues/0001-lists.md
@@ -60,7 +69,7 @@ wt set approval=auto 1 >/dev/null 2>&1 && fail "workers cannot drop approval"
 issue set approval=auto 1 >/dev/null || fail "the desk can drop approval"
 issue set needs=playback 2 >/dev/null
 grep -q '^needs: playback' issues/0002-*.md || fail "set needs"
-git add -A && git commit -qm set
+[ -z "$(git status --porcelain)" ] || fail "set left the main checkout dirty"
 
 wt status 2 done abc123 >/dev/null
 f=issues/closed/0002-daemon.md
@@ -70,13 +79,13 @@ awk '/^## Resolution/{r=1} /^## Questions/{r=0} r' "$f" | grep -q -- '- abc123' 
 for i in 1 2 3 4 5 6; do wt new chore "Parallel $i" --area build >/dev/null & done
 wait
 [ "$(ls issues/*-parallel-*.md | sed 's|issues/0*||; s|-.*||' | sort -u | wc -l)" = 6 ] || fail "parallel new gave duplicate ids"
-[ "$(git log --format=%s | grep -c '^File #.*: Parallel')" = 6 ] || fail "parallel new commits"
+[ "$(git log --format=%s | grep -c '^#.*: File Parallel')" = 6 ] || fail "parallel new commits"
 export AM_CHECK=true
 newid() { issue new "$@" | sed 's|.*/0*||; s|-.*||'; }
 g=$(newid feature "Gui" --area gtk/album)
 d=$(newid bug "Fix" --area daemon/rpc)
 e=$(newid bug "Escalate" --area gtk/lists)
-git add -A && git commit -qm more
+[ -z "$(git status --porcelain)" ] || fail "new left the main checkout dirty"
 at() { local t=$1; shift; (cd "$t" && python3 -I tools/issue "$@"); }
 
 td=$(issue claim "$d")
