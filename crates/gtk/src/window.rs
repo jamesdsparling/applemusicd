@@ -195,8 +195,12 @@ pub fn section_accels() -> impl Iterator<Item = (&'static str, &'static str, Str
 }
 
 fn sidebar_row(name: &str, title: &str, icon: &str) -> gtk::ListBoxRow {
+    sidebar_row_with(name, title, &gtk::Image::from_icon_name(icon))
+}
+
+fn sidebar_row_with(name: &str, title: &str, icon: &impl IsA<gtk::Widget>) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    content.append(&gtk::Image::from_icon_name(icon));
+    content.append(icon);
     let label = gtk::Label::new(Some(title));
     label.set_xalign(0.0);
     content.append(&label);
@@ -209,12 +213,13 @@ fn sidebar_row(name: &str, title: &str, icon: &str) -> gtk::ListBoxRow {
 const PIN_PREFIX: &str = "pin:";
 
 fn pin_row(pin: &PinnedItem) -> gtk::ListBoxRow {
-    let icon = match pin.kind.as_str() {
-        "album" => "media-optical-cd-audio-symbolic",
-        "artist" => "avatar-default-symbolic",
-        _ => "view-list-bullet-symbolic",
-    };
-    let row = sidebar_row(&format!("{PIN_PREFIX}{}", pin.uri), &pin.title, icon);
+    let cover = crate::cover::Cover::default();
+    cover.set_size(24);
+    if pin.kind == "artist" {
+        cover.add_css_class("circular");
+    }
+    cover.set_url(pin.artwork_url.clone().unwrap_or_default());
+    let row = sidebar_row_with(&format!("{PIN_PREFIX}{}", pin.uri), &pin.title, &cover);
     row.set_tooltip_text(Some(&pin.title));
     if let Some(label) = row
         .child()
