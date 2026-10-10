@@ -75,7 +75,7 @@ def save_workers(workers):
 def sessions():
     out = subprocess.run([CLAUDE, "agents", "--json", "--all"], capture_output=True, text=True)
     try:
-        return {s["id"]: s for s in json.loads(out.stdout)}
+        return {s["id"]: s for s in json.loads(out.stdout) if "id" in s}
     except ValueError:
         return None
 

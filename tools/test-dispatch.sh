@@ -23,7 +23,7 @@ stop) echo "$2" >>"$cd_state/stopped"; echo "stopped $2" ;;
 import json, sys
 path, sid, cwd = sys.argv[1:]
 try: d = json.load(open(path))
-except OSError: d = []
+except OSError: d = [{"pid": 1, "kind": "interactive"}]
 d.append({"id": sid, "cwd": cwd, "kind": "background", "state": "working"})
 json.dump(d, open(path, "w"))
 PY
@@ -37,7 +37,7 @@ import json, sys
 path, sid, state = sys.argv[1:]
 d = json.load(open(path))
 for s in d:
-    if s["id"] == sid: s["state"] = state
+    if s.get("id") == sid: s["state"] = state
 json.dump(d, open(path, "w"))
 PY
 }
