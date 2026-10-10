@@ -53,3 +53,7 @@ first; it also edits its issue file and `docs/apple-music-api.md`, both in its o
 ### James away (from 2026-10-10 17:25): do not ask him anything
 Queue questions here and keep working on unblocked issues. Usage log: tools/team/usage-log.sh (see supervisor.md Token budget); log every spawn/assign/review/merge.
 Queued for James: #59 re-review after round 2 (tabs under header); #11 re-review; #58 start (answered); #56/#14 after #58; playback OK for #51/#52/#57; Cider licensing rule; issue/15 delete?
+
+### Next audit (James asked 2026-10-10 to do it soon, without causing rebase pain)
+Last audit: .review/audit/2026-10-10-f2aedae.md (01:32). Since then 3.4k lines changed, so the size rule is met; the one-day rule opens at ~01:32 on 2026-10-11. Usage must not be tight/stop (tight now: session 78%, resets 19:10). Start it at the first normal-mode moment after 01:32 and not while #59 (window.rs/context.rs/etc.) is mid-rework.
+Rules for this audit (add to its task): scope = daemon/, crates/proto|client|amctl, tools/ and the GTK files NOT owned by an in-flight claim (check `owns` of claimed issues); GTK files in flight get a "revisit after #<id> merges" note in the report, no issues. Auditor files issues with narrow `owns`, set `depends` on any in-flight issue sharing a file, group findings that touch the same file into one issue, and mark broad refactors (multi-file moves/renames) `priority: low` with `depends` on all in-flight GTK work, so they run alone when the board is quiet and nothing has to rebase over them.
