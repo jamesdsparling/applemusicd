@@ -60,3 +60,6 @@ Rules for this audit (add to its task): scope = daemon/, crates/proto|client|amc
 
 ### #59 APPROVED by reviewer (a2e2cd2), waiting for James
 Packet .review/59/ (r2-*.png). Summary: one window header with tab bar under it (Nautilus); Open in New Tab on sections, pins, albums, artists, songs; 5 tabs <16 ms frames, RSS 140 vs 121 MB. For James: Alt+1..9 left as sections (tabs use Ctrl+Tab/PgUp/PgDn); context-menu popup not screenshotted, check by hand; #11 also edits artist_page.rs (second to merge rebases). On OK: tools/team/merge.sh 59 --james-approved. Reviewer has done 3 reviews: respawn before next.
+
+### #11 APPROVED by reviewer-2 (393ddea), waiting for James
+Fix: Top Songs page pushed with 12 rows, rest in idle chunks of 5 (song_list::append). Measured only on fake daemon LOWEND=1 (384 -> ~60 ms stall); James must try on the real session (an artist with many top songs; forward and back animate alike): `tools/dev-daemon.sh 11` then `FAKE=0 tools/try.sh 11`, back to master with `tools/dev-daemon.sh`. Merge order: #59 first, then #11 rebases (artist_page.rs). On OK: tools/team/merge.sh 11 --james-approved. #62 then unblocks. reviewer-2 has done 1 review. Slots: dev-1/dev-2 idle; next #58 (answered) with a fresh dev when usage allows.
