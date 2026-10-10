@@ -42,7 +42,7 @@
         <choice value="added_newest"/>
         <choice value="added_oldest"/>
       </choices>
-      <default>"title"</default>
+      <default>"added_newest"</default>
       <summary>Song sort order</summary>
     </key>
     <key name="song-favourites" type="b">
