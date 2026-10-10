@@ -9,6 +9,7 @@ const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album
 const LIBRARY_KINDS = new Set(["song", "library-song", "album", "library-album"]);
 const PENDING_MS = 5 * 60_000;
 const RESYNC_DELAY_MS = 5_000;
+const ADD_RETRY_MS = [2_000, 3_000, 5_000, 10_000, 15_000, 30_000, 60_000, 60_000, 60_000];
 const PLAYLIST_FRESH_MS = 60_000;
 const LOOKUP_TRIES = 4;
 const LOOKUP_WAIT_MS = 1_500;
@@ -211,6 +212,28 @@ class MirrorLibrary extends EventEmitter {
     this.resyncTimer.unref?.();
   }
 
+  async appeared(type, catalogId) {
+    const query = { sort: "-dateAdded", limit: 25, ...(type === "albums" ? { include: "catalog" } : {}) };
+    const catalogOf = (i) => (type === "songs" ? i.attributes?.playParams?.catalogId : i.relationships?.catalog?.data?.[0]?.id);
+    const body = await this.live.get(`/v1/me/library/${type}`, query);
+    return (body?.data ?? []).some((i) => catalogOf(i) === catalogId);
+  }
+
+  async resyncAdded(type, catalogId) {
+    const kinds = ["songs", "albums", "artists"];
+    for (const wait of ADD_RETRY_MS) {
+      await this.wait(wait);
+      if (this.pendingInLibrary(catalogId) !== true) return;
+      try {
+        if (await this.appeared(type, catalogId)) return void (await this.sync.full(kinds));
+      } catch (e) {
+        this.log("waiting for the added item failed:", e.message);
+      }
+    }
+    this.log(`${catalogId} was not listed after adding; the next library check will look again`);
+    this.sync.quick();
+  }
+
   async setFavourite({ uri, favourite }) {
     const t = this.target(uri, FAVOURITE_KINDS);
     const [type, id] = t.catalogId ? [t.type, t.catalogId] : [`library-${t.type}`, t.libraryIds[0]];
@@ -251,7 +274,8 @@ class MirrorLibrary extends EventEmitter {
     }
     if (t.catalogId) this.pending.set(t.catalogId, { inLibrary: in_library, until: this.now() + PENDING_MS });
     this.changed(t.type === "albums" ? ["albums", "songs"] : ["songs"]);
-    this.resyncSoon(["songs", "albums", "artists"]);
+    if (in_library && t.catalogId) this.resyncAdded(t.type, t.catalogId).catch((e) => this.log("resync failed:", e.message));
+    else this.resyncSoon(["songs", "albums", "artists"]);
     return { uri, in_library };
   }
 }

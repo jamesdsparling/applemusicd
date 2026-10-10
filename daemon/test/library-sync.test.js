@@ -221,3 +221,15 @@ test("playlist tracks are cached and refreshed in the background", async () => {
   assert.deepEqual(events, [["playlists"]]);
   assert.equal((await library.playlist({ id: "p.1" })).tracks.length, 3);
 });
+
+test("an added song that Apple lists late still reaches the mirror", async () => {
+  const { MirrorLibrary } = require("../src/library");
+  const apple = fakeAppleLibrary({ applyAfter: 3 });
+  const live = new AmpLibrary({ client: { api: (p, q) => apple.get(p, q) } });
+  const mirror = new MirrorLibrary({ live, write: apple.write, delay: async () => {}, resyncDelay: 60_000 });
+  await mirror.sync.full();
+  await mirror.setInLibrary({ uri: "am:song:777", in_library: true });
+  for (let i = 0; i < 50 && !mirror.db.byCatalog("songs", "777"); i++) await new Promise((r) => setImmediate(r));
+  mirror.stop();
+  assert.ok(mirror.db.byCatalog("songs", "777"));
+});

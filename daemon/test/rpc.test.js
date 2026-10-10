@@ -425,7 +425,7 @@ test("artist favourites, adding to and removing from the library, and a live cur
   assert.deepEqual((await c.call("library.album", { id: "l.4" })).tracks.map((s) => s.uri), ["am:song:401", "am:song:402"]);
 
   await c.call("library.set_in_library", { uri: "am:song:777", in_library: true });
-  assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/library", { "ids[songs]": "777" }]);
+  assert.deepEqual(apple.state.requests.findLast((r) => r[0].startsWith("POST")), ["POST /v1/me/library", { "ids[songs]": "777" }]);
   const found = (await c.call("catalog.search", { term: "x" })).songs;
   assert.ok(found.every((s) => typeof s.in_library === "boolean"));
   await library.sync.full(["songs"]);

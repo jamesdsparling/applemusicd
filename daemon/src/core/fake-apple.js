@@ -4,7 +4,7 @@ const TRACKS = 3;
 
 const ref = (type, id, attributes) => ({ data: id == null ? [] : [{ id, type, ...(attributes ? { attributes } : {}) }] });
 
-function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
+function fakeAppleLibrary({ albums: albumCount = ALBUMS, applyAfter = 0 } = {}) {
   const artists = ARTISTS.map((name, i) => ({
     id: `r.${i + 1}`,
     type: "library-artists",
@@ -57,7 +57,7 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
   }));
   const playlistTracks = { "p.1": songs.slice(0, 5), "p.2": songs.slice(10, 12) };
 
-  const state = { artists, albums, songs, playlists, playlistTracks, failures: new Map(), requests: [] };
+  const state = { artists, albums, songs, playlists, playlistTracks, failures: new Map(), requests: [], deferred: [] };
 
   const added = (item) => item.attributes.dateAdded ?? `2026-01-${String(item.attributes.dateAddedRank).padStart(2, "0")}`;
 
@@ -82,6 +82,7 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
   };
 
   async function get(path, query = {}) {
+    for (const d of state.deferred.slice()) if (--d.lists <= 0) (state.deferred.splice(state.deferred.indexOf(d), 1), d.apply());
     state.requests.push([path, { ...query }]);
     const key = `${path}@${query.offset ?? 0}`;
     const fail = state.failures.get(key);
@@ -109,7 +110,24 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
     if (method === "POST" && path === "/v1/me/library") {
       const [[key, catalogId]] = Object.entries(query);
       const now = `2026-12-${String(++additions).padStart(2, "0")}T00:00:00Z`;
-      if (key.includes("albums")) {
+      const apply = () => add(key, catalogId, now);
+      if (applyAfter > 0) state.deferred.push({ apply, lists: applyAfter });
+      else apply();
+      return null;
+    }
+    const m = path.match(/^\/v1\/me\/library\/(songs|albums)\/([^/]+)$/);
+    if (method === "DELETE" && m) {
+      const [, kind, id] = m;
+      one(state[kind], id);
+      state[kind] = state[kind].filter((i) => i.id !== id);
+      if (kind === "albums") state.songs = state.songs.filter((s) => s.relationships.albums.data[0]?.id !== id);
+      return null;
+    }
+    throw Object.assign(new Error("no route"), { status: 404 });
+  }
+
+  function add(key, catalogId, now) {
+    if (key.includes("albums")) {
         state.albums.push({
           id: `l.add${catalogId}`,
           type: "library-albums",
@@ -129,17 +147,6 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS } = {}) {
           relationships: { albums: ref("library-albums", null), artists: ref("library-artists", "r.2") },
         });
       }
-      return null;
-    }
-    const m = path.match(/^\/v1\/me\/library\/(songs|albums)\/([^/]+)$/);
-    if (method === "DELETE" && m) {
-      const [, kind, id] = m;
-      one(state[kind], id);
-      state[kind] = state[kind].filter((i) => i.id !== id);
-      if (kind === "albums") state.songs = state.songs.filter((s) => s.relationships.albums.data[0]?.id !== id);
-      return null;
-    }
-    throw Object.assign(new Error("no route"), { status: 404 });
   }
 
   async function write(method, path, query) {
