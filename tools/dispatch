@@ -180,7 +180,11 @@ def launch(issue_id, meta, args):
     if args.effort:
         cmd += ["--effort", args.effort]
     cmd.append(PROMPT.format(id=issue_id, title=meta["title"]))
-    out = subprocess.run(cmd, cwd=tree, env={**os.environ, "AM_WORKER": "1"}, capture_output=True, text=True)
+    env = {**os.environ, "AM_WORKER": "1"}
+    env.pop("AM_PLAYBACK", None)
+    if args.allow_playback and meta.get("needs") == "playback":
+        env["AM_PLAYBACK"] = "1"
+    out = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True)
     m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
     if out.returncode or not m:
         why = " ".join((out.stdout + out.stderr).split())[:400]

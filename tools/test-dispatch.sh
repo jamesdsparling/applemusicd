@@ -18,7 +18,7 @@ stop) echo "$2" >>"$cd_state/stopped"; echo "stopped $2" ;;
   if [ -n "${FAKE_FAIL:-}" ] && [[ "$PWD" == *"$FAKE_FAIL" ]]; then echo "Workspace not trusted."; exit 1; fi
   n=$(($(cat "$cd_state/n" 2>/dev/null || echo 0) + 1)); echo $n >"$cd_state/n"
   id=$(printf 'abc%05x' "$n")
-  echo "$id $PWD AM_WORKER=${AM_WORKER:-} $*" >>"$cd_state/launched"
+  echo "$id $PWD AM_WORKER=${AM_WORKER:-} AM_PLAYBACK=${AM_PLAYBACK:-} $*" >>"$cd_state/launched"
   python3 - "$cd_state/agents.json" "$id" "$PWD" <<'PY'
 import json, sys
 path, sid, cwd = sys.argv[1:]
@@ -62,7 +62,7 @@ git add -A && git commit -qm init
 dispatch --max 2
 [ "$(wc -l <"$FAKE_CLAUDE/launched")" = 2 ] || fail "should start two workers"
 [ -n "$(session 1)" ] && [ -n "$(session 3)" ] || fail "should start #1 (high) and #3, skipping #2 (related to #1)"
-grep -q "issue-1 AM_WORKER=1 --bg --permission-mode bypassPermissions" "$FAKE_CLAUDE/launched" || fail "worker launch arguments"
+grep -q "issue-1 AM_WORKER=1 AM_PLAYBACK= --bg --permission-mode bypassPermissions" "$FAKE_CLAUDE/launched" || fail "worker launch arguments"
 grep -q '^status: in-progress' issues/0001-*.md && grep -q '^status: in-progress' issues/0003-*.md || fail "launch claims"
 dispatch --max 2
 [ "$(wc -l <"$FAKE_CLAUDE/launched")" = 2 ] || fail "no new workers while two are running"
@@ -100,6 +100,7 @@ dispatch --max 1
 rm "$(git rev-parse --git-common-dir)/am-dispatch/STOP"
 dispatch --max 3 --allow-playback
 [ -n "$(session 5)" ] || fail "--allow-playback starts needs:playback issues"
+grep -q "issue-5 AM_WORKER=1 AM_PLAYBACK=1 " "$FAKE_CLAUDE/launched" && ! grep -q "issue-[^5] .*AM_PLAYBACK=1" "$FAKE_CLAUDE/launched" || fail "only needs:playback workers get AM_PLAYBACK"
 python3 -I tools/dispatch status >/dev/null || fail "status"
 issue new chore "Seven" --area docs --priority highest >/dev/null
 issue new chore "Eight" --area docs --priority highest --related 7 >/dev/null
