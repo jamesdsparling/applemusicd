@@ -12,7 +12,7 @@ already in `issues/` and `tools/team/status.sh` is not repeated here.
   the per-page header bars; "under the header" needs one window-level header (bigger rework). Gaps
   he should know: no clean multi-tab frame-time figure, no context-menu screenshot. On OK:
   `tools/team/merge.sh 59 --james-approved`. #61 depends on it.
-- #58 Show Complete Album (claim `blocked`, owner -, worktree `.worktrees/58`, no commits yet): waiting on
+- #58 ANSWERED (look exactly like the Apple Music album page, in issue Questions); state blocked -> set in-progress and spawn a fresh dev. Old: (claim `blocked`, owner -, worktree `.worktrees/58`, no commits yet): waiting on
   James's A/B/C for the missing-track look (`.review/58/look-options.md`; A = dimmed rows + [+]
   add-to-library, recommended by worker and supervisor; B = normal rows, "Not in library" subtitle
   + [+]; C = dimmed only). Record his answer under the issue's `## Questions`, then a fresh dev
