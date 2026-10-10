@@ -102,3 +102,26 @@ test("auth failures are not_authorized, others upstream", async () => {
   await assert.rejects(setup({ "/v1/me/library/albums/l.1": unauth }).library.album({ id: "l.1" }), { code: codes.not_authorized });
   await assert.rejects(setup({ "/v1/me/library/artists/r.1": new Error("boom") }).library.artist({ id: "r.1" }), { code: codes.upstream });
 });
+
+test("library pins map albums, artists and playlists and skip other types", async () => {
+  const { library, calls } = setup({
+    "/v1/me/library/pins": {
+      data: [
+        { id: "p.1", type: "library-playlists", attributes: { name: "Mix" }, meta: { libraryPin: { action: "play" } } },
+        { id: "l.1", type: "library-albums", attributes: { name: "Alb", artistName: "Ar" } },
+        { id: "r.1", type: "library-artists", attributes: { name: "Ar" } },
+        { id: "x", type: "stations", attributes: { name: "Radio" } },
+      ],
+    },
+  });
+  const pins = await library.pins();
+  assert.deepEqual(
+    pins.map((p) => [p.uri, p.kind, p.title, p.subtitle, p.action]),
+    [
+      ["am:library-playlist:p.1", "playlist", "Mix", "", "play"],
+      ["am:library-album:l.1", "album", "Alb", "Ar", null],
+      ["am:library-artist:r.1", "artist", "Ar", "", null],
+    ],
+  );
+  assert.equal(calls[0][1].meta, "libraryPin");
+});

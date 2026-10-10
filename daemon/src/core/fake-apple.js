@@ -57,7 +57,8 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS, applyAfter = 0 } = {}) 
   }));
   const playlistTracks = { "p.1": songs.slice(0, 5), "p.2": songs.slice(10, 12) };
 
-  const state = { artists, albums, songs, playlists, playlistTracks, failures: new Map(), requests: [], deferred: [] };
+  const pins = [{ ...playlists[0], meta: { libraryPin: { action: "drillIn" } } }];
+  const state = { pins, artists, albums, songs, playlists, playlistTracks, failures: new Map(), requests: [], deferred: [] };
 
   const added = (item) => item.attributes.dateAdded ?? `2026-01-${String(item.attributes.dateAddedRank).padStart(2, "0")}`;
 
@@ -91,6 +92,7 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS, applyAfter = 0 } = {}) 
       else if (fail.empty) return { data: [], meta: { total: 0 } };
       else throw Object.assign(new Error(fail.message ?? "fake failure"), { status: fail.status ?? 500 });
     }
+    if (path === "/v1/me/library/pins") return { data: state.pins, meta: { total: state.pins.length } };
     const m = path.match(/^\/v1\/me\/library\/(songs|albums|artists|playlists)(?:\/([^/]+)(?:\/(tracks|albums))?)?$/);
     if (!m) throw Object.assign(new Error(`no route ${path}`), { status: 404 });
     const [, kind, id, sub] = m;
@@ -113,6 +115,18 @@ function fakeAppleLibrary({ albums: albumCount = ALBUMS, applyAfter = 0 } = {}) 
       const apply = () => add(key, catalogId, now);
       if (applyAfter > 0) state.deferred.push({ apply, lists: applyAfter });
       else apply();
+      return null;
+    }
+    const pin = path.match(/^\/v1\/me\/library\/pins\/([^/]+)$/);
+    if (pin) {
+      const [, id] = pin;
+      if (method === "DELETE") state.pins = state.pins.filter((p) => p.id !== id);
+      else if (!state.pins.some((p) => p.id === id)) {
+        if (state.pins.length >= 6) throw Object.assign(new Error("Pins limit exceeded"), { status: 400 });
+        const item = [...state.albums, ...state.artists, ...state.playlists].find((i) => i.id === id);
+        if (!item) throw Object.assign(new Error(`no ${id}`), { status: 404 });
+        state.pins.push({ ...item, meta: { libraryPin: { action: "drillIn" } } });
+      }
       return null;
     }
     const m = path.match(/^\/v1\/me\/library\/(songs|albums)\/([^/]+)$/);

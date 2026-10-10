@@ -492,7 +492,7 @@ pub struct LibraryStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LibraryChanged {
     #[schemars(
-        description = "Which collections changed: songs, albums, artists, playlists. Empty for a status-only change."
+        description = "Which collections changed: songs, albums, artists, playlists, pins. Empty for a status-only change."
     )]
     pub kinds: Vec<String>,
     pub status: LibraryStatus,
@@ -566,6 +566,49 @@ pub struct PlaylistDetail {
     pub tracks: Vec<Song>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PinnedItem {
+    #[schemars(
+        description = "URI of the pinned item: am:library-album:, am:library-artist: or am:library-playlist:."
+    )]
+    pub uri: String,
+    #[schemars(description = "What was pinned: album, artist or playlist.")]
+    pub kind: String,
+    pub title: String,
+    #[schemars(description = "Artist name for an album; empty otherwise.")]
+    pub subtitle: String,
+    #[schemars(
+        description = "Artwork URL template; replace {w} and {h} with the wanted pixel size."
+    )]
+    pub artwork_url: Option<String>,
+    #[schemars(
+        description = "What Apple Music does when the pin is opened: drillIn, play or shuffle."
+    )]
+    pub action: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pins {
+    #[schemars(description = "Pinned items in Apple Music order.")]
+    pub items: Vec<PinnedItem>,
+    #[schemars(description = "How many items Apple Music lets the user pin.")]
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PinParams {
+    #[schemars(description = "Library album, artist or playlist URI.")]
+    pub uri: String,
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PinResult {
+    pub uri: String,
+    pub pinned: bool,
+}
+
 macro_rules! methods {
     ($($ty:ident = $name:literal : $params:ty => $result:ty, $desc:literal;)*) => {
         pub mod methods {
@@ -634,6 +677,8 @@ methods! {
     LibraryAlbum = "library.album": IdParams => AlbumDetail, "A library album and the tracks of it that are in the library.";
     LibraryArtist = "library.artist": IdParams => ArtistDetail, "A library artist and their albums in the library.";
     LibraryPlaylist = "library.playlist": IdParams => PlaylistDetail, "A library playlist and its tracks.";
+    LibraryPins = "library.pins": Empty => Pins, "The items pinned in Apple Music.";
+    LibrarySetPinned = "library.set_pinned": PinParams => PinResult, "Pin or unpin a library album, artist or playlist; Apple Music allows 6 pins and fails with an upstream error beyond that.";
     Status = "player.status": Empty => PlayerStatus, "Current player status.";
     Play = "player.play": PlayParams => PlayerStatus, "Start an item, resume when paused, or start at the cursor when stopped.";
     Pause = "player.pause": Empty => PlayerStatus, "Pause playback.";

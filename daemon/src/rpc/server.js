@@ -34,6 +34,8 @@ function handlers(player, library) {
     "library.set_in_library": { read: (p) => library.setInLibrary(p) },
     "library.artists": { read: async (p) => library.artists(p) },
     "library.playlists": { read: async (p) => library.playlists(p) },
+    "library.pins": { read: () => library.pins() },
+    "library.set_pinned": { read: (p) => library.setPinned(p) },
     "library.album": { read: (p) => library.album(p) },
     "library.artist": { read: (p) => library.artist(p) },
     "library.playlist": { read: (p) => library.playlist(p) },

@@ -6,6 +6,9 @@ const { RpcError, codes } = require("../core/errors");
 const { sleep } = require("../core/util");
 
 const FAVOURITE_KINDS = new Set(["song", "library-song", "album", "library-album", "artist", "library-artist"]);
+const PIN_KINDS = new Set(["library-album", "library-artist", "library-playlist"]);
+const PIN_LIMIT = 6;
+const PINS_FRESH_MS = 60_000;
 const LIBRARY_KINDS = new Set(["song", "library-song", "album", "library-album"]);
 const PENDING_MS = 5 * 60_000;
 const RESYNC_DELAY_MS = 5_000;
@@ -102,6 +105,41 @@ class MirrorLibrary extends EventEmitter {
     this.db.cachePlaylist(id, detail, this.now());
     if (previous && JSON.stringify(previous) !== JSON.stringify(detail)) this.changed(["playlists"]);
     return detail;
+  }
+
+  async pins() {
+    const cached = this.pinned;
+    if (!cached) return this.fetchPins();
+    if (this.now() - cached.fetchedAt >= PINS_FRESH_MS && !this.refreshingPins)
+      this.refreshingPins = this.fetchPins()
+        .catch((e) => this.log("pins refresh failed:", e.message))
+        .finally(() => (this.refreshingPins = null));
+    return { items: cached.items, limit: PIN_LIMIT };
+  }
+
+  async fetchPins() {
+    const items = await this.live.pins();
+    const previous = this.pinned?.items;
+    this.pinned = { items, fetchedAt: this.now() };
+    if (previous && JSON.stringify(previous) !== JSON.stringify(items)) this.changed(["pins"]);
+    return { items, limit: PIN_LIMIT };
+  }
+
+  async setPinned({ uri, pinned }) {
+    const { id } = parseUri(uri, PIN_KINDS);
+    const path = `/v1/me/library/pins/${encodeURIComponent(id)}`;
+    try {
+      await this.write(pinned ? "POST" : "DELETE", path, {});
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) throw new RpcError(codes.not_authorized, "sign in to Apple Music to change pins");
+      if (/limit/i.test(`${e.message} ${e.body ?? ""}`))
+        throw new RpcError(codes.upstream, `Apple Music allows ${PIN_LIMIT} pinned items; unpin one first`);
+      throw new RpcError(codes.upstream, `could not ${pinned ? "pin" : "unpin"}: ${e.message}`);
+    }
+    this.pinned = null;
+    await this.fetchPins().catch((e) => this.log("pins refresh failed:", e.message));
+    this.changed(["pins"]);
+    return { uri, pinned };
   }
 
   pendingInLibrary(catalogId) {

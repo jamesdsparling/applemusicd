@@ -397,6 +397,24 @@ test("library detail, uploads in the queue and favourites", async (t) => {
   });
 });
 
+test("pins are listed, pinned and unpinned, and the limit is explained", async (t) => {
+  const { connect } = await setup(t);
+  const c = await connect();
+  const first = await c.call("library.pins");
+  assert.equal(first.limit, 6);
+  assert.deepEqual(first.items.map((p) => p.uri), ["am:library-playlist:p.1"]);
+  await c.call("library.set_pinned", { uri: "am:library-album:l.4", pinned: true });
+  assert.deepEqual((await c.call("library.pins")).items.map((p) => p.uri), ["am:library-playlist:p.1", "am:library-album:l.4"]);
+  for (const n of [5, 6, 7, 8]) await c.call("library.set_pinned", { uri: `am:library-album:l.${n}`, pinned: true });
+  await assert.rejects(c.call("library.set_pinned", { uri: "am:library-album:l.9", pinned: true }), {
+    code: schema.errors.upstream,
+    message: /allows 6 pinned items/,
+  });
+  await c.call("library.set_pinned", { uri: "am:library-album:l.4", pinned: false });
+  assert.equal((await c.call("library.pins")).items.length, 5);
+  await assert.rejects(c.call("library.set_pinned", { uri: "am:album:4", pinned: true }), { code: schema.errors.not_found });
+});
+
 test("artist favourites, adding to and removing from the library, and a live current track", async (t) => {
   const { connect, library, apple } = await setup(t);
   const c = await connect();

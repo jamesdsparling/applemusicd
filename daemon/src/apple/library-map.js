@@ -96,6 +96,23 @@ function libraryPlaylist(item) {
   return { uri: uriOf("library-playlist", item.id), id: item.id, ...playlistFields(item) };
 }
 
+const PIN_KINDS = { "library-albums": "album", "library-artists": "artist", "library-playlists": "playlist" };
+
+function libraryPin(item) {
+  const kind = PIN_KINDS[item.type];
+  if (!kind) return null;
+  const a = item.attributes ?? {};
+  const catalog = rel(item, "catalog")?.attributes;
+  return {
+    uri: uriOf(`library-${kind}`, item.id),
+    kind,
+    title: a.name ?? item.id,
+    subtitle: kind === "album" ? (a.artistName ?? "") : "",
+    artwork_url: a.artwork?.url ?? catalog?.artwork?.url ?? null,
+    action: item.meta?.libraryPin?.action ?? null,
+  };
+}
+
 function songRecord(item, rank) {
   const a = item.attributes ?? {};
   if (!a.playParams) return null;
@@ -133,6 +150,7 @@ module.exports = {
   libraryAlbum,
   libraryArtist,
   libraryPlaylist,
+  libraryPin,
   songRecord,
   albumRecord,
   artistRecord,

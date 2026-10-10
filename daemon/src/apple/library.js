@@ -1,4 +1,4 @@
-const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist } = require("./library-map");
+const { librarySong, libraryAlbum, libraryArtist, libraryPlaylist, libraryPin } = require("./library-map");
 const { RpcError, codes, notFound } = require("../core/errors");
 const { listAll, trackOrder } = require("../core/util");
 
@@ -62,6 +62,10 @@ class AmpLibrary {
       PLAYLIST_MAX_TRACKS,
     );
     return { playlist: libraryPlaylist(item), tracks };
+  }
+
+  async pins() {
+    return this.walk("/v1/me/library/pins", { meta: "libraryPin", include: "catalog" }, libraryPin);
   }
 
   async expand(parsed) {

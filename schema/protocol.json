@@ -397,7 +397,7 @@
     "LibraryChanged": {
       "properties": {
         "kinds": {
-          "description": "Which collections changed: songs, albums, artists, playlists. Empty for a status-only change.",
+          "description": "Which collections changed: songs, albums, artists, playlists, pins. Empty for a status-only change.",
           "items": {
             "type": "string"
           },
@@ -582,6 +582,100 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "PinParams": {
+      "additionalProperties": false,
+      "properties": {
+        "pinned": {
+          "type": "boolean"
+        },
+        "uri": {
+          "description": "Library album, artist or playlist URI.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "pinned"
+      ],
+      "type": "object"
+    },
+    "PinResult": {
+      "properties": {
+        "pinned": {
+          "type": "boolean"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "pinned"
+      ],
+      "type": "object"
+    },
+    "PinnedItem": {
+      "properties": {
+        "action": {
+          "description": "What Apple Music does when the pin is opened: drillIn, play or shuffle.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artwork_url": {
+          "description": "Artwork URL template; replace {w} and {h} with the wanted pixel size.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "What was pinned: album, artist or playlist.",
+          "type": "string"
+        },
+        "subtitle": {
+          "description": "Artist name for an album; empty otherwise.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "uri": {
+          "description": "URI of the pinned item: am:library-album:, am:library-artist: or am:library-playlist:.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "kind",
+        "title",
+        "subtitle"
+      ],
+      "type": "object"
+    },
+    "Pins": {
+      "properties": {
+        "items": {
+          "description": "Pinned items in Apple Music order.",
+          "items": {
+            "$ref": "#/$defs/PinnedItem"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "description": "How many items Apple Music lets the user pin.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "limit"
+      ],
       "type": "object"
     },
     "PlayParams": {
@@ -1412,6 +1506,15 @@
         "$ref": "#/$defs/ArtistPage"
       }
     },
+    "library.pins": {
+      "description": "The items pinned in Apple Music.",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/Pins"
+      }
+    },
     "library.playlist": {
       "description": "A library playlist and its tracks.",
       "params": {
@@ -1455,6 +1558,15 @@
       },
       "result": {
         "$ref": "#/$defs/InLibraryResult"
+      }
+    },
+    "library.set_pinned": {
+      "description": "Pin or unpin a library album, artist or playlist; Apple Music allows 6 pins and fails with an upstream error beyond that.",
+      "params": {
+        "$ref": "#/$defs/PinParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PinResult"
       }
     },
     "library.songs": {

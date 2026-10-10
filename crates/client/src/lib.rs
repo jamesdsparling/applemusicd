@@ -381,6 +381,15 @@ impl Client {
         self.call::<methods::LibraryPlaylists>(page).await
     }
 
+    pub async fn library_pins(&self) -> Result<Pins, Error> {
+        self.call::<methods::LibraryPins>(Empty {}).await
+    }
+
+    pub async fn set_pinned(&self, uri: String, pinned: bool) -> Result<PinResult, Error> {
+        self.call::<methods::LibrarySetPinned>(PinParams { uri, pinned })
+            .await
+    }
+
     pub async fn library_album(&self, id: String) -> Result<AlbumDetail, Error> {
         self.call::<methods::LibraryAlbum>(IdParams { id }).await
     }
