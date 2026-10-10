@@ -521,7 +521,12 @@ impl Window {
         imp.sections.set_transition_type(transition);
         hide_inactive_pages(&imp.sections);
         if !at_root {
-            nav.replace(&[imp.content_page.get()]);
+            if let Some(pin) = nav.visible_page() {
+                nav.replace(&[imp.content_page.get(), pin]);
+                nav.pop();
+            } else {
+                nav.replace(&[imp.content_page.get()]);
+            }
         }
         imp.content_page.set_title(title);
         imp.header_controls.set_visible_child_name(match *name {
