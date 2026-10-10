@@ -50,8 +50,20 @@ listview.song-list > row:first-child:last-child {
   box-shadow: 0 0 0 1px var(--card-shade-color);
 }
 
-listview.song-list.headed > row:first-child {
+listview.song-list > row:not(:selected).activatable:hover,
+listview.song-list > row:not(:selected).activatable.has-open-popup {
+  background-image: image(color-mix(in srgb, currentColor 3%, transparent));
+}
+
+listview.song-list > row:not(:selected).activatable:active {
+  background-image: image(color-mix(in srgb, currentColor 8%, transparent));
+}
+
+listview.song-list.headed > row:first-child,
+listview.song-list.headed > row:first-child:hover,
+listview.song-list.headed > row:first-child:active {
   background: none;
+  background-image: none;
   box-shadow: none;
   border-radius: 0;
 }
