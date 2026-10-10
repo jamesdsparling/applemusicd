@@ -70,11 +70,12 @@ dispatch --max 2
 t3=.claude/worktrees/issue-3
 echo fix >"$t3/fix.txt" && git -C "$t3" add fix.txt && git -C "$t3" commit -qm "#3: Fix"
 (cd "$t3" && python3 -I tools/issue finish 3 >/dev/null 2>&1) || fail "worker finish"
-setstate "$(session 3)" done
+setstate "$(session 3)" blocked
 setstate "$(session 1)" done
 dispatch --max 2
 grep -q "$(session 3)" "$FAKE_CLAUDE/stopped" && grep -q "$(session 1)" "$FAKE_CLAUDE/stopped" || fail "finished sessions are stopped"
 [ ! -d "$t3" ] || fail "merged worktree pruned"
+grep -q 'waiting for input' issues/closed/0003-*.md && fail "a finished issue whose session idles is not a question"
 grep -q '^status: blocked' issues/0001-*.md || fail "a worker that stopped mid-issue blocks it"
 grep -q 'ended (done) without finishing' issues/0001-*.md || fail "the stop is recorded"
 [ -n "$(session 6)" ] || fail "#6 should start next"

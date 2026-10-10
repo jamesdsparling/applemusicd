@@ -97,7 +97,7 @@ def reap(workers, all_issues, live):
             continue
         meta = all_issues.get(issue_id, {})
         status = meta.get("status")
-        if state == "blocked":
+        if state == "blocked" and status == "in-progress":
             note = f"Worker session {w['session']} is waiting for input; `claude attach {w['session']}`."
         elif status == "in-progress":
             note = f"Worker session {w['session']} ended ({state}) without finishing; see `claude logs {w['session']}`."
@@ -118,7 +118,7 @@ def reap(workers, all_issues, live):
             notify(f"#{issue_id} {meta.get('title')} merged")
         elif status == "merging":
             log(f"#{issue_id} is waiting to merge")
-        if s and state != "blocked":
+        if s and not (state == "blocked" and status == "in-progress"):
             subprocess.run([CLAUDE, "stop", w["session"]], capture_output=True)
         del workers[key]
         log(f"#{issue_id}: worker {w['session']} finished ({state}), issue {status}")
