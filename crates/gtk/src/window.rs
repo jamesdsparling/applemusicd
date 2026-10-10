@@ -419,6 +419,7 @@ impl Window {
             ("open-catalog", Some(glib::VariantTy::STRING)),
             ("show-playlist", Some(glib::VariantTy::STRING)),
             ("new-tab", Some(glib::VariantTy::STRING)),
+            ("new-section-tab", Some(glib::VariantTy::STRING)),
         ] {
             let action = gtk::gio::SimpleAction::new(name, param);
             let this = self.downgrade();
@@ -555,13 +556,21 @@ impl Window {
         let imp = self.imp();
         let tab = self.current_tab();
         imp.window_title.set_title(&tab.title());
-        imp.header_controls.set_visible_child_name(&tab.controls());
+        let controls = tab.controls();
+        imp.header_controls
+            .set_visible_child_name(if controls.is_empty() {
+                "none"
+            } else {
+                &controls
+            });
         imp.back_button.set_visible(tab.can_pop());
     }
 
     fn open_section_in_new_tab(&self, name: &str) {
         let tab = self.new_tab();
         tab.show_section(name);
+        self.sync_header();
+        self.sync_sidebar(&tab.section());
         self.hide_overlay_sidebar();
     }
 
