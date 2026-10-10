@@ -66,6 +66,6 @@ Fix: Top Songs page pushed with 12 rows, rest in idle chunks of 5 (song_list::ap
 
 ### Shutdown state (2026-10-10 evening, James asked to wrap up)
 - #59 and #11 APPROVED, waiting for James's hands-on OK (see blocks above). Merge #59 first (`tools/team/merge.sh 59 --james-approved`), then #11 must rebase (artist_page.rs), then merge. #62 unblocks after #11.
-- #58 READY db70132, review assigned to reviewer-2 (verdict may land after shutdown: check status.sh, review packet .review/58/). Not exercised: multi-disc, clicking [+].
+- #58 APPROVED by reviewer-2 (db70132), waiting for James: try a real partial album (ideally multi-disc), click [+] once. Edge cases noted: library song without catalog_id may duplicate; multi-disc order untested. On OK: tools/team/merge.sh 58 --james-approved (after #59, #11; rebase may be needed).
 - Audit cron (19:13) is session-only and will not survive shutdown: next session start the audit once mode is not tight (see Next audit block).
 - Teammates dev-1, dev-2, dev-3, reviewer, reviewer-2 are session-bound; respawn fresh ones next run. Usage log: tools/team/usage-log.tsv.
