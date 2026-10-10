@@ -47,6 +47,15 @@ listview.song-list > row {
   box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color);
 }
 
+listview.song-list > row {
+  border-bottom: 1px solid var(--card-shade-color);
+  background-clip: border-box;
+}
+
+listview.song-list > row:last-child {
+  border-bottom: none;
+}
+
 listview.song-list > row:first-child {
   border-radius: 12px 12px 0 0;
   box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color), inset 0 1px var(--card-shade-color);
@@ -78,6 +87,7 @@ listview.song-list.headed > row:first-child:active {
   background-image: none;
   box-shadow: none;
   border-radius: 0;
+  border-bottom: none;
 }
 
 listview.song-list.headed > row:nth-child(2) {
