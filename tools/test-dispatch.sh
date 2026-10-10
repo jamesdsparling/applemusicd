@@ -4,6 +4,7 @@ src="$(cd "$(dirname "$0")" && pwd)"
 tmp=$(mktemp -d)
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
+unset AM_WORKER AM_PLAYBACK AM_SUPERVISOR
 repo="$tmp/repo"
 mkdir -p "$repo/tools/workers" "$tmp/fake"
 cp "$src/issue" "$src/dispatch" "$src/actions" "$repo/tools/"
@@ -23,7 +24,7 @@ stop) echo "$2" >>"$cd_state/stopped"; echo "stopped $2" ;;
     n=$(($(cat "$cd_state/n" 2>/dev/null || echo 0) + 1)); echo $n >"$cd_state/n"
     id=$(printf 'abc%05x' "$n")
   fi
-  echo "$id $PWD ${AM_SUPERVISOR:+SUPERVISOR }AM_WORKER=${AM_WORKER:-} AM_PLAYBACK=${AM_PLAYBACK:-} $(echo "$*" | tr '\n' ' ')" >>"$cd_state/launched"
+  echo "$id $PWD AM_WORKER=${AM_WORKER:-} AM_PLAYBACK=${AM_PLAYBACK:-} $(echo "$*" | tr '\n' ' ')" >>"$cd_state/launched"
   python3 - "$cd_state/agents.json" "$id" "$PWD" <<'PY'
 import json, sys
 path, sid, cwd = sys.argv[1:]
@@ -68,7 +69,7 @@ git add -A && git commit -qm init
 dispatch --max 2
 [ "$(wc -l <"$FAKE_CLAUDE/launched")" = 2 ] || fail "should start two workers"
 [ -n "$(session 1)" ] && [ -n "$(session 3)" ] || fail "should start #1 (high) and #3, skipping #2 (related to #1)"
-grep -q "issue-1 AM_WORKER=1 AM_PLAYBACK= --bg --permission-mode bypassPermissions" "$FAKE_CLAUDE/launched" || fail "worker launch arguments"
+grep -q "issue-1 AM_WORKER= AM_PLAYBACK= --bg --permission-mode bypassPermissions" "$FAKE_CLAUDE/launched" || fail "worker launch arguments, no environment"
 grep -q '^status: in-progress' issues/0001-*.md && grep -q '^status: in-progress' issues/0003-*.md || fail "launch claims"
 dispatch --max 2
 [ "$(wc -l <"$FAKE_CLAUDE/launched")" = 2 ] || fail "no new workers while two are running"
@@ -106,7 +107,8 @@ dispatch --max 1
 rm "$(git rev-parse --git-common-dir)/am-dispatch/STOP"
 dispatch --max 3 --allow-playback
 [ -n "$(session 5)" ] || fail "--allow-playback starts needs:playback issues"
-grep -q "issue-5 AM_WORKER=1 AM_PLAYBACK=1 " "$FAKE_CLAUDE/launched" && ! grep -q "issue-[^5] .*AM_PLAYBACK=1" "$FAKE_CLAUDE/launched" || fail "only needs:playback workers get AM_PLAYBACK"
+python3 -c 'import json,sys; w=json.load(open(sys.argv[1])); assert w["5"]["playback"] is True and not any(v["playback"] for k, v in w.items() if k != "5")' "$(git rev-parse --git-common-dir)/am-dispatch/workers.json" || fail "only needs:playback workers are granted playback"
+grep "issue-5 " "$FAKE_CLAUDE/launched" | grep -q "Real playback is granted" && ! grep "issue-[^5] " "$FAKE_CLAUDE/launched" | grep -q "Real playback is granted" || fail "the grant is in the prompt"
 python3 -I tools/dispatch status >/dev/null || fail "status"
 issue new chore "Seven" --area docs --priority highest >/dev/null
 issue new chore "Eight" --area docs --priority highest --related 7 >/dev/null
@@ -162,7 +164,7 @@ audit
 grep "worktrees/audit " "$FAKE_CLAUDE/launched" | tail -1 | grep -q "changes since the last audit" || fail "later audits cover the diff"
 
 sdispatch() { python3 -I tools/dispatch run --once --no-audit --cap 99 --max 9 "$@" >>"$tmp/dispatch.log" 2>&1; }
-sup() { grep " SUPERVISOR " "$FAKE_CLAUDE/launched" || true; }
+sup() { grep -- "-n applemusicd supervisor" "$FAKE_CLAUDE/launched" || true; }
 state="$(git rev-parse --git-common-dir)/am-dispatch"
 rm "$state/outcomes.jsonl"
 issue new bug "Supervised" --area sup/a --priority high >/dev/null
@@ -178,11 +180,11 @@ grep "^$w1 " "$FAKE_CLAUDE/launched" | grep -q "issue #$s1 (Supervised).*Lessons
 setstate "$w1" done
 sdispatch --only "$s1"
 grep -q '^status: in-progress' issues/*-supervised.md || fail "a stalled worker goes to the supervisor, not to James"
-sup | grep -q "^[^ ]* $repo SUPERVISOR .*stalled: #$s1 Supervised: worker $w1 ended (done)" || fail "the supervisor is woken with the stall"
+sup | grep -q "^[^ ]* $repo AM_WORKER= .*stalled: #$s1 Supervised: worker $w1 ended (done)" || fail "the supervisor is woken with the stall"
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))[sys.argv[2]]["stalled"]' "$state/workers.json" "$s1" || fail "the stall is remembered"
 [ ! -e "$state/inbox.jsonl" ] || fail "delivered events leave the inbox"
 python3 -I tools/dispatch resume "$s1" "carry on" >/dev/null || fail "resume"
-grep "^$w1 $repo/.claude/worktrees/issue-$s1 AM_WORKER=1" "$FAKE_CLAUDE/launched" | grep -q -- "--resume $w1 .*From the supervisor: carry on" ||
+grep "^$w1 $repo/.claude/worktrees/issue-$s1 " "$FAKE_CLAUDE/launched" | grep -q -- "--resume $w1 .*From the supervisor: carry on" ||
   fail "resume continues the worker's own session with the message"
 python3 -c 'import json,sys; assert "stalled" not in json.load(open(sys.argv[1]))[sys.argv[2]]' "$state/workers.json" "$s1" || fail "resumed workers are no longer stalled"
 issue ask "$s1" "Which way?" >/dev/null
@@ -254,6 +256,6 @@ usage 10 10
 sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
 [ -n "$(session "$u1")" ] && [ -n "$(session "$((u1 + 2))")" ] || fail "normal usage runs everything again"
 python3 -I tools/actions | grep -q "Claude usage" && fail "the usage item clears"
-python3 -I tools/dispatch status | grep -q "^usage: session 10%" || fail "status shows usage"
+python3 -I tools/dispatch status | grep "^usage: session 10%" >/dev/null || fail "status shows usage"
 issue check || fail "check"
 echo DISPATCH-TEST-OK

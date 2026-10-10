@@ -54,7 +54,7 @@ USAGE_MODES = {
     "spare": "one extra worker, the week's allowance would otherwise go unused",
 }
 SUPERVISOR_START = (
-    "You are the applemusicd supervisor, in the main checkout with AM_SUPERVISOR=1. Nobody is watching: never wait for "
+    "You are the applemusicd supervisor, in the main checkout. Nobody is watching: never wait for "
     "input. Load the `supervise` skill and follow it to handle these events from the dispatcher:\n{events}"
 )
 SUPERVISOR_WAKE = (
@@ -253,12 +253,16 @@ def candidates(all_issues, workers, allow_playback, only=None):
     return [i for _, _, i in sorted(ready)]
 
 
-def worker_prompt(issue_id, meta):
+def worker_prompt(issue_id, meta, playback=False):
     try:
         text = WORKER_PROMPT.read_text()
     except OSError:
         text = FALLBACK_PROMPT
     text = text.replace("{id}", str(issue_id)).replace("{title}", meta["title"]).strip()
+    if playback:
+        text += ("\n\nReal playback is granted for this run: `tools/lab-daemon.sh` and `tools/measure-gap.sh` work in "
+                 "this worktree (see the issue skill). The guard rejects any command that mentions `AM_PLAYBACK=`; that "
+                 "says nothing about your grant.")
     brief = BRIEFS / f"{issue_id}.md"
     if brief.exists():
         text += f"\n\n## From the supervisor for this run\n\n{brief.read_text().strip()}"
@@ -272,12 +276,8 @@ def launch(issue_id, meta, args):
         cmd += ["--model", args.model]
     if args.effort:
         cmd += ["--effort", args.effort]
-    cmd.append(worker_prompt(issue_id, meta))
-    env = {**os.environ, "AM_WORKER": "1"}
-    env.pop("AM_PLAYBACK", None)
-    if args.allow_playback and meta.get("needs") == "playback":
-        env["AM_PLAYBACK"] = "1"
-    out = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True)
+    cmd.append(worker_prompt(issue_id, meta, args.allow_playback and meta.get("needs") == "playback"))
+    out = subprocess.run(cmd, cwd=tree, capture_output=True, text=True)
     m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
     if out.returncode or not m:
         why = " ".join((out.stdout + out.stderr).split())[:400]
@@ -355,7 +355,7 @@ def launch_audit(state, args):
         cmd += ["--effort", args.effort]
     report = MAIN / ".review" / "audit" / f"{datetime.date.today().isoformat()}-{head[:7]}.md"
     cmd.append(AUDIT_PROMPT.format(head=head[:7], scope=scope, report=report))
-    out = subprocess.run(cmd, cwd=AUDIT_TREE, env={**os.environ, "AM_WORKER": "1"}, capture_output=True, text=True)
+    out = subprocess.run(cmd, cwd=AUDIT_TREE, capture_output=True, text=True)
     m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
     if out.returncode or not m:
         why = " ".join((out.stdout + out.stderr).split())[:400]
@@ -501,10 +501,7 @@ def wake_supervisor(args, sup, live):
     u = load(USAGE, {})
     events += f"\nClaude usage: {usage_line(u.get('limits', {}))}; dispatcher mode {u.get('mode', 'normal')}."
     cmd.append((SUPERVISOR_START if fresh else SUPERVISOR_WAKE).format(events=events))
-    env = {**os.environ, "AM_SUPERVISOR": "1"}
-    for k in ("AM_WORKER", "AM_PLAYBACK"):
-        env.pop(k, None)
-    out = subprocess.run(cmd, cwd=MAIN, env=env, capture_output=True, text=True)
+    out = subprocess.run(cmd, cwd=MAIN, capture_output=True, text=True)
     m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
     if out.returncode or not m:
         why = " ".join((out.stdout + out.stderr).split())[:300]
@@ -661,12 +658,7 @@ def cmd_resume(args):
         cmd = [CLAUDE, "--bg", "--resume", s.get("sessionId") or w.get("full") or w["session"],
                "--permission-mode", "bypassPermissions", "-n", f"#{args.id}: {meta['title']}"]
         cmd.append(f"From the supervisor: {' '.join(args.text)}")
-        env = {**os.environ, "AM_WORKER": "1"}
-        env.pop("AM_SUPERVISOR", None)
-        env.pop("AM_PLAYBACK", None)
-        if w.get("playback"):
-            env["AM_PLAYBACK"] = "1"
-        out = subprocess.run(cmd, cwd=w["tree"], env=env, capture_output=True, text=True)
+        out = subprocess.run(cmd, cwd=w["tree"], capture_output=True, text=True)
         m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
         if out.returncode or not m:
             sys.exit(f"could not resume: {' '.join((out.stdout + out.stderr).split())[:400]}")
