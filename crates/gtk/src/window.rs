@@ -4,6 +4,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{CompositeTemplate, gio, glib};
 
+use applemusicd_client::proto::uri::{Kind, Uri};
+
 use crate::album_page::AlbumPage;
 use crate::application::Application;
 use crate::artist_page::artist_page;
@@ -113,6 +115,15 @@ mod imp {
                 |win, _, uri| {
                     if let Some(uri) = uri.and_then(String::from_variant) {
                         win.push_unique(artist_page(&uri));
+                    }
+                },
+            );
+            klass.install_action(
+                "nav.open-catalog",
+                Some(glib::VariantTy::STRING),
+                |win, _, uri| {
+                    if let Some(uri) = uri.and_then(String::from_variant) {
+                        win.open_catalog(&uri);
                     }
                 },
             );
@@ -287,6 +298,7 @@ impl Window {
             ("search", None),
             ("show-album", Some(glib::VariantTy::STRING)),
             ("show-artist", Some(glib::VariantTy::STRING)),
+            ("open-catalog", Some(glib::VariantTy::STRING)),
         ] {
             let action = gtk::gio::SimpleAction::new(name, param);
             let this = self.downgrade();
@@ -363,6 +375,34 @@ impl Window {
         if let Some(view) = self.imp().sections.visible_child_name() {
             let _ = s.set_string("last-view", &view);
         }
+    }
+
+    fn open_catalog(&self, uri: &str) {
+        let Some(parsed) = Uri::parse(uri) else {
+            return;
+        };
+        let Some(client) = Application::default().session().client() else {
+            return;
+        };
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let target = match parsed.kind {
+                Kind::LibraryAlbum => client.library_album(parsed.id).await.ok().and_then(|d| {
+                    d.album
+                        .catalog_id
+                        .map(|id| ("nav.show-album", format!("am:album:{id}")))
+                }),
+                Kind::LibraryArtist => client.library_artist(parsed.id).await.ok().and_then(|d| {
+                    d.artist
+                        .catalog_id
+                        .map(|id| ("nav.show-artist", format!("am:artist:{id}")))
+                }),
+                _ => None,
+            };
+            if let (Some(win), Some((action, uri))) = (weak.upgrade(), target) {
+                let _ = WidgetExt::activate_action(&win, action, Some(&uri.to_variant()));
+            }
+        });
     }
 
     fn push_unique(&self, page: adw::NavigationPage) {

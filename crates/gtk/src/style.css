@@ -88,12 +88,6 @@ flowbox.album-header > flowboxchild:hover {
   font-size: 0.85em;
 }
 
-.catalog-link {
-  padding-left: 0;
-  padding-right: 0;
-  color: var(--accent-color);
-}
-
 togglebutton.mode-on:checked {
   background-color: alpha(var(--accent-bg-color), 0.15);
 }

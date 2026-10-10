@@ -41,8 +41,6 @@ mod imp {
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub library_button: TemplateChild<gtk::ToggleButton>,
-        #[template_child]
-        pub catalog_button: TemplateChild<gtk::Button>,
         pub syncing: std::cell::Cell<bool>,
         #[template_child]
         pub tracks_box: TemplateChild<gtk::Box>,
@@ -175,17 +173,6 @@ impl AlbumPage {
                     }
                 });
             });
-        }
-        if album.library_id.is_some()
-            && let Some(catalog) = &album.catalog_id
-            && album.uri.starts_with("am:library-album:")
-        {
-            crate::context::on_click(
-                &*imp.catalog_button,
-                "nav.show-album",
-                (format!("am:album:{catalog}")).to_string(),
-            );
-            imp.catalog_button.set_visible(true);
         }
         match &album.artist_uri {
             Some(artist) => {
