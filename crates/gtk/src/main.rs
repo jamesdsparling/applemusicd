@@ -22,6 +22,7 @@ mod queue_page;
 mod request;
 mod search_page;
 mod settings;
+mod sidebar_layout;
 mod song_list;
 mod song_row;
 mod songs_view;

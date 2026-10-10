@@ -91,6 +91,8 @@ mod imp {
         #[template_child]
         pub player_bar: TemplateChild<PlayerBar>,
         #[template_child]
+        pub sidebar_body: TemplateChild<gtk::Box>,
+        #[template_child]
         pub large_art_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub large_art: TemplateChild<gtk::Picture>,
@@ -417,6 +419,8 @@ impl Window {
 
     fn setup_large_art(&self) {
         let imp = self.imp();
+        imp.sidebar_body
+            .set_layout_manager(Some(crate::sidebar_layout::SidebarLayout::new()));
         let player = Application::default().player();
         let settings = settings();
         let this = self.downgrade();
