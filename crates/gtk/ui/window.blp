@@ -31,6 +31,14 @@ template $AmWindow: Adw.ApplicationWindow {
     }
   }
 
+  Adw.Breakpoint {
+    condition ("min-width: 1000sp")
+
+    setters {
+      player_bar.inline-volume: true;
+    }
+  }
+
   content: Adw.ToastOverlay toast_overlay {
     child: Gtk.Stack connection_stack {
       transition-type: crossfade;

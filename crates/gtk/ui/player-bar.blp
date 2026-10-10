@@ -186,6 +186,29 @@ template $AmPlayerBar: Adw.Bin {
         ]
       }
 
+      Gtk.Box volume_box {
+        spacing: 0;
+        valign: center;
+        visible: false;
+
+        Gtk.Button mute_button {
+          icon-name: "audio-volume-high-symbolic";
+          tooltip-text: _("Mute");
+
+          styles [
+            "flat",
+            "circular",
+          ]
+        }
+
+        Gtk.Scale volume_scale {
+          width-request: 100;
+          adjustment: volume;
+          draw-value: false;
+          tooltip-text: _("Volume");
+        }
+      }
+
       Gtk.ScaleButton volume_button {
         valign: center;
         tooltip-text: _("Volume");

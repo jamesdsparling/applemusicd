@@ -57,6 +57,14 @@ mod imp {
         pub repeat_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub volume: TemplateChild<gtk::Adjustment>,
+        #[template_child]
+        pub volume_button: TemplateChild<gtk::ScaleButton>,
+        #[template_child]
+        pub volume_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub mute_button: TemplateChild<gtk::Button>,
+        #[property(get, set = Self::set_inline_volume)]
+        pub inline_volume: Cell<bool>,
         pub seek_timer: RefCell<Option<glib::SourceId>>,
         pub seeks_in_flight: Cell<u32>,
         pub syncing_volume: Cell<bool>,
@@ -89,6 +97,14 @@ mod imp {
                 .set_width_request(if compact { 100 } else { 200 });
             self.artist_label.set_visible(!compact);
             self.obj().sync_library_button();
+        }
+    }
+
+    impl PlayerBar {
+        fn set_inline_volume(&self, inline: bool) {
+            self.inline_volume.set(inline);
+            self.volume_box.set_visible(inline);
+            self.volume_button.set_visible(!inline);
         }
     }
 
@@ -272,10 +288,24 @@ impl PlayerBar {
         sync_volume(&player);
         player.connect_volume_notify(sync_volume);
 
+        imp.mute_button.connect_clicked(|b| {
+            let _ = b.activate_action("app.mute", None);
+        });
+
         let this = self.downgrade();
         imp.volume.connect_value_changed(move |adj| {
             let Some(this) = this.upgrade() else { return };
             let imp = this.imp();
+            let v = adj.value();
+            let icon = match v {
+                v if v <= 0.0 => "audio-volume-muted-symbolic",
+                v if v < 34.0 => "audio-volume-low-symbolic",
+                v if v < 67.0 => "audio-volume-medium-symbolic",
+                _ => "audio-volume-high-symbolic",
+            };
+            imp.mute_button.set_icon_name(icon);
+            imp.mute_button
+                .set_tooltip_text(Some(if v <= 0.0 { "Unmute" } else { "Mute" }));
             if imp.syncing_volume.get() {
                 return;
             }
