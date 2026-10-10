@@ -10,8 +10,7 @@ const API = "https://api.music.apple.com/v1";
 const BATCH = 100;
 const ARTIST_ALBUMS_PAGE = 100;
 const ARTIST_ALBUMS_MAX = 1000;
-const TOP_SONGS_PAGE = 20;
-const TOP_SONGS_MAX = 100;
+const TOP_SONGS_PAGE = 100;
 const SONG_CACHE = 5000;
 const ALBUM_CACHE = 300;
 const RETRIES = 3;
@@ -182,7 +181,6 @@ class CatalogResolver {
       }),
       listAll((offset) => this.request(`${path}/view/top-songs?limit=${TOP_SONGS_PAGE}&offset=${offset}`), {
         size: TOP_SONGS_PAGE,
-        max: TOP_SONGS_MAX,
       }).catch((e) => {
         this.log(`top songs for artist ${id}: ${e.message}`);
         return { items: [] };

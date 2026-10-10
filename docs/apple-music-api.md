@@ -98,7 +98,7 @@ fresh `setQueue` + `play()` instead costs about 1 s of silence.
 
 - Catalog artist views: `GET /v1/catalog/<sf>/artists/<id>?views=essential-albums` returns the albums under
   `data[0].views["essential-albums"].data`. The complete top songs come from the view endpoint
-  `/artists/<id>/view/top-songs?limit=20&offset=N`, paged like any list (`next`, `meta.total`).
+  `/artists/<id>/view/top-songs?limit=100&offset=N`, paged like any list (`next`, `meta.total`); the daemon follows `next` until exhausted, as Cider 2 does, with no cap.
   Not probed against the live API from the unattended worker (no real token); the paths follow Apple's
   documented artist views, and the daemon treats a failing top-songs request as an empty list.
   Cider 2's own requests were not re-extracted.

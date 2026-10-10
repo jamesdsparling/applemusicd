@@ -52,7 +52,6 @@ mod imp {
         #[template_child]
         pub essential_box: TemplateChild<gtk::FlowBox>,
         pub top_songs: RefCell<Vec<Song>>,
-        pub all_top_songs: std::cell::Cell<bool>,
         #[template_child]
         pub favourite_button: TemplateChild<gtk::ToggleButton>,
         pub uri: RefCell<String>,
@@ -86,9 +85,7 @@ mod imp {
             let obj = self.obj().downgrade();
             self.show_all_button.connect_clicked(move |_| {
                 let Some(this) = obj.upgrade() else { return };
-                let imp = this.imp();
-                imp.all_top_songs.set(!imp.all_top_songs.get());
-                this.show_top_songs();
+                this.show_all_top_songs();
             });
             let obj = self.obj().downgrade();
             self.favourite_button.connect_toggled(move |b| {
@@ -154,29 +151,41 @@ impl ArtistView {
             imp.top_songs_box.remove(&child);
         }
         let all = imp.top_songs.borrow();
-        let expanded = imp.all_top_songs.get();
-        let shown = if expanded {
-            all.len()
-        } else {
-            all.len().min(TOP_SONGS_SHOWN)
-        };
         imp.top_songs_header.set_visible(!all.is_empty());
         imp.top_songs_box.set_visible(!all.is_empty());
         imp.show_all_button.set_visible(all.len() > TOP_SONGS_SHOWN);
-        imp.show_all_button
-            .set_label(if expanded { "Show Less" } else { "Show All" });
         if all.is_empty() {
             return;
         }
-        let uris: Rc<[String]> = all.iter().map(Song::uri).collect();
-        imp.top_songs_box.append(&song_list::build(
-            &all[..shown],
-            song_list::Options {
-                leading: Leading::Cover,
-                show_album: true,
-                context: Some((uris, 0)),
-            },
-        ));
+        let shown = all.len().min(TOP_SONGS_SHOWN);
+        imp.top_songs_box.append(&top_songs_list(&all, shown));
+    }
+
+    fn show_all_top_songs(&self) {
+        let Some(nav) = self
+            .ancestor(adw::NavigationView::static_type())
+            .and_downcast::<adw::NavigationView>()
+        else {
+            return;
+        };
+        let songs = self.imp().top_songs.borrow();
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .build();
+        let clamp = adw::Clamp::builder()
+            .maximum_size(900)
+            .margin_top(12)
+            .margin_bottom(12)
+            .margin_start(12)
+            .margin_end(12)
+            .child(&top_songs_list(&songs, songs.len()))
+            .build();
+        scroll.set_child(Some(&clamp));
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::new());
+        toolbar.set_content(Some(&scroll));
+        let title = format!("Top Songs: {}", self.imp().title.borrow());
+        nav.push(&adw::NavigationPage::new(&toolbar, &title));
     }
 
     fn set_favourite_state(&self, on: bool) {
@@ -227,7 +236,6 @@ impl ArtistView {
             .set_visible(!detail.essential_albums.is_empty());
         imp.top_songs
             .replace(detail.top_songs.iter().map(Song::from_catalog).collect());
-        imp.all_top_songs.set(false);
         self.show_top_songs();
         imp.albums_box.remove_all();
         for album in &detail.albums {
@@ -254,6 +262,18 @@ impl ArtistView {
         }
         imp.stack.set_visible_child_name("artist");
     }
+}
+
+fn top_songs_list(all: &[Song], shown: usize) -> gtk::ListBox {
+    let uris: Rc<[String]> = all.iter().map(Song::uri).collect();
+    song_list::build(
+        &all[..shown],
+        song_list::Options {
+            leading: Leading::Cover,
+            show_album: true,
+            context: Some((uris, 0)),
+        },
+    )
 }
 
 pub fn artist_page(uri: &str) -> adw::NavigationPage {
