@@ -20,14 +20,10 @@ pub fn subtitle(song: &Song, show_album: bool) -> String {
     }
 }
 
-pub fn build(songs: &[Song], opts: Options) -> gtk::ListBox {
-    let list = gtk::ListBox::new();
-    list.add_css_class("boxed-list");
-    list.set_selection_mode(gtk::SelectionMode::None);
+pub fn append(list: &gtk::ListBox, songs: &[Song], leading: Leading, show_album: bool) {
     for song in songs {
-        let row = SongRow::new(opts.leading);
+        let row = SongRow::new(leading);
         let menu_song = song.clone();
-        let show_album = opts.show_album;
         row.bind(
             song,
             &subtitle(song, show_album),
@@ -40,6 +36,13 @@ pub fn build(songs: &[Song], opts: Options) -> gtk::ListBox {
         list_row.set_activatable(true);
         list.append(&list_row);
     }
+}
+
+pub fn build(songs: &[Song], opts: Options) -> gtk::ListBox {
+    let list = gtk::ListBox::new();
+    list.add_css_class("boxed-list");
+    list.set_selection_mode(gtk::SelectionMode::None);
+    append(&list, songs, opts.leading, opts.show_album);
     let (uris, offset) = opts
         .context
         .unwrap_or_else(|| (songs.iter().map(Song::uri).collect(), 0));

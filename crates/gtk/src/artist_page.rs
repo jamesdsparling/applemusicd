@@ -17,6 +17,8 @@ use crate::song_row::Leading;
 use crate::tile::album_tile;
 
 const TOP_SONGS_SHOWN: usize = 5;
+const FIRST_PAGE_ROWS: usize = 12;
+const FILL_CHUNK: usize = 5;
 
 mod imp {
     use super::*;
@@ -169,6 +171,8 @@ impl ArtistView {
             return;
         };
         let songs = self.imp().top_songs.borrow();
+        let first = songs.len().min(FIRST_PAGE_ROWS);
+        let list = top_songs_list(&songs, first);
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
@@ -178,7 +182,7 @@ impl ArtistView {
             .margin_bottom(12)
             .margin_start(12)
             .margin_end(12)
-            .child(&top_songs_list(&songs, songs.len()))
+            .child(&list)
             .build();
         scroll.set_child(Some(&clamp));
         let toolbar = adw::ToolbarView::new();
@@ -186,6 +190,7 @@ impl ArtistView {
         toolbar.set_content(Some(&scroll));
         let title = format!("Top Songs: {}", self.imp().title.borrow());
         nav.push(&adw::NavigationPage::new(&toolbar, &title));
+        fill_in_chunks(&list, Rc::new(songs.to_vec()), first);
     }
 
     fn set_favourite_state(&self, on: bool) {
@@ -274,6 +279,19 @@ fn top_songs_list(all: &[Song], shown: usize) -> gtk::ListBox {
             context: Some((uris, 0)),
         },
     )
+}
+
+fn fill_in_chunks(list: &gtk::ListBox, songs: Rc<Vec<Song>>, from: usize) {
+    if from >= songs.len() {
+        return;
+    }
+    let end = (from + FILL_CHUNK).min(songs.len());
+    let weak = list.downgrade();
+    glib::idle_add_local_once(move || {
+        let Some(list) = weak.upgrade() else { return };
+        song_list::append(&list, &songs[from..end], Leading::Cover, true);
+        fill_in_chunks(&list, songs, end);
+    });
 }
 
 pub fn artist_page(uri: &str) -> adw::NavigationPage {
