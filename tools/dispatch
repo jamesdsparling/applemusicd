@@ -269,8 +269,19 @@ def worker_prompt(issue_id, meta, playback=False):
     return text
 
 
+def refresh(tree):
+    if subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True).stdout.strip():
+        return
+    if subprocess.run(["git", "merge-base", "--is-ancestor", "master", "HEAD"], cwd=tree).returncode == 0:
+        return
+    if subprocess.run(["git", "rebase", "-q", "master"], cwd=tree, capture_output=True).returncode:
+        subprocess.run(["git", "rebase", "--abort"], cwd=tree, capture_output=True)
+        log(f"{tree}: rebase on master conflicts; the worker resolves it")
+
+
 def launch(issue_id, meta, args):
     tree = issue("claim", str(issue_id)).stdout.strip().splitlines()[-1]
+    refresh(tree)
     cmd = [CLAUDE, "--bg", "--permission-mode", "bypassPermissions", "-n", f"#{issue_id}: {meta['title']}"]
     if args.model:
         cmd += ["--model", args.model]

@@ -95,6 +95,7 @@ first=$(session 1)
 dispatch --max 1
 [ "$(session 1)" != "$first" ] || fail "an answered issue is resumed"
 grep -q '^status: in-progress' issues/0001-*.md || fail "resume claims again"
+git merge-base --is-ancestor master issue/1 || fail "a resumed branch is rebased on master before its worker starts"
 
 setstate "$(session 1)" done
 issue status 1 open >/dev/null && git commit -qam reopen
