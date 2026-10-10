@@ -1,0 +1,44 @@
+# Supervisor handoff
+
+Read this at the start of a run, act on it, then trim what no longer applies. State that is
+already in `issues/` and `tools/team/status.sh` is not repeated here.
+
+## Last updated: 2026-10-10, migration from tools/dispatch
+
+### In flight
+- #59 Tabs (claim `approved`, owner -, worktree `.worktrees/59`): pre-reviewed and accepted after one
+  rejection. Waiting on James's approval (packet `.review/59/review.md`, `wide-tabs.png`,
+  `narrow-tabs.png`; `tools/try.sh 59`) and his decision on the tab-bar position: the bar sits ABOVE
+  the per-page header bars; "under the header" needs one window-level header (bigger rework). Gaps
+  he should know: no clean multi-tab frame-time figure, no context-menu screenshot. On OK:
+  `tools/team/merge.sh 59 --james-approved`. #61 depends on it.
+- #58 Show Complete Album (claim `blocked`, owner -, worktree `.worktrees/58`, no commits yet): waiting on
+  James's A/B/C for the missing-track look (`.review/58/look-options.md`; A = dimmed rows + [+]
+  add-to-library, recommended by worker and supervisor; B = normal rows, "Not in library" subtitle
+  + [+]; C = dimmed only). Record his answer under the issue's `## Questions`, then a fresh dev
+  continues on `issue/58`.
+
+### Waiting on James (ask again, don't decide)
+- #59 approval and tab-bar position (above).
+- #58 A/B/C (above).
+- #15 (wontfix): stray branch `issue/15` still exists. Ask James: delete or keep?
+- #24 Use our own developer token and #34 Move issues and reviews to GitHub are `needs-human`
+  (James's own work); never create tasks for them.
+- Playback: no standing permission. Ask James before every run that would start a `playback`
+  issue (#51, #52, #57); it plays real audio on his account.
+- Licensing of recovered Cider sources: no written rule yet beyond "keep them in `.re/`, never
+  commit". Ask James how findings derived from them may be used before the first RE task.
+- The old supervisor asked James to restart his daemon after #2's pins review (journal,
+  2026-10-10); not on the action list any more, so probably done: confirm once.
+
+### Queued
+Old dispatcher order: #11 (branch `issue/11` kept, 1 commit, 214 behind master: the dev must rebase
+first; it also edits its issue file and `docs/apple-music-api.md`, both in its owns), #7, #14,
+#51, #52 (both `playback`). Then by priority: #56 (high), #57 (playback), #60, #37, #18 (rea),
+#21. #61 waits for #59.
+
+### Run notes
+- Teammates have no task tools: the supervisor marks tasks completed, which runs check.sh through the hook.
+- Worktrees moved from `.claude/worktrees/issue-N` to `.worktrees/N` (claims in `.team/claims/`);
+  the old `.git/am-dispatch/` state is kept on disk but nothing reads it.
+- REA results are trimmed by `.claude/hooks/slim-rea.py`.
