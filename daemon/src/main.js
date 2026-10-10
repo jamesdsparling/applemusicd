@@ -57,6 +57,6 @@ app.whenReady().then(async () => {
     library.start();
   } catch (e) {
     log("startup failed:", e.message ?? e);
-    app.exit(1);
+    app.exit(e.code === "DAEMON_RUNNING" ? 0 : 1);
   }
 });

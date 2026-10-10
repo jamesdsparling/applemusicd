@@ -208,7 +208,7 @@ test("messages split across and packed into chunks", async (t) => {
 
 test("stale socket is replaced, live one refused", async (t) => {
   const { socketPath, player } = await setup(t);
-  await assert.rejects(startServer({ player, socketPath }), /another daemon/);
+  await assert.rejects(startServer({ player, socketPath }), (e) => e.code === "DAEMON_RUNNING" && /another daemon/.test(e.message));
   const stale = tmpSocket();
   fs.mkdirSync(path.dirname(stale), { recursive: true });
   fs.writeFileSync(stale, "");

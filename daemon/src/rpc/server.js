@@ -60,7 +60,11 @@ async function clearStaleSocket(socketPath) {
     });
     s.once("error", () => resolve(false));
   });
-  if (alive) throw new Error(`another daemon is listening on ${socketPath}`);
+  if (alive) {
+    const err = new Error(`another daemon is listening on ${socketPath}`);
+    err.code = "DAEMON_RUNNING";
+    throw err;
+  }
   fs.unlinkSync(socketPath);
 }
 
