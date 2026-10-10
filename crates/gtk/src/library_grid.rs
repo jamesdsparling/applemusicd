@@ -5,6 +5,7 @@ use adw::subclass::prelude::*;
 use applemusicd_client::proto::{Album, LibraryQuery};
 use gtk::glib;
 
+use crate::album_view::AlbumView;
 use crate::application::{Application, connected};
 use crate::model::Item;
 use crate::paged::{PagedModel, page_items};
@@ -28,7 +29,11 @@ mod imp {
     pub struct LibraryGrid {
         #[property(get, set, construct_only)]
         pub recent: std::cell::Cell<bool>,
+        #[property(get, set = Self::set_narrow)]
+        pub narrow: std::cell::Cell<bool>,
         pub model: OnceCell<PagedModel>,
+        pub split: OnceCell<adw::OverlaySplitView>,
+        pub pane: OnceCell<adw::Bin>,
     }
 
     #[glib::object_subclass]
@@ -36,6 +41,15 @@ mod imp {
         const NAME: &'static str = "AmLibraryGrid";
         type Type = super::LibraryGrid;
         type ParentType = adw::Bin;
+    }
+
+    impl LibraryGrid {
+        fn set_narrow(&self, narrow: bool) {
+            self.narrow.set(narrow);
+            if narrow && let Some(split) = self.split.get() {
+                split.set_show_sidebar(false);
+            }
+        }
     }
 
     #[glib::derived_properties]
@@ -101,13 +115,20 @@ impl LibraryGrid {
         grid.set_max_columns(12);
         grid.add_css_class("album-grid");
         let weak = model.downgrade();
+        let this = self.downgrade();
         grid.connect_activate(move |grid, position| {
             if let Some(album) = weak
                 .upgrade()
                 .and_then(|m| m.item_at(position))
                 .and_downcast::<Item>()
             {
-                let _ = grid.activate_action("nav.show-album", Some(&album.uri().to_variant()));
+                match this.upgrade() {
+                    Some(this) if !this.narrow() => this.open_album(&album.uri()),
+                    _ => {
+                        let _ =
+                            grid.activate_action("nav.show-album", Some(&album.uri().to_variant()));
+                    }
+                }
             }
         });
         crate::context::attach_to(&grid, |grid, x, y| {
@@ -133,7 +154,35 @@ impl LibraryGrid {
             "media-optical-cd-audio-symbolic",
             "No Albums Here",
         );
-        self.set_child(Some(&status.stack));
+        let pane = adw::Bin::new();
+        let close = gtk::Button::builder()
+            .icon_name("window-close-symbolic")
+            .tooltip_text("Close Album")
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Start)
+            .margin_end(12)
+            .margin_top(12)
+            .css_classes(["osd", "circular"])
+            .build();
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&pane));
+        overlay.add_overlay(&close);
+        let split = adw::OverlaySplitView::builder()
+            .content(&status.stack)
+            .sidebar(&overlay)
+            .sidebar_position(gtk::PackType::End)
+            .sidebar_width_fraction(0.5)
+            .min_sidebar_width(420.0)
+            .max_sidebar_width(680.0)
+            .show_sidebar(false)
+            .build();
+        close.connect_clicked({
+            let split = split.clone();
+            move |_| split.set_show_sidebar(false)
+        });
+        self.set_child(Some(&split));
+        let _ = imp.split.set(split);
+        let _ = imp.pane.set(pane);
         status.follow(&model);
         let keys: &[&str] = if self.recent() {
             &[]
@@ -204,6 +253,15 @@ impl LibraryGrid {
                 }
             },
         );
+    }
+
+    fn open_album(&self, uri: &str) {
+        let imp = self.imp();
+        imp.pane
+            .get()
+            .unwrap()
+            .set_child(Some(&AlbumView::new(uri)));
+        imp.split.get().unwrap().set_show_sidebar(true);
     }
 
     pub fn reload(&self) {

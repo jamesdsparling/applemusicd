@@ -22,6 +22,15 @@ template $AmWindow: Adw.ApplicationWindow {
     }
   }
 
+  Adw.Breakpoint {
+    condition ("max-width: 1000sp")
+
+    setters {
+      recent_grid.narrow: true;
+      albums_grid.narrow: true;
+    }
+  }
+
   content: Adw.ToastOverlay toast_overlay {
     child: Gtk.Stack connection_stack {
       transition-type: crossfade;
@@ -204,7 +213,7 @@ template $AmWindow: Adw.ApplicationWindow {
                     Gtk.StackPage {
                       name: "recent";
 
-                      child: $AmLibraryGrid {
+                      child: $AmLibraryGrid recent_grid {
                         recent: true;
                       };
                     }

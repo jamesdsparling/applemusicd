@@ -1,0 +1,168 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $AmAlbumView: Adw.Bin {
+  child: Gtk.Stack stack {
+      transition-type: crossfade;
+
+      Gtk.StackPage {
+        name: "loading";
+
+        child: Adw.Spinner {
+          halign: center;
+          valign: center;
+          width-request: 32;
+          height-request: 32;
+        };
+      }
+
+      Gtk.StackPage {
+        name: "error";
+
+        child: Adw.StatusPage error_page {
+          icon-name: "dialog-error-symbolic";
+          title: _("Could Not Load Album");
+        };
+      }
+
+      Gtk.StackPage {
+        name: "album";
+
+        child: Gtk.ScrolledWindow {
+          hscrollbar-policy: never;
+
+          child: Adw.Clamp {
+            maximum-size: 900;
+
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 24;
+              margin-top: 24;
+              margin-bottom: 24;
+              margin-start: 12;
+              margin-end: 12;
+
+              Adw.WrapBox header {
+                child-spacing: 24;
+                line-spacing: 24;
+
+                  $AmCover cover {
+                    size: 260;
+                    halign: start;
+                    valign: start;
+                  }
+
+                  Gtk.Box info_box {
+                    orientation: vertical;
+                    valign: center;
+                    spacing: 6;
+
+                    Gtk.Label title_label {
+                      wrap: true;
+                      max-width-chars: 20;
+                      xalign: 0;
+
+                      styles [
+                        "title-1",
+                      ]
+                    }
+
+                    Gtk.Button artist_button {
+                      halign: start;
+
+                      styles [
+                        "flat",
+                        "artist-link",
+                      ]
+                    }
+
+                    Gtk.Label info_label {
+                      xalign: 0;
+                      wrap: true;
+
+                      styles [
+                        "dim-label",
+                      ]
+                    }
+
+                    Gtk.Box {
+                      spacing: 12;
+                      margin-top: 12;
+
+                      Gtk.Button play_button {
+                        styles [
+                          "pill",
+                          "suggested-action",
+                        ]
+
+                        child: Adw.ButtonContent {
+                          icon-name: "media-playback-start-symbolic";
+                          label: _("Play");
+                        };
+                      }
+
+                      Gtk.Button shuffle_button {
+                        icon-name: "media-playlist-shuffle-symbolic";
+                        tooltip-text: _("Shuffle");
+                        valign: center;
+
+                        styles [
+                          "circular",
+                        ]
+                      }
+
+                      Gtk.ToggleButton favourite_button {
+                        icon-name: "starred-symbolic";
+                        tooltip-text: _("Favourite");
+                        valign: center;
+
+                        styles [
+                          "circular",
+                        ]
+                      }
+
+                      Gtk.ToggleButton library_button {
+                        icon-name: "list-add-symbolic";
+                        tooltip-text: _("Add to Library");
+                        valign: center;
+                        visible: false;
+
+                        styles [
+                          "circular",
+                        ]
+                      }
+
+                      Gtk.MenuButton menu_button {
+                        icon-name: "view-more-symbolic";
+                        tooltip-text: _("More");
+                        valign: center;
+
+                        styles [
+                          "circular",
+                        ]
+                      }
+                    }
+                  }
+                }
+
+              Gtk.Box tracks_box {
+                orientation: vertical;
+                spacing: 12;
+              }
+
+              Gtk.Button complete_button {
+                label: _("Show Complete Album");
+                halign: start;
+                visible: false;
+
+                styles [
+                  "flat",
+                  "artist-link",
+                ]
+              }
+            };
+          };
+        };
+      }
+    };
+}

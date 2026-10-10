@@ -1,5 +1,6 @@
 mod actions;
 mod album_page;
+mod album_view;
 mod application;
 mod artist_page;
 mod artwork;
