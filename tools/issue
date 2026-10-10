@@ -302,6 +302,7 @@ def cmd_log(args):
     for line in index.read_text().splitlines():
         r = json.loads(line)
         cost = f", ${r['cost']:.2f}" if r.get("cost") else ""
+        cost += f", {r['tokens']['total']:,} tokens" if r.get("tokens") else ""
         print(f"{r['ended']} {r['session']} ({r['full']}): {r['state']}, issue {r['status']}, {r['minutes']} min"
               f"{cost}, resumed {r['resumed']}x\n  {r['transcript'] or 'transcript not found'}")
     print(f"\nDispatcher lines: {dest / 'dispatcher.log'}\nRead one with tools/workers/transcript <full id>")
@@ -322,12 +323,32 @@ def append(body, section, lines):
     return body[:start] + chunk + body[end:]
 
 
+def tokens_line(issue_id):
+    try:
+        out = subprocess.run([str(Path(__file__).resolve().parent / "workers" / "tokens"), str(issue_id)],
+                             capture_output=True, text=True)
+    except OSError:
+        return None
+    text = out.stdout.strip()
+    return text if out.returncode == 0 and text.startswith("Tokens:") and " over 0 worker " not in text else None
+
+
+def with_tokens(issue_id, body):
+    text = tokens_line(issue_id)
+    if not text:
+        return body
+    body = re.sub(r"^- Tokens: .*\n", "", body, flags=re.M)
+    return append(body, "Resolution", [f"- {text}"])
+
+
 def set_status(issue_id, status, commits=(), quiet=False, **fields):
     meta, body, path = find(issue_id)
     meta["status"] = status
     meta.update(fields)
     if commits:
         body = append(body, "Resolution", [f"- {c}" for c in commits])
+    if status in ("done", "wontfix"):
+        body = with_tokens(issue_id, body)
     target = (CLOSED if status in ("done", "wontfix") else ROOT) / path.name
     target.parent.mkdir(exist_ok=True)
     dump(meta, body, target)
@@ -336,6 +357,17 @@ def set_status(issue_id, status, commits=(), quiet=False, **fields):
     if not quiet:
         print(target.relative_to(MAIN))
     return path, target
+
+
+def cmd_tokens(args):
+    meta, _, _ = find(args.id)
+    if meta["status"] not in ("done", "wontfix"):
+        print(tokens_line(args.id) or "no worker sessions")
+        return
+    with writing(f"#{args.id}: Tokens"):
+        guard(args.id)
+        meta, body, path = find(args.id)
+        dump(meta, with_tokens(args.id, body), path)
 
 
 def cmd_status(args):
@@ -683,6 +715,9 @@ def main():
     se.add_argument("field", metavar="key=value")
     se.add_argument("ids", type=int, nargs="+")
     se.set_defaults(fn=cmd_set)
+    tk = sub.add_parser("tokens", help="record the tokens the issue's workers used (closed issues) or print them")
+    tk.add_argument("id", type=int)
+    tk.set_defaults(fn=cmd_tokens)
     lg = sub.add_parser("log")
     lg.add_argument("id", type=int)
     lg.set_defaults(fn=cmd_log)

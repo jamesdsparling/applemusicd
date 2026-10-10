@@ -136,9 +136,18 @@ def archive(issue_id, w, state, status, minutes):
     dest.mkdir(parents=True, exist_ok=True)
     full = w.get("full") or w["session"]
     src = transcript_path(full)
-    cost = None
+    cost = tokens = None
     if src:
         shutil.copy2(src, dest / f"{src.stem}.jsonl")
+        subagents = src.parent / src.stem / "subagents"
+        if subagents.is_dir():
+            shutil.copytree(subagents, dest / src.stem / "subagents", dirs_exist_ok=True)
+        try:
+            out = subprocess.run([str(HERE / "tools" / "workers" / "tokens"), "--session", full, "--json"],
+                                 capture_output=True, text=True)
+            tokens = json.loads(out.stdout)
+        except (OSError, ValueError):
+            pass
         for line in src.read_text().splitlines():
             if '"cost-state"' in line:
                 try:
@@ -152,7 +161,7 @@ def archive(issue_id, w, state, status, minutes):
     (dest / "dispatcher.log").write_text("\n".join(lines) + ("\n" if lines else ""))
     row = {"issue": issue_id, "session": w["session"], "full": full, "ended": datetime.datetime.now().isoformat(
         timespec="seconds"), "minutes": minutes, "state": state, "status": status, "resumed": w.get("resumed", 0),
-        "cost": cost, "transcript": str(dest / f"{src.stem}.jsonl") if src else None}
+        "cost": cost, "tokens": tokens, "transcript": str(dest / f"{src.stem}.jsonl") if src else None}
     with (dest / "index.jsonl").open("a") as f:
         f.write(json.dumps(row) + "\n")
 
@@ -217,6 +226,10 @@ def reap(workers, all_issues, live, supervised):
             archive(issue_id, w, state, status, minutes)
         except OSError as e:
             log(f"#{issue_id}: could not archive the worker's log: {e}")
+        if status in ("done", "wontfix"):
+            out = issue("tokens", str(issue_id), check=False)
+            if out.returncode:
+                log(f"#{issue_id}: could not record tokens: {(out.stdout + out.stderr).strip()}")
         if status == "in-progress":
             how = "is waiting for input" if state == "blocked" else f"ended ({state}) without finishing"
             if supervised:
@@ -435,7 +448,7 @@ def audits(args, live):
     reap_audit(state, live, not args.no_supervisor)
     if args.no_audit or args.only or STOP.exists() or state.get("running"):
         return
-    if launches_today() >= args.cap or not audit_due(args, state):
+    if (args.cap and launches_today() >= args.cap) or not audit_due(args, state):
         return
     launch_audit(state, args)
 
@@ -633,7 +646,7 @@ def start_workers(args, workers):
             continue
         if sum(1 for w in workers.values() if not w.get("stalled")) >= args.max:
             break
-        if launches_today() >= args.cap:
+        if args.cap and launches_today() >= args.cap:
             log(f"daily cap of {args.cap} launches reached")
             break
         meta = all_issues[issue_id]
@@ -660,7 +673,8 @@ def cmd_run(args):
     STOP.unlink(missing_ok=True)
     term = []
     signal.signal(signal.SIGTERM, lambda *_: term.append(1))
-    log(f"dispatching: up to {args.max} workers, {args.cap} launches a day, every {args.interval} s")
+    log(f"dispatching: up to {args.max} workers, {f'{args.cap} launches a day' if args.cap else 'no daily launch cap'}, "
+        f"every {args.interval} s")
     while True:
         try:
             tick(args)
@@ -819,7 +833,7 @@ def main():
                      ("usage", cmd_usage)):
         s = sub.add_parser(name)
         s.add_argument("--max", type=int, default=1)
-        s.add_argument("--cap", type=int, default=8)
+        s.add_argument("--cap", type=int, default=0, help="launches a day (0: no cap)")
         s.add_argument("--interval", type=int, default=120)
         s.add_argument("--allow-playback", action="store_true")
         s.add_argument("--model")
