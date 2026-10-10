@@ -246,6 +246,20 @@ fn group_of(row: &gtk::ListBoxRow) -> &'static str {
         .map_or("", |s| s.0)
 }
 
+fn find_header_bar(widget: &gtk::Widget) -> Option<adw::HeaderBar> {
+    if let Some(bar) = widget.downcast_ref::<adw::HeaderBar>() {
+        return Some(bar.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if let Some(bar) = find_header_bar(&c) {
+            return Some(bar);
+        }
+        child = c.next_sibling();
+    }
+    None
+}
+
 fn hide_inactive_pages(stack: &gtk::Stack) {
     if stack.is_transition_running() {
         return;
@@ -463,14 +477,28 @@ impl Window {
 
     fn show_pin(&self, uri: &str) {
         let imp = self.imp();
-        imp.navigation_view.pop_to_tag("root");
-        let action = match uri.split(':').nth(1) {
-            Some("library-album") => "nav.show-album",
-            Some("library-artist") => "nav.show-artist",
-            Some("library-playlist") => "nav.show-playlist",
+        let page = match uri.split(':').nth(1) {
+            Some("library-album") => AlbumPage::new(uri).upcast::<adw::NavigationPage>(),
+            Some("library-artist") => artist_page(uri),
+            Some("library-playlist") => playlist_page(uri),
             _ => return,
         };
-        let _ = WidgetExt::activate_action(self, action, Some(&uri.to_variant()));
+        if let Some(header) = find_header_bar(page.upcast_ref()) {
+            let toggle = gtk::ToggleButton::new();
+            toggle.set_icon_name("sidebar-show-symbolic");
+            toggle.set_tooltip_text(Some("Show Sidebar"));
+            imp.split
+                .bind_property("collapsed", &toggle, "visible")
+                .sync_create()
+                .build();
+            imp.split
+                .bind_property("show-sidebar", &toggle, "active")
+                .sync_create()
+                .bidirectional()
+                .build();
+            header.pack_start(&toggle);
+        }
+        imp.navigation_view.replace(&[page]);
     }
 
     fn show_section(&self, name: &str) {
@@ -478,7 +506,12 @@ impl Window {
         let Some((_, name, title, _)) = SECTIONS.iter().find(|s| s.1 == name) else {
             return;
         };
-        imp.navigation_view.pop_to_tag("root");
+        let nav = &imp.navigation_view;
+        let at_root = nav.navigation_stack().n_items() == 1
+            && nav.visible_page().is_some_and(|p| p == *imp.content_page);
+        if !at_root {
+            nav.replace(&[imp.content_page.get()]);
+        }
         if let Some(page) = imp.sections.child_by_name(name) {
             page.set_visible(true);
         }
