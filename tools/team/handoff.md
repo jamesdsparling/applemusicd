@@ -63,3 +63,9 @@ Packet .review/59/ (r2-*.png). Summary: one window header with tab bar under it 
 
 ### #11 APPROVED by reviewer-2 (393ddea), waiting for James
 Fix: Top Songs page pushed with 12 rows, rest in idle chunks of 5 (song_list::append). Measured only on fake daemon LOWEND=1 (384 -> ~60 ms stall); James must try on the real session (an artist with many top songs; forward and back animate alike): `tools/dev-daemon.sh 11` then `FAKE=0 tools/try.sh 11`, back to master with `tools/dev-daemon.sh`. Merge order: #59 first, then #11 rebases (artist_page.rs). On OK: tools/team/merge.sh 11 --james-approved. #62 then unblocks. reviewer-2 has done 1 review. Slots: dev-1/dev-2 idle; next #58 (answered) with a fresh dev when usage allows.
+
+### Shutdown state (2026-10-10 evening, James asked to wrap up)
+- #59 and #11 APPROVED, waiting for James's hands-on OK (see blocks above). Merge #59 first (`tools/team/merge.sh 59 --james-approved`), then #11 must rebase (artist_page.rs), then merge. #62 unblocks after #11.
+- #58 in-progress with dev-3 (code committed a87f2dc, rebased, check.sh passes; click flow unverified headless; dev-3 asked to remove a temp debug hook, commit and stop). Next: finish packet screenshots, review, queue for James. The claim owner may be stale after restart: `tools/team/status.sh`.
+- Audit cron (19:13) is session-only and will not survive shutdown: next session start the audit once mode is not tight (see Next audit block).
+- Teammates dev-1, dev-2, dev-3, reviewer, reviewer-2 are session-bound; respawn fresh ones next run. Usage log: tools/team/usage-log.tsv.
