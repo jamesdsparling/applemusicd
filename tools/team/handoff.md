@@ -6,7 +6,7 @@ already in `issues/` and `tools/team/status.sh` is not repeated here.
 ## Last updated: 2026-10-10, migration from tools/dispatch
 
 ### In flight
-- #59 Tabs (claim `approved`, owner -, worktree `.worktrees/59`): pre-reviewed and accepted after one
+- #59 CHANGES REQUESTED by James (tabs under header like Nautilus; Open in New Tab on sidebar library items), in-progress with dev-2. Old: (claim `approved`, owner -, worktree `.worktrees/59`): pre-reviewed and accepted after one
   rejection. Waiting on James's approval (packet `.review/59/review.md`, `wide-tabs.png`,
   `narrow-tabs.png`; `tools/try.sh 59`) and his decision on the tab-bar position: the bar sits ABOVE
   the per-page header bars; "under the header" needs one window-level header (bigger rework). Gaps
