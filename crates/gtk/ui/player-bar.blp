@@ -198,11 +198,12 @@ template $AmPlayerBar: Adw.Bin {
           styles [
             "flat",
             "circular",
+            "volume-mute",
           ]
         }
 
         Gtk.Scale volume_scale {
-          width-request: 100;
+          width-request: 128;
           adjustment: volume;
           draw-value: false;
           tooltip-text: _("Volume");
