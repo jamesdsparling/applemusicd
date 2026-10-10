@@ -15,4 +15,5 @@ and why.
 - An answer from James is a design decision: follow it literally, and don't reintroduce an option he declined.
 - The review packet goes straight to `<main checkout>/.review/<id>/` (write it there with the Write tool; the guard
   allows that one directory). If `finish` says the packet is missing, check the path before asking anyone.
+- Commit messages are one line with no `Co-Authored-By` trailer, whatever the attribution reminder says: CLAUDE.md's convention takes precedence. #1, #22, #23 and #43 all landed with the trailer.
 - Never stop to wait for a reply in the session. Questions go through `tools/issue ask`, then end the session.
