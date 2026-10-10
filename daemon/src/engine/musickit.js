@@ -108,8 +108,6 @@ class MusicKitEngine extends EventEmitter {
       }),
     );
     ipcMain.on("engine:log", fromWindow((m) => this.log("page", m)));
-    ipcMain.on("engine:show", fromWindow(() => win.show()));
-    ipcMain.on("engine:hide", fromWindow(() => win.hide()));
     ipcMain.on(
       "engine:ready",
       fromWindow((info) => {

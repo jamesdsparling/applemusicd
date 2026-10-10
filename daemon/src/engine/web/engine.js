@@ -243,9 +243,7 @@
     mk.addEventListener("playbackBitrateDidChange", pinBitrate);
     if (!mk.isAuthorized) {
       bridge.log("not authorized, showing login");
-      bridge.show();
       await mk.authorize();
-      bridge.hide();
     }
     const reportUserToken = () => bridge.userToken(mk.isAuthorized ? mk.musicUserToken : null);
     reportUserToken();
