@@ -262,6 +262,9 @@ usage 80 10
 sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
 [ -z "$(session "$u1")" ] && [ -n "$(session "$((u1 + 1))")" ] && [ -z "$(session "$((u1 + 2))")" ] ||
   fail "tight usage runs one worker on high priority issues only"
+printf 'Current session: 85%% used · resets 11:59pm (Europe/London)\nCurrent week (all models): 10%% used · resets Dec 31, 5:59pm (Europe/London)\n' >"$tmp/usage.txt"
+python3 -I tools/dispatch usage | grep -q "^usage: session 85%.* → tight" || fail "dispatch usage rechecks at once"
+python3 -I tools/actions | grep -q "Claude usage is tight (session 85%" || fail "the usage item shows the newest numbers"
 usage 10 10
 sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
 [ -n "$(session "$u1")" ] && [ -n "$(session "$((u1 + 2))")" ] || fail "normal usage runs everything again"

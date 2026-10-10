@@ -47,7 +47,7 @@ MAX_RESUMES = 3
 ROTATE_AFTER = 12
 COMMITTABLE = ("tools/workers/", ".claude/skills/")
 USAGE = STATE / "usage.json"
-USAGE_EVERY = 600
+USAGE_EVERY = 60
 USAGE_MODES = {
     "stop": "no new workers or audits until the limit resets",
     "tight": "one worker at a time, highest and high priority issues only, no audits",
@@ -467,9 +467,9 @@ def retrospective_due(sup):
                                f"({sum(r['status'] == 'done' for r in fresh)} merged); review how the workflow is doing")
 
 
-def read_usage():
+def read_usage(force=False):
     cached = load(USAGE, {})
-    if time.time() - cached.get("at", 0) < USAGE_EVERY:
+    if not force and time.time() - cached.get("at", 0) < USAGE_EVERY:
         return cached
     cmd = [sys.executable, "-I", str(MAIN / "tools" / "workers" / "usage"), "--json"]
     if os.environ.get("AM_USAGE_FILE"):
@@ -508,18 +508,19 @@ def usage_line(limits):
     return "; ".join(parts) or "unknown"
 
 
-def budget(args, supervised):
-    u = read_usage()
+def budget(args, supervised, force=False):
+    u = read_usage(force)
     mode = usage_mode(u.get("limits", {}))
-    if mode != u.get("mode", "normal"):
+    changed = mode != u.get("mode", "normal")
+    actions = [sys.executable, "-I", str(MAIN / "tools" / "actions")]
+    if mode in ("stop", "tight"):
+        subprocess.run([*actions, "add", "usage", f"Claude usage is {mode} ({usage_line(u['limits'])}): the dispatcher "
+                        f"runs {USAGE_MODES[mode]}. Raise the plan or wait; reviews and answers still help.",
+                        "--priority", "high" if mode == "stop" else "normal"], capture_output=True)
+    if changed:
         line = usage_line(u["limits"])
         log(f"usage {mode}: {line}")
-        actions = [sys.executable, "-I", str(MAIN / "tools" / "actions")]
-        if mode in ("stop", "tight"):
-            subprocess.run([*actions, "add", "usage", f"Claude usage is {mode} ({line}): the dispatcher runs "
-                            f"{USAGE_MODES[mode]}. Raise the plan or wait; reviews and answers still help.",
-                            "--priority", "high" if mode == "stop" else "normal"], capture_output=True)
-        else:
+        if mode not in ("stop", "tight"):
             subprocess.run([*actions, "done", "usage"], capture_output=True)
         if supervised:
             event("usage", f"usage is now {mode} ({line}){': ' + USAGE_MODES[mode] if USAGE_MODES[mode] else ''}")
@@ -753,6 +754,13 @@ def cmd_commit(args):
     print(git("log", "-1", "--format=%h %s", cwd=MAIN))
 
 
+def cmd_usage(args):
+    mode = budget(args, not args.no_supervisor, force=True)
+    u = load(USAGE, {})
+    print(f"usage: {usage_line(u.get('limits', {}))} → {mode}"
+          f"{' (' + USAGE_MODES[mode] + ')' if USAGE_MODES.get(mode) else ''}")
+
+
 def cmd_audit(args):
     STATE.mkdir(exist_ok=True)
     AUDIT_NOW.touch()
@@ -804,7 +812,8 @@ def cmd_status(args):
 def main():
     p = argparse.ArgumentParser(prog="dispatch")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("run", cmd_run), ("start", cmd_start), ("stop", cmd_stop), ("status", cmd_status), ("audit", cmd_audit)):
+    for name, fn in (("run", cmd_run), ("start", cmd_start), ("stop", cmd_stop), ("status", cmd_status), ("audit", cmd_audit),
+                     ("usage", cmd_usage)):
         s = sub.add_parser(name)
         s.add_argument("--max", type=int, default=1)
         s.add_argument("--cap", type=int, default=8)
