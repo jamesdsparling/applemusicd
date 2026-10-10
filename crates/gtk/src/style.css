@@ -26,19 +26,44 @@ cover.placeholder {
 }
 
 listview.song-list {
+  margin: 12px;
+}
+
+listview.song-list > row {
   background-color: var(--card-bg-color);
   color: var(--card-fg-color);
-  border-radius: 12px;
-  box-shadow: 0 0 0 1px var(--card-shade-color);
-  margin: 12px;
+  box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color);
 }
 
 listview.song-list > row:first-child {
   border-radius: 12px 12px 0 0;
+  box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color), inset 0 1px var(--card-shade-color);
 }
 
 listview.song-list > row:last-child {
   border-radius: 0 0 12px 12px;
+  box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color), inset 0 -1px var(--card-shade-color);
+}
+
+listview.song-list > row:first-child:last-child {
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--card-shade-color);
+}
+
+listview.song-list.headed > row:first-child {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+listview.song-list.headed > row:nth-child(2) {
+  border-radius: 12px 12px 0 0;
+  box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color), inset 0 1px var(--card-shade-color);
+}
+
+listview.song-list.headed > row:nth-child(2):last-child {
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--card-shade-color);
 }
 
 cover.circular {
