@@ -24,7 +24,7 @@
         <choice value="added_newest"/>
         <choice value="added_oldest"/>
       </choices>
-      <default>"title"</default>
+      <default>"artist"</default>
       <summary>Album sort order</summary>
     </key>
     <key name="album-favourites" type="b">
