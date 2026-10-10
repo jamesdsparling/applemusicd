@@ -198,9 +198,15 @@ sdispatch --only "$s1"
 grep -q "\"kind\": \"finished\", \"text\": \"#$s1 " "$state/inbox.jsonl" || fail "events wait while the supervisor works"
 python3 -I tools/actions | grep -q "\[urgent\] Answer #$s1 Supervised: Which way" || fail "a question from a high issue is urgent for James"
 sid=$(sup | head -1 | cut -d' ' -f1)
-setstate "$sid" done
+python3 - "$FAKE_CLAUDE/agents.json" "$sid" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for s in d:
+    if s.get("id") == sys.argv[2]: s["status"] = "idle"
+json.dump(d, open(sys.argv[1], "w"))
+PY
 sdispatch --only "$s1"
-sup | tail -1 | grep -q -- "--resume $sid .*New events.*finished: #$s1" || fail "the supervisor session is resumed with the next batch"
+sup | tail -1 | grep -q -- "--resume $sid .*New events.*finished: #$s1" || fail "an idle supervisor that claude reports as working is resumed with the next batch"
 AM_SUPERVISOR=1 issue answer "$s1" "Left, as #2 decided" >/dev/null
 git log -1 --format=%s | grep -q "^#$s1: Answer by the supervisor$" || fail "supervisor answers are marked"
 grep -q "^- A (supervisor): Left" issues/*-supervised.md || fail "supervisor answers are marked in the issue"

@@ -170,6 +170,17 @@ def sessions():
         return None
 
 
+def busy(s):
+    return bool(s) and s.get("state") == "working" and s.get("status") != "idle"
+
+
+def activity(s):
+    if not s:
+        return "gone"
+    st = s.get("state", "gone")
+    return f"{st} ({s['status']})" if st == "working" and s.get("status") else st
+
+
 def launches_today():
     today = datetime.date.today().isoformat()
     try:
@@ -185,7 +196,7 @@ def reap(workers, all_issues, live, supervised):
         if s and s.get("sessionId"):
             w["full"] = s["sessionId"]
         state = s.get("state") if s else "gone"
-        if state == "working":
+        if busy(s):
             continue
         meta = all_issues.get(issue_id, {})
         status = meta.get("status")
@@ -361,7 +372,7 @@ def reap_audit(state, live, supervised=False):
         return
     s = live.get(run["session"])
     st = s.get("state") if s else "gone"
-    if st == "working":
+    if busy(s):
         return
     if s:
         subprocess.run([CLAUDE, "stop", run["session"]], capture_output=True)
@@ -531,7 +542,7 @@ def wake_supervisor(args, sup, live):
     run = live.get(sup.get("session") or "")
     if run and run.get("sessionId"):
         sup["full"] = run["sessionId"]
-    if run and run.get("state") == "working":
+    if busy(run):
         return
     if wakes_today(sup) >= args.supervisor_cap:
         if not sup.get("capped"):
@@ -698,7 +709,7 @@ def cmd_resume(args):
         if w.get("resumed", 0) >= MAX_RESUMES:
             sys.exit(f"#{args.id}'s worker was resumed {MAX_RESUMES} times already; ask James instead")
         s = (sessions() or {}).get(w["session"], {})
-        if s.get("state") == "working":
+        if busy(s):
             sys.exit(f"#{args.id}'s worker {w['session']} is still working")
         if s:
             subprocess.run([CLAUDE, "stop", w["session"]], capture_output=True)
@@ -755,11 +766,11 @@ def cmd_status(args):
     print("stopping" if STOP.exists() else "running or idle", f"· {launches_today()} launches today")
     for key, w in workers.items():
         s = live.get(w["session"], {})
-        print(f"  #{key} {all_issues.get(int(key), {}).get('title', '?')}: session {w['session']} {s.get('state', 'gone')}")
+        print(f"  #{key} {all_issues.get(int(key), {}).get('title', '?')}: session {w['session']} {activity(s)}")
     audit = load(AUDIT, {})
     if audit.get("running"):
         s = live.get(audit["running"]["session"], {})
-        print(f"  audit of {audit['running']['head'][:7]}: session {audit['running']['session']} {s.get('state', 'gone')}")
+        print(f"  audit of {audit['running']['head'][:7]}: session {audit['running']['session']} {activity(s)}")
     elif audit.get("last"):
         print(f"  last audit {audit['last'][:7]}, {changed_lines(audit['last'])} lines changed since"
               f" (next after {args.audit_lines}{', requested' if AUDIT_NOW.exists() else ''})")
@@ -773,7 +784,7 @@ def cmd_status(args):
     print("next:", " ".join(f"#{i}" for i in nxt) or "nothing ready")
     sup = load(SUPERVISOR, {})
     if sup.get("session"):
-        st = live.get(sup["session"], {}).get("state", "gone")
+        st = activity(live.get(sup["session"]))
         print(f"supervisor {sup['session']} {st}, {wakes_today(sup)} wakes today", end="")
     else:
         print("no supervisor session yet", end="")
