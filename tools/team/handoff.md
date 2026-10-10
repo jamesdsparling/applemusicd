@@ -19,7 +19,7 @@ already in `issues/` and `tools/team/status.sh` is not repeated here.
   continues on `issue/58`.
 
 ### Run 2026-10-10 (afternoon)
-- #11 BLOCKED on James reproducing the missing animation (3 questions in issue). Earlier: James requested changes (no push animation on Show All; back still slides; recorded in issue). State in-progress, dev-1 working, task #3 reopened. Then re-review, resend to James. His real daemon still runs #11's code: offer `tools/dev-daemon.sh` (with display env vars) to return to master after testing.
+- #11 WAITING FOR A SLOT (tight: dev-2 runs #59 first). James reproduced on real session: no animation; frame log shows a 250 ms main-loop stall at the push (issue Questions has it), so send dev-1 (or fresh dev) this: cut the work done at push time (build rows lazily/idle, fewer widgets) so no stall > ~50 ms. Earlier: James requested changes (no push animation on Show All; back still slides; recorded in issue). State in-progress, dev-1 working, task #3 reopened. Then re-review, resend to James. His real daemon still runs #11's code: offer `tools/dev-daemon.sh` (with display env vars) to return to master after testing.
 - #62 filed (Show All on the local artist page), depends on #11; owns library_split.rs (overlaps #7/#56).
 - dev-1 idle; usage tight (hook .claude/hooks/usage-watch.sh reports mode changes). #56 and #14 deferred behind #58 (song_row/album_view overlap). Free: #60 (player bar), #37.
 - Tooling fixes on master: app id gets `i` prefix; TEAM_CWD leak fixed.
