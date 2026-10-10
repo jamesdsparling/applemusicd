@@ -1,2 +1,6 @@
 time	event	mode	session%	week%	note
 2026-10-10T17:26:15+01:00	note	tight	78%	10%	baseline: #59 round 2 (dev-2) running, #11 queued, #58 queued
+2026-10-10T17:34:41+01:00	note	tight	79%	10%	#59 round 2 built by dev-2, awaiting check+review
+2026-10-10T17:37:59+01:00	review	tight	79%	10%	#59 round 2 rebased fd3dcc5, task completed; stale notes cleanup pending before review
+2026-10-10T17:38:39+01:00	review	tight	80%	10%	#59 round 2 review task assigned to reviewer (head a2e2cd2)
+2026-10-10T17:39:12+01:00	review	tight	80%	10%	#59 APPROVE (reviewer), queued for James
