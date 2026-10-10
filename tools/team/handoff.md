@@ -49,3 +49,7 @@ first; it also edits its issue file and `docs/apple-music-api.md`, both in its o
 - Worktrees moved from `.claude/worktrees/issue-N` to `.worktrees/N` (claims in `.team/claims/`);
   the old `.git/am-dispatch/` state is kept on disk but nothing reads it.
 - REA results are trimmed by `.claude/hooks/slim-rea.py`.
+
+### James away (from 2026-10-10 17:25): do not ask him anything
+Queue questions here and keep working on unblocked issues. Usage log: tools/team/usage-log.sh (see supervisor.md Token budget); log every spawn/assign/review/merge.
+Queued for James: #59 re-review after round 2 (tabs under header); #11 re-review; #58 start (answered); #56/#14 after #58; playback OK for #51/#52/#57; Cider licensing rule; issue/15 delete?
