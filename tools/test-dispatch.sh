@@ -2,7 +2,7 @@
 set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 repo="$tmp/repo"
 mkdir -p "$repo/tools" "$tmp/fake"
@@ -100,20 +100,30 @@ rm "$(git rev-parse --git-common-dir)/am-dispatch/STOP"
 dispatch --max 3 --allow-playback
 [ -n "$(session 5)" ] || fail "--allow-playback starts needs:playback issues"
 python3 -I tools/dispatch status >/dev/null || fail "status"
-issue new chore "Seven" --area build --priority highest >/dev/null
-issue new chore "Eight" --area build --priority highest --related 7 >/dev/null
+issue new chore "Seven" --area docs --priority highest >/dev/null
+issue new chore "Eight" --area docs --priority highest --related 7 >/dev/null
 git add -A && git commit -qm more
 n=$(wc -l <"$FAKE_CLAUDE/launched")
 FAKE_FAIL=issue-7 dispatch --max 5 --allow-playback
 grep -q '^status: blocked' issues/0007-*.md || fail "a failed launch blocks the issue"
 grep -q 'could not start a worker: Workspace not trusted' issues/0007-*.md || fail "a failed launch is recorded"
 [ -z "$(session 8)" ] || fail "an issue related to one attempted in the same pass waits"
-issue new chore "Only" --area build --priority low >/dev/null
-issue new chore "Not this" --area build --priority highest >/dev/null
+issue new chore "Only" --area misc --priority low >/dev/null
+issue new chore "Not this" --area misc --priority highest >/dev/null
 git add -A && git commit -qm only
 o=$(ls issues/*-only.md | sed 's|issues/0*||; s|-.*||')
 dispatch --max 5 --only "$o"
 [ -n "$(session "$o")" ] || fail "--only starts the named issue"
 [ -z "$(session "$((o + 1))")" ] || fail "--only leaves other issues alone"
+for t in "Lab x:lab/x" "Lab y:lab/y" "Other z:other/z" "Lab x2:lab/x"; do issue new feature "${t%%:*}" --area "${t#*:}" --priority highest >/dev/null; done
+git add -A && git commit -qm overlap
+x=$(ls issues/*-lab-x.md | sed 's|issues/0*||; s|-.*||')
+dispatch --max 5 --cap 99 --only "$x" "$((x + 1))" "$((x + 2))"
+[ -n "$(session "$x")" ] && [ -n "$(session "$((x + 2))")" ] || fail "issues in different components run together"
+[ -z "$(session "$((x + 1))")" ] || fail "two workers never share a component"
+setstate "$(session "$x")" done
+dispatch --max 5 --cap 99 --only "$((x + 1))" "$((x + 3))"
+[ -n "$(session "$((x + 1))")" ] || fail "the component is free once its worker stops"
+[ -z "$(session "$((x + 3))")" ] || fail "an issue waits while another in its area is held"
 issue check || fail "check"
 echo DISPATCH-TEST-OK

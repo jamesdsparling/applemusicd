@@ -134,9 +134,21 @@ def retry_merges(workers, all_issues):
                 log(f"#{issue_id}: merge retry failed: {(out.stdout + out.stderr).strip()[-300:]}")
 
 
+def component(meta):
+    return meta.get("area", "").split("/")[0]
+
+
+def overlaps(meta, other, running):
+    if meta["id"] in other["related"] or other["id"] in meta["related"]:
+        return True
+    if running:
+        return component(meta) == component(other)
+    return meta.get("area") == other.get("area")
+
+
 def candidates(all_issues, workers, allow_playback, only=None):
-    busy = {i for i, m in all_issues.items() if m["status"] in IN_FLIGHT or m.get("branch") and m["status"] == "open"}
-    busy |= {int(k) for k in workers}
+    held = [m for m in all_issues.values() if m["status"] in IN_FLIGHT or m.get("branch") and m["status"] == "open"]
+    running = {int(k) for k in workers}
     order = {p: n for n, p in enumerate(PRIORITIES)}
     ready = []
     for issue_id, meta in all_issues.items():
@@ -144,7 +156,7 @@ def candidates(all_issues, workers, allow_playback, only=None):
             continue
         if meta.get("auto") == "no" or (meta.get("needs") == "playback" and not allow_playback):
             continue
-        if busy & set(meta["related"]):
+        if any(overlaps(meta, m, m["id"] in running) for m in held if m["id"] != issue_id):
             continue
         resumed = bool(meta.get("branch"))
         ready.append((not resumed, order.get(meta["priority"], 9), issue_id))
@@ -185,7 +197,7 @@ def tick(args):
     if STOP.exists():
         return
     all_issues = issues()
-    taken = {int(k) for k in workers}
+    taken = [all_issues[int(k)] for k in workers if int(k) in all_issues]
     for issue_id in candidates(all_issues, workers, args.allow_playback, args.only):
         if len(workers) >= args.max:
             break
@@ -193,9 +205,9 @@ def tick(args):
             log(f"daily cap of {args.cap} launches reached")
             break
         meta = all_issues[issue_id]
-        if set(meta["related"]) & taken:
+        if any(overlaps(meta, m, True) for m in taken):
             continue
-        taken.add(issue_id)
+        taken.append(meta)
         try:
             session, tree = launch(issue_id, meta, args)
         except RuntimeError as e:
