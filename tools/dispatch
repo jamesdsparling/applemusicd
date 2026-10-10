@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -29,9 +30,28 @@ AUDIT_TREE = MAIN / ".claude" / "worktrees" / "audit"
 CLAUDE = os.environ.get("AM_CLAUDE", "claude")
 PRIORITIES = ["highest", "high", "normal", "low"]
 IN_FLIGHT = ("in-progress", "review", "merging", "blocked")
-PROMPT = (
+WORKER_PROMPT = MAIN / "tools" / "workers" / "worker.md"
+FALLBACK_PROMPT = (
     "You are an unattended worker on applemusicd issue #{id} ({title}) in this worktree, branch issue/{id}. Nobody is "
     "watching: never wait for input. Load the `issue` skill and follow its 'Unattended workers' section."
+)
+BRIEFS = STATE / "briefs"
+INBOX = STATE / "inbox.jsonl"
+EVENTS = STATE / "events.log"
+OUTCOMES = STATE / "outcomes.jsonl"
+SUPERVISOR = STATE / "supervisor.json"
+LOCK = STATE / "dispatch.lock"
+STALL_TIMEOUT = int(os.environ.get("AM_STALL_TIMEOUT", 3600))
+MAX_RESUMES = 3
+ROTATE_AFTER = 30
+COMMITTABLE = ("tools/workers/", ".claude/skills/")
+SUPERVISOR_START = (
+    "You are the applemusicd supervisor, in the main checkout with AM_SUPERVISOR=1. Nobody is watching: never wait for "
+    "input. Load the `supervise` skill and follow it to handle these events from the dispatcher:\n{events}"
+)
+SUPERVISOR_WAKE = (
+    "New events from the dispatcher. Handle them as the `supervise` skill says (load it again if it is no longer in "
+    "your context):\n{events}"
 )
 
 AUDIT_PROMPT = (
@@ -76,6 +96,27 @@ def load(path, default):
         return default
 
 
+def locked():
+    STATE.mkdir(exist_ok=True)
+    f = LOCK.open("w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
+
+
+def event(kind, text, **data):
+    STATE.mkdir(exist_ok=True)
+    with INBOX.open("a") as f:
+        f.write(json.dumps({"ts": time.time(), "kind": kind, "text": text, **data}) + "\n")
+    with EVENTS.open("a") as f:
+        f.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {kind}: {text}\n")
+    log(f"event {kind}: {text}")
+
+
+def outcome(**row):
+    with OUTCOMES.open("a") as f:
+        f.write(json.dumps({"ts": time.time(), **row}) + "\n")
+
+
 def save_workers(workers):
     STATE.mkdir(exist_ok=True)
     WORKERS.write_text(json.dumps(workers, indent=1))
@@ -97,50 +138,82 @@ def launches_today():
         return 0
 
 
-def reap(workers, all_issues, live):
+def reap(workers, all_issues, live, supervised):
     for key, w in list(workers.items()):
         issue_id = int(key)
         s = live.get(w["session"])
+        if s and s.get("sessionId"):
+            w["full"] = s["sessionId"]
         state = s.get("state") if s else "gone"
         if state == "working":
             continue
         meta = all_issues.get(issue_id, {})
         status = meta.get("status")
-        if state == "blocked" and status == "in-progress":
-            note = f"Worker session {w['session']} is waiting for input; `claude attach {w['session']}`."
-        elif status == "in-progress":
-            note = f"Worker session {w['session']} ended ({state}) without finishing; see `claude logs {w['session']}`."
-        else:
-            note = None
-        if note:
+        if w.get("stalled"):
+            if status != "in-progress":
+                del workers[key]
+            elif time.time() - w["stalled"] >= STALL_TIMEOUT:
+                note = (f"Worker session {w['session']} stopped mid-issue and the supervisor didn't take it over within "
+                        f"{STALL_TIMEOUT // 60} minutes; see `tools/workers/transcript {w['session']}`.")
+                if issue("ask", str(issue_id), note, check=False).returncode == 0:
+                    notify(f"#{issue_id} needs you: {note}")
+                    del workers[key]
+            continue
+        minutes = round((time.time() - w.get("started", time.time())) / 60)
+        outcome(issue=issue_id, session=w["session"], state=state, status=status, minutes=minutes,
+                resumed=w.get("resumed", 0))
+        if status == "in-progress":
+            how = "is waiting for input" if state == "blocked" else f"ended ({state}) without finishing"
+            if supervised:
+                if s:
+                    subprocess.run([CLAUDE, "stop", w["session"]], capture_output=True)
+                w["stalled"] = time.time()
+                event("stalled", f"#{issue_id} {meta.get('title')}: worker {w['session']} {how}", issue=issue_id,
+                      session=w["session"])
+                continue
+            if state == "blocked":
+                note = f"Worker session {w['session']} is waiting for input; `claude attach {w['session']}`."
+            else:
+                note = f"Worker session {w['session']} ended ({state}) without finishing; see `tools/workers/transcript {w['session']}`."
             try:
                 issue("ask", str(issue_id), note)
             except RuntimeError as e:
                 log(f"#{issue_id}: could not record that the worker stopped, retrying later: {e}")
                 continue
             notify(f"#{issue_id} needs you: {note}")
-        elif status == "review":
-            notify(f"#{issue_id} {meta.get('title')} is ready for review (.review/{issue_id}/)")
-        elif status == "blocked":
-            notify(f"#{issue_id} {meta.get('title')} has a question for you")
-        elif status == "done":
-            notify(f"#{issue_id} {meta.get('title')} merged")
-        elif status == "merging":
-            log(f"#{issue_id} is waiting to merge")
+        else:
+            if supervised:
+                event("finished", f"#{issue_id} {meta.get('title')}: worker {w['session']} stopped ({state}), issue "
+                                  f"{status}", issue=issue_id, session=w["session"], status=status)
+            if status == "done":
+                notify(f"#{issue_id} {meta.get('title')} merged")
+            elif status == "review" and not supervised:
+                notify(f"#{issue_id} {meta.get('title')} is ready for review (.review/{issue_id}/)")
+            elif status == "blocked" and not supervised:
+                notify(f"#{issue_id} {meta.get('title')} has a question for you")
+            elif status == "merging":
+                log(f"#{issue_id} is waiting to merge")
         if s and not (state == "blocked" and status == "in-progress"):
             subprocess.run([CLAUDE, "stop", w["session"]], capture_output=True)
         del workers[key]
         log(f"#{issue_id}: worker {w['session']} finished ({state}), issue {status}")
 
 
-def retry_merges(workers, all_issues):
+def retry_merges(workers, all_issues, sup):
+    failed = sup.setdefault("merge_failed", [])
     for issue_id, meta in all_issues.items():
         if meta["status"] == "merging" and str(issue_id) not in workers:
             out = issue("approve", str(issue_id), check=False)
             if out.returncode == 0:
                 notify(f"#{issue_id} {meta['title']} merged")
             else:
-                log(f"#{issue_id}: merge retry failed: {(out.stdout + out.stderr).strip()[-300:]}")
+                why = (out.stdout + out.stderr).strip()[-300:]
+                log(f"#{issue_id}: merge retry failed: {why}")
+                if issue_id not in failed:
+                    failed.append(issue_id)
+                    event("merge-failed", f"#{issue_id} {meta['title']} is approved but won't merge: {why}",
+                          issue=issue_id)
+    sup["merge_failed"] = [i for i in failed if all_issues.get(i, {}).get("status") == "merging"]
 
 
 def component(meta):
@@ -172,6 +245,18 @@ def candidates(all_issues, workers, allow_playback, only=None):
     return [i for _, _, i in sorted(ready)]
 
 
+def worker_prompt(issue_id, meta):
+    try:
+        text = WORKER_PROMPT.read_text()
+    except OSError:
+        text = FALLBACK_PROMPT
+    text = text.replace("{id}", str(issue_id)).replace("{title}", meta["title"]).strip()
+    brief = BRIEFS / f"{issue_id}.md"
+    if brief.exists():
+        text += f"\n\n## From the supervisor for this run\n\n{brief.read_text().strip()}"
+    return text
+
+
 def launch(issue_id, meta, args):
     tree = issue("claim", str(issue_id)).stdout.strip().splitlines()[-1]
     cmd = [CLAUDE, "--bg", "--permission-mode", "bypassPermissions", "-n", f"#{issue_id}: {meta['title']}"]
@@ -179,7 +264,7 @@ def launch(issue_id, meta, args):
         cmd += ["--model", args.model]
     if args.effort:
         cmd += ["--effort", args.effort]
-    cmd.append(PROMPT.format(id=issue_id, title=meta["title"]))
+    cmd.append(worker_prompt(issue_id, meta))
     env = {**os.environ, "AM_WORKER": "1"}
     env.pop("AM_PLAYBACK", None)
     if args.allow_playback and meta.get("needs") == "playback":
@@ -190,7 +275,10 @@ def launch(issue_id, meta, args):
         why = " ".join((out.stdout + out.stderr).split())[:400]
         issue("ask", str(issue_id), f"The dispatcher could not start a worker: {why}", check=False)
         notify(f"#{issue_id}: could not start a worker: {why}")
+        if not args.no_supervisor:
+            event("launch-failed", f"#{issue_id} {meta['title']}: could not start a worker: {why}", issue=issue_id)
         raise RuntimeError(f"claude --bg failed: {why}")
+    (BRIEFS / f"{issue_id}.md").unlink(missing_ok=True)
     return m.group(1), tree
 
 
@@ -212,7 +300,7 @@ def audit_due(args, state):
     return changed is None or age >= args.audit_days * 86400 and changed >= args.audit_lines
 
 
-def reap_audit(state, live):
+def reap_audit(state, live, supervised=False):
     run = state.get("running")
     if not run:
         return
@@ -230,8 +318,11 @@ def reap_audit(state, live):
         state.update(last=run["head"], date=time.time())
         filed = [m for m in issues().values() if m["id"] > run["max_id"]]
         notify(f"audit of {run['head'][:7]} finished: {len(filed)} issues filed, report in .review/audit/")
+        if supervised:
+            ids = " ".join(f"#{i}" for i in sorted(m["id"] for m in filed)) or "nothing"
+            event("audit", f"audit of {run['head'][:7]} filed {ids}; report in .review/audit/", session=run["session"])
     else:
-        notify(f"audit session {run['session']} ended ({st}); see `claude logs {run['session']}`")
+        notify(f"audit session {run['session']} ended ({st}); see `tools/workers/transcript {run['session']}`")
     AUDIT.write_text(json.dumps(state, indent=1))
 
 
@@ -275,7 +366,7 @@ def launch_audit(state, args):
 
 def audits(args, live):
     state = load(AUDIT, {})
-    reap_audit(state, live)
+    reap_audit(state, live, not args.no_supervisor)
     if args.no_audit or args.only or STOP.exists() or state.get("running"):
         return
     if launches_today() >= args.cap or not audit_due(args, state):
@@ -283,26 +374,124 @@ def audits(args, live):
     launch_audit(state, args)
 
 
+def james_feedback(sup):
+    head = git("rev-parse", "master", cwd=MAIN)
+    last, sup["head"] = sup.get("head"), head
+    if not last or last == head:
+        return
+    out = subprocess.run(["git", "log", "--reverse", "--format=%s", f"{last}..{head}"], cwd=MAIN, capture_output=True,
+                         text=True)
+    for subject in out.stdout.splitlines():
+        m = re.fullmatch(r"#(\d+): (Changes requested|Answer)", subject)
+        if m:
+            what = "requested changes on" if m.group(2) == "Changes requested" else "answered a question on"
+            event("james", f"James {what} #{m.group(1)}", issue=int(m.group(1)))
+
+
+def retrospective_due(sup):
+    try:
+        rows = [json.loads(line) for line in OUTCOMES.read_text().splitlines()]
+    except OSError:
+        return
+    since = sup.get("retro", 0)
+    fresh = [r for r in rows if r["ts"] > since]
+    if len(fresh) >= 3 and time.time() - since >= 20 * 3600:
+        sup["retro"] = time.time()
+        event("retrospective", f"{len(fresh)} worker runs ended since the last retrospective "
+                               f"({sum(r['status'] == 'done' for r in fresh)} merged); review how the workflow is doing")
+
+
+def wakes_today(sup):
+    return sup.get("days", {}).get(datetime.date.today().isoformat(), 0)
+
+
+def wake_supervisor(args, sup, live):
+    try:
+        rows = [json.loads(line) for line in INBOX.read_text().splitlines() if line.strip()]
+    except OSError:
+        rows = []
+    if not rows:
+        return
+    run = live.get(sup.get("session") or "")
+    if run and run.get("sessionId"):
+        sup["full"] = run["sessionId"]
+    if run and run.get("state") == "working":
+        return
+    if wakes_today(sup) >= args.supervisor_cap:
+        if not sup.get("capped"):
+            sup["capped"] = True
+            notify(f"the supervisor reached its {args.supervisor_cap} wakes today; events wait in {INBOX}")
+        return
+    events = "\n".join(f"- {r['kind']}: {r['text']}" for r in rows)
+    fresh = not sup.get("session") or sup.get("wakes", 0) >= ROTATE_AFTER
+    cmd = [CLAUDE, "--bg", "--permission-mode", "bypassPermissions", "-n", "applemusicd supervisor"]
+    if not fresh:
+        cmd += ["--resume", sup.get("full") or sup["session"]]
+    if args.supervisor_model or args.model:
+        cmd += ["--model", args.supervisor_model or args.model]
+    cmd.append((SUPERVISOR_START if fresh else SUPERVISOR_WAKE).format(events=events))
+    env = {**os.environ, "AM_SUPERVISOR": "1"}
+    for k in ("AM_WORKER", "AM_PLAYBACK"):
+        env.pop(k, None)
+    out = subprocess.run(cmd, cwd=MAIN, env=env, capture_output=True, text=True)
+    m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
+    if out.returncode or not m:
+        why = " ".join((out.stdout + out.stderr).split())[:300]
+        if fresh:
+            notify(f"could not start the supervisor ({why}); waiting: {events[:300]}")
+        else:
+            log(f"could not resume the supervisor ({why}); starting a new one next pass")
+        sup.pop("session", None)
+        sup.pop("full", None)
+        return
+    if m.group(1) != sup.get("session"):
+        sup.update(session=m.group(1), wakes=0)
+        sup.pop("full", None)
+    sup["wakes"] = sup.get("wakes", 0) + 1
+    sup.setdefault("days", {})[datetime.date.today().isoformat()] = wakes_today(sup) + 1
+    sup["days"] = dict(sorted(sup["days"].items())[-7:])
+    sup.pop("capped", None)
+    INBOX.unlink(missing_ok=True)
+    log(f"supervisor {m.group(1)} woken with {len(rows)} events")
+
+
 def tick(args):
+    with locked():
+        _tick(args)
+
+
+def _tick(args):
     STATE.mkdir(exist_ok=True)
+    supervised = not args.no_supervisor
     workers = load(WORKERS, {})
+    sup = load(SUPERVISOR, {})
     live = sessions()
     if live is None:
         log("claude agents --json failed; skipping this pass")
         return
     all_issues = issues()
-    reap(workers, all_issues, live)
+    reap(workers, all_issues, live, supervised)
     save_workers(workers)
     all_issues = issues()
-    retry_merges(workers, all_issues)
+    retry_merges(workers, all_issues, sup)
     issue("prune", check=False)
     audits(args, live)
-    if STOP.exists():
-        return
+    if supervised:
+        james_feedback(sup)
+        retrospective_due(sup)
+    if not STOP.exists():
+        start_workers(args, workers)
+    if supervised:
+        wake_supervisor(args, sup, live)
+    SUPERVISOR.write_text(json.dumps(sup, indent=1))
+    subprocess.run([sys.executable, "-I", str(MAIN / "tools" / "actions"), "render"], capture_output=True)
+
+
+def start_workers(args, workers):
     all_issues = issues()
     taken = [all_issues[int(k)] for k in workers if int(k) in all_issues]
     for issue_id in candidates(all_issues, workers, args.allow_playback, args.only):
-        if len(workers) >= args.max:
+        if sum(1 for w in workers.values() if not w.get("stalled")) >= args.max:
             break
         if launches_today() >= args.cap:
             log(f"daily cap of {args.cap} launches reached")
@@ -316,7 +505,8 @@ def tick(args):
         except RuntimeError as e:
             log(f"#{issue_id}: {e}")
             continue
-        workers[str(issue_id)] = {"session": session, "tree": tree, "started": time.time()}
+        workers[str(issue_id)] = {"session": session, "tree": tree, "started": time.time(),
+                                  "playback": bool(args.allow_playback and meta.get("needs") == "playback")}
         save_workers(workers)
         with LAUNCHES.open("a") as f:
             f.write(f"{datetime.date.today().isoformat()} {issue_id} {session}\n")
@@ -373,6 +563,65 @@ def cmd_stop(args):
     print("no new workers will start; running ones finish (the loop then exits)")
 
 
+def cmd_resume(args):
+    with locked():
+        workers = load(WORKERS, {})
+        w = workers.get(str(args.id))
+        meta = issues().get(args.id, {})
+        if not w or meta.get("status") != "in-progress":
+            sys.exit(f"#{args.id} has no stopped worker to resume (status {meta.get('status')})")
+        if w.get("resumed", 0) >= MAX_RESUMES:
+            sys.exit(f"#{args.id}'s worker was resumed {MAX_RESUMES} times already; ask James instead")
+        s = (sessions() or {}).get(w["session"], {})
+        if s.get("state") == "working":
+            sys.exit(f"#{args.id}'s worker {w['session']} is still working")
+        if s:
+            subprocess.run([CLAUDE, "stop", w["session"]], capture_output=True)
+        cmd = [CLAUDE, "--bg", "--resume", s.get("sessionId") or w.get("full") or w["session"],
+               "--permission-mode", "bypassPermissions", "-n", f"#{args.id}: {meta['title']}"]
+        cmd.append(f"From the supervisor: {' '.join(args.text)}")
+        env = {**os.environ, "AM_WORKER": "1"}
+        env.pop("AM_SUPERVISOR", None)
+        env.pop("AM_PLAYBACK", None)
+        if w.get("playback"):
+            env["AM_PLAYBACK"] = "1"
+        out = subprocess.run(cmd, cwd=w["tree"], env=env, capture_output=True, text=True)
+        m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
+        if out.returncode or not m:
+            sys.exit(f"could not resume: {' '.join((out.stdout + out.stderr).split())[:400]}")
+        workers[str(args.id)] = {**w, "session": m.group(1), "started": time.time(),
+                                 "resumed": w.get("resumed", 0) + 1}
+        workers[str(args.id)].pop("stalled", None)
+        save_workers(workers)
+    print(f"#{args.id}: resumed worker {m.group(1)}")
+
+
+def cmd_brief(args):
+    BRIEFS.mkdir(parents=True, exist_ok=True)
+    (BRIEFS / f"{args.id}.md").write_text(" ".join(args.text).strip() + "\n")
+    print(f"the next worker on #{args.id} gets this brief")
+
+
+def cmd_commit(args):
+    rel = []
+    for p in args.paths:
+        path = Path(os.path.normpath(Path.cwd() / p))
+        try:
+            r = str(path.relative_to(MAIN))
+        except ValueError:
+            sys.exit(f"{p} is outside the main checkout")
+        if not r.startswith(COMMITTABLE):
+            sys.exit(f"{r}: the supervisor commits only {', '.join(COMMITTABLE)}; file an issue for other changes")
+        rel.append(r)
+    with open(STATE.parent / "am-issues.lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        if git("branch", "--show-current", cwd=MAIN) != "master":
+            sys.exit("the main checkout is not on master")
+        git("add", "-A", "--", *rel, cwd=MAIN)
+        git("commit", "-q", "-m", f"Supervisor: {args.message}", "--", *rel, cwd=MAIN)
+    print(git("log", "-1", "--format=%h %s", cwd=MAIN))
+
+
 def cmd_audit(args):
     STATE.mkdir(exist_ok=True)
     AUDIT_NOW.touch()
@@ -402,6 +651,19 @@ def cmd_status(args):
             print(f"  {status:<8} #{m['id']} {m['title']}")
     nxt = candidates(all_issues, workers, args.allow_playback, args.only)[:5]
     print("next:", " ".join(f"#{i}" for i in nxt) or "nothing ready")
+    sup = load(SUPERVISOR, {})
+    if sup.get("session"):
+        st = live.get(sup["session"], {}).get("state", "gone")
+        print(f"supervisor {sup['session']} {st}, {wakes_today(sup)} wakes today", end="")
+    else:
+        print("no supervisor session yet", end="")
+    try:
+        pending = len(INBOX.read_text().splitlines())
+    except OSError:
+        pending = 0
+    print(f", {pending} events waiting" if pending else "")
+    print("\nfor James (tools/actions):")
+    subprocess.run([sys.executable, "-I", str(MAIN / "tools" / "actions")])
 
 
 def main():
@@ -420,7 +682,22 @@ def main():
         s.add_argument("--audit-lines", type=int, default=1500, help="changed lines since the last audit that call for one")
         s.add_argument("--audit-days", type=float, default=1, help="minimum days between audits")
         s.add_argument("--only", type=int, nargs="+", help="work only on these issues")
+        s.add_argument("--no-supervisor", action="store_true", help="no supervisor session; James gets every event")
+        s.add_argument("--supervisor-model")
+        s.add_argument("--supervisor-cap", type=int, default=40, help="supervisor wakes a day")
         s.set_defaults(fn=fn)
+    r = sub.add_parser("resume", help="send a stopped worker back to work with a message (supervisor)")
+    r.add_argument("id", type=int)
+    r.add_argument("text", nargs="+")
+    r.set_defaults(fn=cmd_resume)
+    b = sub.add_parser("brief", help="a note for the next worker launched on an issue (supervisor)")
+    b.add_argument("id", type=int)
+    b.add_argument("text", nargs="+")
+    b.set_defaults(fn=cmd_brief)
+    c = sub.add_parser("commit", help="commit worker prompt or skill changes on master (supervisor)")
+    c.add_argument("message")
+    c.add_argument("paths", nargs="+")
+    c.set_defaults(fn=cmd_commit)
     args = p.parse_args()
     args.fn(args)
 

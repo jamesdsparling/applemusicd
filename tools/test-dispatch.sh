@@ -5,8 +5,9 @@ tmp=$(mktemp -d)
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 repo="$tmp/repo"
-mkdir -p "$repo/tools" "$tmp/fake"
-cp "$src/issue" "$src/dispatch" "$repo/tools/"
+mkdir -p "$repo/tools/workers" "$tmp/fake"
+cp "$src/issue" "$src/dispatch" "$src/actions" "$repo/tools/"
+cp "$src/workers/worker.md" "$repo/tools/workers/"
 export FAKE_CLAUDE="$tmp/fake" AM_CLAUDE="$tmp/claude" AM_CHECK=true AM_NO_NOTIFY=1
 cat >"$AM_CLAUDE" <<'FAKE'
 #!/usr/bin/env bash
@@ -16,14 +17,19 @@ agents) cat "$cd_state/agents.json" 2>/dev/null || echo '[]' ;;
 stop) echo "$2" >>"$cd_state/stopped"; echo "stopped $2" ;;
 --bg)
   if [ -n "${FAKE_FAIL:-}" ] && [[ "$PWD" == *"$FAKE_FAIL" ]]; then echo "Workspace not trusted."; exit 1; fi
-  n=$(($(cat "$cd_state/n" 2>/dev/null || echo 0) + 1)); echo $n >"$cd_state/n"
-  id=$(printf 'abc%05x' "$n")
-  echo "$id $PWD AM_WORKER=${AM_WORKER:-} AM_PLAYBACK=${AM_PLAYBACK:-} $*" >>"$cd_state/launched"
+  resume=""; prev=""
+  for a in "$@"; do [ "$prev" = --resume ] && resume=$a; prev=$a; done
+  if [ -n "$resume" ]; then id=$resume; else
+    n=$(($(cat "$cd_state/n" 2>/dev/null || echo 0) + 1)); echo $n >"$cd_state/n"
+    id=$(printf 'abc%05x' "$n")
+  fi
+  echo "$id $PWD ${AM_SUPERVISOR:+SUPERVISOR }AM_WORKER=${AM_WORKER:-} AM_PLAYBACK=${AM_PLAYBACK:-} $(echo "$*" | tr '\n' ' ')" >>"$cd_state/launched"
   python3 - "$cd_state/agents.json" "$id" "$PWD" <<'PY'
 import json, sys
 path, sid, cwd = sys.argv[1:]
 try: d = json.load(open(path))
 except OSError: d = [{"pid": 1, "kind": "interactive"}]
+d = [s for s in d if s.get("id") != sid]
 d.append({"id": sid, "cwd": cwd, "kind": "background", "state": "working"})
 json.dump(d, open(path, "w"))
 PY
@@ -48,7 +54,7 @@ git config user.name test
 git config user.email test@example.com
 printf ".claude/worktrees/\n.review/\n" >.gitignore
 issue() { python3 -I tools/issue "$@"; }
-dispatch() { python3 -I tools/dispatch run --once --no-audit "$@" >>"$tmp/dispatch.log" 2>&1; }
+dispatch() { python3 -I tools/dispatch run --once --no-audit --no-supervisor "$@" >>"$tmp/dispatch.log" 2>&1; }
 issue new feature "One" --area gtk/album --priority high >/dev/null
 issue new change "Two" --area gtk/album --priority high --related 1 >/dev/null
 issue new bug "Three" --area daemon/rpc >/dev/null
@@ -127,7 +133,7 @@ setstate "$(session "$x")" done
 dispatch --max 5 --cap 99 --only "$((x + 1))" "$((x + 3))"
 [ -n "$(session "$((x + 1))")" ] || fail "the component is free once its worker stops"
 [ -z "$(session "$((x + 3))")" ] || fail "an issue waits while another in its area is held"
-audit() { python3 -I tools/dispatch run --once --max 0 --cap 99 "$@" >>"$tmp/dispatch.log" 2>&1; }
+audit() { python3 -I tools/dispatch run --once --max 0 --cap 99 --no-supervisor "$@" >>"$tmp/dispatch.log" 2>&1; }
 launches() { grep -c "worktrees/audit " "$FAKE_CLAUDE/launched" || true; }
 audit
 at=.claude/worktrees/audit
@@ -154,5 +160,69 @@ python3 -I tools/dispatch audit >/dev/null
 audit
 [ "$(launches)" = 2 ] || fail "tools/dispatch audit asks for one"
 grep "worktrees/audit " "$FAKE_CLAUDE/launched" | tail -1 | grep -q "changes since the last audit" || fail "later audits cover the diff"
+
+sdispatch() { python3 -I tools/dispatch run --once --no-audit --cap 99 --max 9 "$@" >>"$tmp/dispatch.log" 2>&1; }
+sup() { grep " SUPERVISOR " "$FAKE_CLAUDE/launched" || true; }
+state="$(git rev-parse --git-common-dir)/am-dispatch"
+rm "$state/outcomes.jsonl"
+issue new bug "Supervised" --area sup/a --priority high >/dev/null
+git add -A && git commit -qm supervised
+s1=$(ls issues/*-supervised.md | sed 's|issues/0*||; s|-.*||')
+python3 -I tools/dispatch brief "$s1" "Mind the gap" >/dev/null
+sdispatch --only "$s1"
+w1=$(session "$s1")
+grep "^$w1 " "$FAKE_CLAUDE/launched" | grep -q "issue #$s1 (Supervised).*Lessons from earlier workers.*From the supervisor for this run.*Mind the gap" ||
+  fail "the worker prompt comes from tools/workers/worker.md with the brief appended"
+[ ! -e "$state/briefs/$s1.md" ] || fail "a brief is used once"
+[ -z "$(sup)" ] || fail "no supervisor without events"
+setstate "$w1" done
+sdispatch --only "$s1"
+grep -q '^status: in-progress' issues/*-supervised.md || fail "a stalled worker goes to the supervisor, not to James"
+sup | grep -q "^[^ ]* $repo SUPERVISOR .*stalled: #$s1 Supervised: worker $w1 ended (done)" || fail "the supervisor is woken with the stall"
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))[sys.argv[2]]["stalled"]' "$state/workers.json" "$s1" || fail "the stall is remembered"
+[ ! -e "$state/inbox.jsonl" ] || fail "delivered events leave the inbox"
+python3 -I tools/dispatch resume "$s1" "carry on" >/dev/null || fail "resume"
+grep "^$w1 $repo/.claude/worktrees/issue-$s1 AM_WORKER=1" "$FAKE_CLAUDE/launched" | grep -q -- "--resume $w1 .*From the supervisor: carry on" ||
+  fail "resume continues the worker's own session with the message"
+python3 -c 'import json,sys; assert "stalled" not in json.load(open(sys.argv[1]))[sys.argv[2]]' "$state/workers.json" "$s1" || fail "resumed workers are no longer stalled"
+issue ask "$s1" "Which way?" >/dev/null
+setstate "$w1" done
+sdispatch --only "$s1"
+[ "$(sup | wc -l)" = 1 ] || fail "a working supervisor isn't woken again"
+grep -q "\"kind\": \"finished\", \"text\": \"#$s1 " "$state/inbox.jsonl" || fail "events wait while the supervisor works"
+python3 -I tools/actions | grep -q "\[urgent\] Answer #$s1 Supervised: Which way" || fail "a question from a high issue is urgent for James"
+sid=$(sup | head -1 | cut -d' ' -f1)
+setstate "$sid" done
+sdispatch --only "$s1"
+sup | tail -1 | grep -q -- "--resume $sid .*New events.*finished: #$s1" || fail "the supervisor session is resumed with the next batch"
+AM_SUPERVISOR=1 issue answer "$s1" "Left, as #2 decided" >/dev/null
+git log -1 --format=%s | grep -q "^#$s1: Answer by the supervisor$" || fail "supervisor answers are marked"
+grep -q "^- A (supervisor): Left" issues/*-supervised.md || fail "supervisor answers are marked in the issue"
+issue ask "$s1" "Really?" >/dev/null && issue answer "$s1" "Yes" >/dev/null
+sdispatch --only "$s1" --max 0
+[ "$(grep -c "james: James answered a question on #$s1" "$state/events.log")" = 1 ] ||
+  fail "James's answers are events, the supervisor's are not"
+python3 -I tools/actions add playback:1 "Allow playback" --priority high >/dev/null
+python3 -I tools/actions | grep -q "\[high\] Allow playback" || fail "added actions are listed by priority"
+python3 -I tools/actions note "manual:4" "Needs a phone" --priority urgent --quiet >/dev/null
+python3 -I tools/actions | grep -A1 "\\[urgent\\] #4 " | grep -q "supervisor: Needs a phone" || fail "notes raise and annotate derived actions"
+grep -q "Allow playback" .review/ACTIONS.md || fail "ACTIONS.md is rendered"
+python3 -I tools/actions done playback:1 >/dev/null
+python3 -I tools/actions | grep -q "Allow playback" && fail "done clears an added action"
+python3 -I tools/actions done "manual:4" >/dev/null 2>&1 && fail "derived actions clear with their issue"
+echo "- New lesson" >>tools/workers/worker.md
+python3 -I tools/dispatch commit "Add a lesson" tools/workers/worker.md >/dev/null || fail "commit"
+git log -1 --format=%s | grep -q "^Supervisor: Add a lesson$" || fail "supervisor commits are marked"
+python3 -I tools/dispatch commit "No" tools/issue >/dev/null 2>&1 && fail "the supervisor commits only prompts and skills"
+issue new bug "Stalls" --area sup/b >/dev/null
+git add -A && git commit -qm stalls
+s2=$(ls issues/*-stalls.md | sed 's|issues/0*||; s|-.*||')
+sdispatch --only "$s2"
+setstate "$(session "$s2")" done
+sdispatch --only "$s2"
+AM_STALL_TIMEOUT=0 sdispatch --only "$s2" --max 0
+grep -q '^status: blocked' issues/*-stalls.md && grep -q "supervisor didn't take it over" issues/*-stalls.md ||
+  fail "an unhandled stall goes to James"
+python3 -I tools/dispatch status >/dev/null || fail "status"
 issue check || fail "check"
 echo DISPATCH-TEST-OK

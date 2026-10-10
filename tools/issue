@@ -23,7 +23,10 @@ MAIN = COMMON.parent
 ROOT = MAIN / "issues"
 CLOSED = ROOT / "closed"
 LOCAL = HERE / "issues"
-IN_WORKTREE = HERE != MAIN
+SUPERVISOR = os.environ.get("AM_SUPERVISOR") == "1"
+IN_WORKTREE = HERE != MAIN or SUPERVISOR
+BY = " by the supervisor" if SUPERVISOR else ""
+TAG = " (supervisor)" if SUPERVISOR else ""
 WORKTREES = MAIN / ".claude" / "worktrees"
 REVIEWS = MAIN / ".review"
 CHECK = os.environ.get("AM_CHECK", "tools/check.sh")
@@ -383,12 +386,12 @@ def cmd_ask(args):
 
 
 def cmd_answer(args):
-    with writing(f"#{args.id}: Answer", always=True):
+    with writing(f"#{args.id}: Answer{BY}", always=True):
         guard(args.id)
         meta, body, path = find(args.id)
         if meta["status"] == "blocked":
             meta["status"] = "open"
-        dump(meta, append(body, "Questions", [f"- A: {a}" for a in args.text]), path)
+        dump(meta, append(body, "Questions", [f"- A{TAG}: {a}" for a in args.text]), path)
 
 
 class Conflict(Exception):
@@ -455,7 +458,7 @@ def land(issue_id, tree):
 
 
 def unaddressed(issue_id):
-    rejected = git("log", "-1", "--format=%ct", f"--grep=^#{issue_id}: Changes requested$", "master", cwd=HERE)
+    rejected = git("log", "-1", "--format=%ct", f"--grep=^#{issue_id}: Changes requested( by the supervisor)?$", "-E", "master", cwd=HERE)
     if not rejected:
         return False
     authored = git("log", "--format=%at", "master..HEAD", cwd=HERE).split()
@@ -510,13 +513,13 @@ def cmd_approve(args):
 
 
 def cmd_reject(args):
-    with writing(f"#{args.id}: Changes requested", always=True):
+    with writing(f"#{args.id}: Changes requested{BY}", always=True):
         guard(args.id)
         meta, body, path = find(args.id)
         if meta["status"] not in ("review", "merging", "in-progress"):
             sys.exit(f"#{args.id} is {meta['status']}")
         meta["status"] = "open"
-        dump(meta, append(body, "Review", [f"- Changes requested: {t}" for t in args.text]), path)
+        dump(meta, append(body, "Review", [f"- Changes requested{TAG}: {t}" for t in args.text]), path)
 
 
 def busy(tree):
