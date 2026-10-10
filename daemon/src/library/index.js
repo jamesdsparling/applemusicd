@@ -220,12 +220,13 @@ class MirrorLibrary extends EventEmitter {
   }
 
   async resyncAdded(type, catalogId) {
-    const kinds = ["songs", "albums", "artists"];
+    const first = [type];
+    const rest = ["songs", "albums", "artists"].filter((k) => k !== type);
     for (const wait of ADD_RETRY_MS) {
       await this.wait(wait);
       if (this.pendingInLibrary(catalogId) !== true) return;
       try {
-        if (await this.appeared(type, catalogId)) return void (await this.sync.full(kinds));
+        if (await this.appeared(type, catalogId)) return void (await this.sync.full(first), await this.sync.full(rest));
       } catch (e) {
         this.log("waiting for the added item failed:", e.message);
       }
