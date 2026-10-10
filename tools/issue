@@ -36,7 +36,7 @@ GUI_PATHS = ("crates/gtk/ui/",)
 TYPES = ["bug", "feature", "change", "chore"]
 STATUSES = ["open", "in-progress", "blocked", "review", "merging", "done", "wontfix"]
 PRIORITIES = ["highest", "high", "normal", "low"]
-APPROVALS = ["required", "auto"]
+APPROVALS = ["required", "auto", "waived"]
 AUTOS = ["yes", "no"]
 NEEDS = ["playback"]
 FIELDS = ["id", "title", "type", "status", "area", "priority", "related", "created"]
@@ -355,7 +355,7 @@ def cmd_priority(args):
 
 def cmd_set(args):
     key, _, value = args.field.partition("=")
-    allowed = {"approval": APPROVALS, "auto": AUTOS, "needs": NEEDS + [""]}
+    allowed = {"approval": ["required", "auto"], "auto": AUTOS, "needs": NEEDS + [""]}
     if key not in allowed or value not in allowed[key]:
         sys.exit(f"usage: set <id> {' | '.join(f'{k}={'|'.join(v)}' for k, v in allowed.items())}")
     with writing(f"#{args.ids[0]}: Set {key}={value}" + "".join(f", #{i}" for i in args.ids[1:])):
@@ -364,6 +364,8 @@ def cmd_set(args):
             meta, body, path = find(issue_id)
             if IN_WORKTREE and key == "approval" and meta.get("approval") == "required" and value != "required":
                 sys.exit("workers cannot drop the approval requirement")
+            if key == "approval" and value == "auto" and not IN_WORKTREE:
+                value = "waived"
             meta[key] = value
             dump(meta, body, path)
 
@@ -443,6 +445,8 @@ def changed_files(tree):
 def needs_approval(meta, tree):
     if meta.get("approval") == "required":
         return True
+    if meta.get("approval") == "waived":
+        return False
     return any(f.startswith(GUI_PATHS) or f.endswith(".css") for f in changed_files(tree))
 
 
