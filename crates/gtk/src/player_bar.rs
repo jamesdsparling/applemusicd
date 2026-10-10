@@ -50,6 +50,14 @@ mod imp {
         #[template_child]
         pub library_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub fav_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub compact_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub top_row: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub bottom_row: TemplateChild<gtk::Box>,
+        #[template_child]
         pub end_box: TemplateChild<gtk::Box>,
         #[property(get, set = Self::set_compact)]
         pub compact: Cell<bool>,
@@ -90,7 +98,7 @@ mod imp {
     impl PlayerBar {
         fn set_compact(&self, compact: bool) {
             self.compact.set(compact);
-            self.end_box.set_visible(!compact);
+            self.arrange(compact);
             self.info_box
                 .set_width_request(if compact { 0 } else { 100 });
             self.progress_scale
@@ -103,8 +111,54 @@ mod imp {
     impl PlayerBar {
         fn set_inline_volume(&self, inline: bool) {
             self.inline_volume.set(inline);
-            self.volume_box.set_visible(inline);
-            self.volume_button.set_visible(!inline);
+            self.volume_box.set_visible(inline && !self.compact.get());
+            self.volume_button
+                .set_visible(!inline || self.compact.get());
+        }
+
+        fn arrange(&self, compact: bool) {
+            let buttons: [&gtk::Widget; 5] = [
+                self.favourite_button.upcast_ref(),
+                self.library_button.upcast_ref(),
+                self.volume_button.upcast_ref(),
+                self.shuffle_button.upcast_ref(),
+                self.repeat_button.upcast_ref(),
+            ];
+            let parent_is =
+                |w: &gtk::Widget, p: &gtk::Box| w.parent().as_ref() == Some(p.upcast_ref());
+            let target = |i: usize| -> &gtk::Box {
+                match (compact, i) {
+                    (true, 0..=2) => &self.top_row,
+                    (true, _) => &self.bottom_row,
+                    (false, 0..=1) => &self.fav_box,
+                    (false, _) => &self.end_box,
+                }
+            };
+            for (i, w) in buttons.iter().enumerate() {
+                let to = target(i);
+                if !parent_is(w, to) {
+                    if let Some(p) = w.parent().and_downcast::<gtk::Box>() {
+                        p.remove(*w);
+                    }
+                    to.append(*w);
+                }
+                let size = if compact { 24 } else { -1 };
+                w.set_size_request(size, size);
+            }
+            if !compact {
+                let end = &self.end_box;
+                end.reorder_child_after(&self.shuffle_button.get(), None::<&gtk::Widget>);
+                end.reorder_child_after(
+                    &self.repeat_button.get(),
+                    Some(&self.shuffle_button.get()),
+                );
+            }
+            self.end_box.set_visible(!compact);
+            self.compact_box.set_visible(compact);
+            self.volume_box
+                .set_visible(self.inline_volume.get() && !compact);
+            self.volume_button
+                .set_visible(!self.inline_volume.get() || compact);
         }
     }
 
@@ -318,7 +372,7 @@ impl PlayerBar {
     fn sync_library_button(&self) {
         let imp = self.imp();
         let known = Application::default().player().in_library_known();
-        imp.library_button.set_visible(known && !imp.compact.get());
+        imp.library_button.set_visible(known);
     }
 
     fn is_seeking(&self) -> bool {

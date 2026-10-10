@@ -42,7 +42,7 @@ template $AmPlayerBar: Adw.Bin {
         }
       }
 
-      Gtk.Box {
+      Gtk.Box fav_box {
         spacing: 2;
         valign: center;
 
@@ -226,6 +226,21 @@ template $AmPlayerBar: Adw.Bin {
           step-increment: 5;
           page-increment: 10;
         };
+      }
+    }
+
+    [end]
+    Gtk.Box compact_box {
+      orientation: vertical;
+      valign: center;
+      visible: false;
+
+      Gtk.Box top_row {
+        halign: end;
+      }
+
+      Gtk.Box bottom_row {
+        halign: end;
       }
     }
   };
