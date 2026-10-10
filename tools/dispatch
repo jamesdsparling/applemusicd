@@ -43,8 +43,16 @@ SUPERVISOR = STATE / "supervisor.json"
 LOCK = STATE / "dispatch.lock"
 STALL_TIMEOUT = int(os.environ.get("AM_STALL_TIMEOUT", 3600))
 MAX_RESUMES = 3
-ROTATE_AFTER = 30
+ROTATE_AFTER = 12
 COMMITTABLE = ("tools/workers/", ".claude/skills/")
+USAGE = STATE / "usage.json"
+USAGE_EVERY = 600
+USAGE_MODES = {
+    "stop": "no new workers or audits until the limit resets",
+    "tight": "one worker at a time, highest and high priority issues only, no audits",
+    "normal": "",
+    "spare": "one extra worker, the week's allowance would otherwise go unused",
+}
 SUPERVISOR_START = (
     "You are the applemusicd supervisor, in the main checkout with AM_SUPERVISOR=1. Nobody is watching: never wait for "
     "input. Load the `supervise` skill and follow it to handle these events from the dispatcher:\n{events}"
@@ -401,6 +409,67 @@ def retrospective_due(sup):
                                f"({sum(r['status'] == 'done' for r in fresh)} merged); review how the workflow is doing")
 
 
+def read_usage():
+    cached = load(USAGE, {})
+    if time.time() - cached.get("at", 0) < USAGE_EVERY:
+        return cached
+    cmd = [sys.executable, "-I", str(MAIN / "tools" / "workers" / "usage"), "--json"]
+    if os.environ.get("AM_USAGE_FILE"):
+        cmd += ["--from-file", os.environ["AM_USAGE_FILE"]]
+    out = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        limits = json.loads(out.stdout)
+    except ValueError:
+        log(f"could not read usage: {(out.stdout + out.stderr).strip()[-200:]}")
+        limits = {}
+    cached = {"at": time.time(), "limits": limits, "mode": cached.get("mode", "normal")}
+    USAGE.write_text(json.dumps(cached, indent=1))
+    return cached
+
+
+def usage_mode(limits):
+    session, week = limits.get("session", {}), limits.get("week", {})
+    s_used, w_used = session.get("used", 0), week.get("used", 0)
+    w_gone = week.get("elapsed")
+    if s_used >= 90 or w_used >= 95:
+        return "stop"
+    if s_used >= 75 or (w_gone is not None and w_used > w_gone + 15):
+        return "tight"
+    if w_gone is not None and w_gone >= 85 and w_used < 60 and s_used < 50:
+        return "spare"
+    return "normal"
+
+
+def usage_line(limits):
+    parts = []
+    for kind in ("session", "week"):
+        row = limits.get(kind)
+        if row:
+            gone = f" ({row['elapsed']}% of the window gone)" if row.get("elapsed") is not None else ""
+            parts.append(f"{kind} {row['used']}%{gone}, resets {row.get('resets')}")
+    return "; ".join(parts) or "unknown"
+
+
+def budget(args, supervised):
+    u = read_usage()
+    mode = usage_mode(u.get("limits", {}))
+    if mode != u.get("mode", "normal"):
+        line = usage_line(u["limits"])
+        log(f"usage {mode}: {line}")
+        actions = [sys.executable, "-I", str(MAIN / "tools" / "actions")]
+        if mode in ("stop", "tight"):
+            subprocess.run([*actions, "add", "usage", f"Claude usage is {mode} ({line}): the dispatcher runs "
+                            f"{USAGE_MODES[mode]}. Raise the plan or wait; reviews and answers still help.",
+                            "--priority", "high" if mode == "stop" else "normal"], capture_output=True)
+        else:
+            subprocess.run([*actions, "done", "usage"], capture_output=True)
+        if supervised:
+            event("usage", f"usage is now {mode} ({line}){': ' + USAGE_MODES[mode] if USAGE_MODES[mode] else ''}")
+        u["mode"] = mode
+        USAGE.write_text(json.dumps(u, indent=1))
+    return mode
+
+
 def wakes_today(sup):
     return sup.get("days", {}).get(datetime.date.today().isoformat(), 0)
 
@@ -429,6 +498,8 @@ def wake_supervisor(args, sup, live):
         cmd += ["--resume", sup.get("full") or sup["session"]]
     if args.supervisor_model or args.model:
         cmd += ["--model", args.supervisor_model or args.model]
+    u = load(USAGE, {})
+    events += f"\nClaude usage: {usage_line(u.get('limits', {}))}; dispatcher mode {u.get('mode', 'normal')}."
     cmd.append((SUPERVISOR_START if fresh else SUPERVISOR_WAKE).format(events=events))
     env = {**os.environ, "AM_SUPERVISOR": "1"}
     for k in ("AM_WORKER", "AM_PLAYBACK"):
@@ -444,10 +515,11 @@ def wake_supervisor(args, sup, live):
         sup.pop("session", None)
         sup.pop("full", None)
         return
+    if run and m.group(1) != sup.get("session"):
+        subprocess.run([CLAUDE, "stop", sup["session"]], capture_output=True)
     if m.group(1) != sup.get("session"):
-        sup.update(session=m.group(1), wakes=0)
         sup.pop("full", None)
-    sup["wakes"] = sup.get("wakes", 0) + 1
+    sup.update(session=m.group(1), wakes=1 if fresh else sup.get("wakes", 0) + 1)
     sup.setdefault("days", {})[datetime.date.today().isoformat()] = wakes_today(sup) + 1
     sup["days"] = dict(sorted(sup["days"].items())[-7:])
     sup.pop("capped", None)
@@ -475,6 +547,13 @@ def _tick(args):
     all_issues = issues()
     retry_merges(workers, all_issues, sup)
     issue("prune", check=False)
+    mode = budget(args, supervised)
+    if mode != "normal":
+        args = argparse.Namespace(**vars(args))
+        if mode in ("stop", "tight"):
+            args.no_audit = True
+        args.max = {"stop": 0, "tight": min(args.max, 1), "spare": args.max + 1}[mode]
+        args.priorities = ("highest", "high") if mode == "tight" else None
     audits(args, live)
     if supervised:
         james_feedback(sup)
@@ -491,6 +570,8 @@ def start_workers(args, workers):
     all_issues = issues()
     taken = [all_issues[int(k)] for k in workers if int(k) in all_issues]
     for issue_id in candidates(all_issues, workers, args.allow_playback, args.only):
+        if getattr(args, "priorities", None) and all_issues[issue_id]["priority"] not in args.priorities:
+            continue
         if sum(1 for w in workers.values() if not w.get("stalled")) >= args.max:
             break
         if launches_today() >= args.cap:
@@ -662,6 +743,10 @@ def cmd_status(args):
     except OSError:
         pending = 0
     print(f", {pending} events waiting" if pending else "")
+    u = load(USAGE, {})
+    if u:
+        print(f"usage: {usage_line(u.get('limits', {}))} → {u.get('mode', 'normal')}"
+              f"{' (' + USAGE_MODES[u['mode']] + ')' if USAGE_MODES.get(u.get('mode')) else ''}")
     print("\nfor James (tools/actions):")
     subprocess.run([sys.executable, "-I", str(MAIN / "tools" / "actions")])
 

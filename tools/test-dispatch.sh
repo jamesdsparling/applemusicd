@@ -7,7 +7,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 repo="$tmp/repo"
 mkdir -p "$repo/tools/workers" "$tmp/fake"
 cp "$src/issue" "$src/dispatch" "$src/actions" "$repo/tools/"
-cp "$src/workers/worker.md" "$repo/tools/workers/"
+cp "$src/workers/worker.md" "$src/workers/usage" "$repo/tools/workers/"
 export FAKE_CLAUDE="$tmp/fake" AM_CLAUDE="$tmp/claude" AM_CHECK=true AM_NO_NOTIFY=1
 cat >"$AM_CLAUDE" <<'FAKE'
 #!/usr/bin/env bash
@@ -223,6 +223,37 @@ sdispatch --only "$s2"
 AM_STALL_TIMEOUT=0 sdispatch --only "$s2" --max 0
 grep -q '^status: blocked' issues/*-stalls.md && grep -q "supervisor didn't take it over" issues/*-stalls.md ||
   fail "an unhandled stall goes to James"
-python3 -I tools/dispatch status >/dev/null || fail "status"
+usage() {
+  printf 'Current session: %s%% used · resets 11:59pm (Europe/London)\nCurrent week (all models): %s%% used · resets Dec 31, 5:59pm (Europe/London)\n' "$1" "$2" >"$tmp/usage.txt"
+  [ ! -e "$state/usage.json" ] || python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["at"]=0; json.dump(d, open(sys.argv[1], "w"))' "$state/usage.json"
+}
+python3 - "$FAKE_CLAUDE/agents.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for x in d:
+    if x.get("state") == "working": x["state"] = "done"
+json.dump(d, open(sys.argv[1], "w"))
+PY
+sdispatch --max 0
+export AM_USAGE_FILE="$tmp/usage.txt"
+issue new bug "Usage low" --area usea/x --priority normal >/dev/null
+issue new bug "Usage high" --area useb/x --priority high >/dev/null
+issue new bug "Usage high two" --area usec/x --priority high >/dev/null
+git add -A && git commit -qm usage
+u1=$(ls issues/*-usage-low.md | sed 's|issues/0*||; s|-.*||')
+usage 95 10
+sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
+[ -z "$(session "$u1")$(session "$((u1 + 1))")" ] || fail "no workers start near the session limit"
+python3 -I tools/actions | grep -q "\\[high\\] Claude usage is stop" || fail "James hears the dispatcher stopped for usage"
+grep -q "usage: usage is now stop" "$state/events.log" || fail "the supervisor hears about usage"
+usage 80 10
+sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
+[ -z "$(session "$u1")" ] && [ -n "$(session "$((u1 + 1))")" ] && [ -z "$(session "$((u1 + 2))")" ] ||
+  fail "tight usage runs one worker on high priority issues only"
+usage 10 10
+sdispatch --only "$u1" "$((u1 + 1))" "$((u1 + 2))"
+[ -n "$(session "$u1")" ] && [ -n "$(session "$((u1 + 2))")" ] || fail "normal usage runs everything again"
+python3 -I tools/actions | grep -q "Claude usage" && fail "the usage item clears"
+python3 -I tools/dispatch status | grep -q "^usage: session 10%" || fail "status shows usage"
 issue check || fail "check"
 echo DISPATCH-TEST-OK
