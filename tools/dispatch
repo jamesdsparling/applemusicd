@@ -22,12 +22,20 @@ STATE = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=
 WORKERS = STATE / "workers.json"
 LAUNCHES = STATE / "launches.log"
 STOP = STATE / "STOP"
+AUDIT = STATE / "audit.json"
+AUDIT_NOW = STATE / "AUDIT"
+AUDIT_TREE = MAIN / ".claude" / "worktrees" / "audit"
 CLAUDE = os.environ.get("AM_CLAUDE", "claude")
 PRIORITIES = ["highest", "high", "normal", "low"]
 IN_FLIGHT = ("in-progress", "review", "merging", "blocked")
 PROMPT = (
     "You are an unattended worker on applemusicd issue #{id} ({title}) in this worktree, branch issue/{id}. Nobody is "
     "watching: never wait for input. Load the `issue` skill and follow its 'Unattended workers' section."
+)
+
+AUDIT_PROMPT = (
+    "You are an unattended auditor of applemusicd in this worktree, detached at {head}. Nobody is watching: never wait "
+    "for input. Load the `audit` skill and follow it. Scope: {scope}."
 )
 
 
@@ -181,6 +189,92 @@ def launch(issue_id, meta, args):
     return m.group(1), tree
 
 
+def changed_lines(base):
+    out = subprocess.run(["git", "diff", "--shortstat", f"{base}..master", "--", ".", ":!issues"], cwd=MAIN,
+                         capture_output=True, text=True)
+    if out.returncode:
+        return None
+    return sum(int(n) for n in re.findall(r"(\d+) (?:insertion|deletion)", out.stdout))
+
+
+def audit_due(args, state):
+    if AUDIT_NOW.exists():
+        return True
+    if not state.get("last"):
+        return True
+    age = time.time() - state.get("date", 0)
+    changed = changed_lines(state["last"])
+    return changed is None or age >= args.audit_days * 86400 and changed >= args.audit_lines
+
+
+def reap_audit(state, live):
+    run = state.get("running")
+    if not run:
+        return
+    s = live.get(run["session"])
+    st = s.get("state") if s else "gone"
+    if st == "working":
+        return
+    if s:
+        subprocess.run([CLAUDE, "stop", run["session"]], capture_output=True)
+    subprocess.run(["git", "worktree", "remove", "--force", str(AUDIT_TREE)], cwd=MAIN, capture_output=True)
+    del state["running"]
+    if st in ("done", "blocked"):
+        state.update(last=run["head"], date=time.time())
+        filed = [m for m in issues().values() if m["id"] > run["max_id"]]
+        notify(f"audit of {run['head'][:7]} finished: {len(filed)} issues filed, report in .review/audit/")
+    else:
+        notify(f"audit session {run['session']} ended ({st}); see `claude logs {run['session']}`")
+    AUDIT.write_text(json.dumps(state, indent=1))
+
+
+def launch_audit(state, args):
+    head = git("rev-parse", "master", cwd=MAIN)
+    last = state.get("last")
+    if last and changed_lines(last) is not None:
+        scope = (f"the changes since the last audit ({last[:7]}): `git diff {last[:7]}..{head[:7]}` and the code they "
+                 f"touch or call")
+    else:
+        scope = "the whole codebase (first audit)"
+    subprocess.run(["git", "worktree", "remove", "--force", str(AUDIT_TREE)], cwd=MAIN, capture_output=True)
+    subprocess.run(["git", "worktree", "prune"], cwd=MAIN, capture_output=True)
+    git("worktree", "add", "-q", "--detach", str(AUDIT_TREE), head, cwd=MAIN)
+    setup = MAIN / "tools" / "worktree-setup.sh"
+    if setup.exists():
+        subprocess.run([str(setup), str(AUDIT_TREE)], capture_output=True)
+    cmd = [CLAUDE, "--bg", "--permission-mode", "bypassPermissions", "-n", f"audit {head[:7]}"]
+    if args.model:
+        cmd += ["--model", args.model]
+    if args.effort:
+        cmd += ["--effort", args.effort]
+    cmd.append(AUDIT_PROMPT.format(head=head[:7], scope=scope))
+    out = subprocess.run(cmd, cwd=AUDIT_TREE, env={**os.environ, "AM_WORKER": "1"}, capture_output=True, text=True)
+    m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out.stdout + out.stderr)
+    if out.returncode or not m:
+        why = " ".join((out.stdout + out.stderr).split())[:400]
+        notify(f"could not start an audit: {why}")
+        subprocess.run(["git", "worktree", "remove", "--force", str(AUDIT_TREE)], cwd=MAIN, capture_output=True)
+        state.update(date=time.time())
+        AUDIT.write_text(json.dumps(state, indent=1))
+        return
+    AUDIT_NOW.unlink(missing_ok=True)
+    state["running"] = {"session": m.group(1), "head": head, "max_id": max(issues(), default=0), "started": time.time()}
+    AUDIT.write_text(json.dumps(state, indent=1))
+    with LAUNCHES.open("a") as f:
+        f.write(f"{datetime.date.today().isoformat()} audit {m.group(1)}\n")
+    log(f"audit of {head[:7]} ({scope}): started session {m.group(1)}")
+
+
+def audits(args, live):
+    state = load(AUDIT, {})
+    reap_audit(state, live)
+    if args.no_audit or args.only or STOP.exists() or state.get("running"):
+        return
+    if launches_today() >= args.cap or not audit_due(args, state):
+        return
+    launch_audit(state, args)
+
+
 def tick(args):
     STATE.mkdir(exist_ok=True)
     workers = load(WORKERS, {})
@@ -194,6 +288,7 @@ def tick(args):
     all_issues = issues()
     retry_merges(workers, all_issues)
     issue("prune", check=False)
+    audits(args, live)
     if STOP.exists():
         return
     all_issues = issues()
@@ -234,7 +329,7 @@ def cmd_run(args):
         if args.only and not load(WORKERS, {}) and all(issues().get(i, {}).get("status") in ("done", "wontfix", "review", "blocked") for i in args.only):
             log(f"nothing left to do in {' '.join(f'#{i}' for i in args.only)}")
             return
-        if STOP.exists() and not load(WORKERS, {}):
+        if STOP.exists() and not load(WORKERS, {}) and not load(AUDIT, {}).get("running"):
             log("stopped and no workers left")
             return
         time.sleep(args.interval)
@@ -259,6 +354,12 @@ def cmd_stop(args):
     print("no new workers will start; running ones finish (the loop then exits)")
 
 
+def cmd_audit(args):
+    STATE.mkdir(exist_ok=True)
+    AUDIT_NOW.touch()
+    print("an audit starts on the dispatcher's next pass")
+
+
 def cmd_status(args):
     workers = load(WORKERS, {})
     live = sessions() or {}
@@ -267,6 +368,15 @@ def cmd_status(args):
     for key, w in workers.items():
         s = live.get(w["session"], {})
         print(f"  #{key} {all_issues.get(int(key), {}).get('title', '?')}: session {w['session']} {s.get('state', 'gone')}")
+    audit = load(AUDIT, {})
+    if audit.get("running"):
+        s = live.get(audit["running"]["session"], {})
+        print(f"  audit of {audit['running']['head'][:7]}: session {audit['running']['session']} {s.get('state', 'gone')}")
+    elif audit.get("last"):
+        print(f"  last audit {audit['last'][:7]}, {changed_lines(audit['last'])} lines changed since"
+              f" (next after {args.audit_lines}{', requested' if AUDIT_NOW.exists() else ''})")
+    else:
+        print("  no audit yet; one starts on the next pass")
     waiting = {s: [m for m in all_issues.values() if m["status"] == s] for s in ("review", "blocked", "merging")}
     for status, rows in waiting.items():
         for m in rows:
@@ -278,7 +388,7 @@ def cmd_status(args):
 def main():
     p = argparse.ArgumentParser(prog="dispatch")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("run", cmd_run), ("start", cmd_start), ("stop", cmd_stop), ("status", cmd_status)):
+    for name, fn in (("run", cmd_run), ("start", cmd_start), ("stop", cmd_stop), ("status", cmd_status), ("audit", cmd_audit)):
         s = sub.add_parser(name)
         s.add_argument("--max", type=int, default=1)
         s.add_argument("--cap", type=int, default=8)
@@ -287,6 +397,9 @@ def main():
         s.add_argument("--model")
         s.add_argument("--effort")
         s.add_argument("--once", action="store_true")
+        s.add_argument("--no-audit", action="store_true")
+        s.add_argument("--audit-lines", type=int, default=1500, help="changed lines since the last audit that call for one")
+        s.add_argument("--audit-days", type=float, default=1, help="minimum days between audits")
         s.add_argument("--only", type=int, nargs="+", help="work only on these issues")
         s.set_defaults(fn=fn)
     args = p.parse_args()

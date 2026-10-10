@@ -48,7 +48,7 @@ git config user.name test
 git config user.email test@example.com
 printf ".claude/worktrees/\n.review/\n" >.gitignore
 issue() { python3 -I tools/issue "$@"; }
-dispatch() { python3 -I tools/dispatch run --once "$@" >>"$tmp/dispatch.log" 2>&1; }
+dispatch() { python3 -I tools/dispatch run --once --no-audit "$@" >>"$tmp/dispatch.log" 2>&1; }
 issue new feature "One" --area gtk/album --priority high >/dev/null
 issue new change "Two" --area gtk/album --priority high --related 1 >/dev/null
 issue new bug "Three" --area daemon/rpc >/dev/null
@@ -126,5 +126,28 @@ setstate "$(session "$x")" done
 dispatch --max 5 --cap 99 --only "$((x + 1))" "$((x + 3))"
 [ -n "$(session "$((x + 1))")" ] || fail "the component is free once its worker stops"
 [ -z "$(session "$((x + 3))")" ] || fail "an issue waits while another in its area is held"
+audit() { python3 -I tools/dispatch run --once --max 0 --cap 99 "$@" >>"$tmp/dispatch.log" 2>&1; }
+launches() { grep -c "worktrees/audit " "$FAKE_CLAUDE/launched" || true; }
+audit
+at=.claude/worktrees/audit
+[ "$(launches)" = 1 ] || fail "the first pass starts a full audit"
+grep "worktrees/audit " "$FAKE_CLAUDE/launched" | grep -q "whole codebase" || fail "the first audit covers everything"
+[ -d "$at" ] && [ -z "$(git -C "$at" branch --show-current)" ] || fail "the audit runs in a detached worktree"
+printf 'Leak in rpc.js:3\n\n## Repro / measurement\n\n- grows 1 MB a minute\n' >"$tmp/finding.md"
+(cd "$at" && python3 -I tools/issue new bug "Leak" --area daemon/rpc --priority low --body "$tmp/finding.md" >/dev/null)
+f=$(ls issues/*-leak.md)
+grep -q 'Leak in rpc.js:3' "$f" && grep -q 'grows 1 MB' "$f" && grep -q '^## Notes / attempts' "$f" || fail "an audit files issues with a body on master"
+audit
+[ "$(launches)" = 1 ] || fail "one audit at a time"
+setstate "$(grep "worktrees/audit " "$FAKE_CLAUDE/launched" | tail -1 | cut -d' ' -f1)" done
+audit
+[ ! -d "$at" ] || fail "a finished audit's worktree is removed"
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["last"]' "$(git rev-parse --git-common-dir)/am-dispatch/audit.json" || fail "the audited commit is recorded"
+audit
+[ "$(launches)" = 1 ] || fail "no audit until enough has changed"
+python3 -I tools/dispatch audit >/dev/null
+audit
+[ "$(launches)" = 2 ] || fail "tools/dispatch audit asks for one"
+grep "worktrees/audit " "$FAKE_CLAUDE/launched" | tail -1 | grep -q "changes since the last audit" || fail "later audits cover the diff"
 issue check || fail "check"
 echo DISPATCH-TEST-OK

@@ -216,7 +216,16 @@ def new(args, next_id, touched):
     }
     meta["approval"] = args.approval or default_approval(meta)
     path = ROOT / f"{next_id:04d}-{slug(args.title)}.md"
-    dump(meta, TEMPLATE, path)
+    body = TEMPLATE
+    if getattr(args, "body", None):
+        report = Path(args.body).read_text().strip()
+        if "## Repro / measurement" in report:
+            if not report.startswith("## Report"):
+                report = f"## Report\n\n{report}"
+            body = report + "\n\n## Notes / attempts\n\n## Resolution\n"
+        else:
+            body = TEMPLATE.replace("## Report\n", f"## Report\n\n{report}\n", 1)
+    dump(meta, body, path)
     touched.append(path)
     for other in meta["related"]:
         link(other, next_id)
@@ -545,6 +554,7 @@ def main():
     n.add_argument("--priority", choices=PRIORITIES, default="normal")
     n.add_argument("--related", type=int, nargs="*")
     n.add_argument("--approval", choices=APPROVALS)
+    n.add_argument("--body", help="file with the Report (and optionally Repro / measurement) sections")
     n.set_defaults(fn=cmd_new)
     r = sub.add_parser("relate")
     r.add_argument("ids", type=int, nargs="+")
