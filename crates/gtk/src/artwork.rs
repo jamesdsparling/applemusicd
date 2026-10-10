@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
 use gtk::{gdk, gio, glib};
 use soup::prelude::*;
@@ -10,6 +10,9 @@ const MEMORY_ENTRIES: usize = 400;
 const BUCKETS: [u32; 5] = [64, 128, 256, 512, 1024];
 const MAX_ACTIVE: usize = 6;
 const FAILURE_TTL: Duration = Duration::from_secs(60);
+const DISK_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 3600);
+const DISK_MAX_BYTES: u64 = 64 * 1024 * 1024;
+const PART_MAX_AGE: Duration = Duration::from_secs(3600);
 
 struct Waiter {
     wanted: Box<dyn Fn() -> bool>,
@@ -208,6 +211,56 @@ async fn fetch(url: String) {
     }
 }
 
+pub fn prune_disk_cache() {
+    gio::spawn_blocking(|| {
+        prune(
+            &cache_dir(),
+            SystemTime::now(),
+            DISK_MAX_AGE,
+            DISK_MAX_BYTES,
+        );
+    });
+}
+
+fn prune(dir: &Path, now: SystemTime, max_age: Duration, max_bytes: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut kept = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let used = meta.accessed().map_or(modified, |a| a.max(modified));
+        let age = now.duration_since(used).unwrap_or_default();
+        let limit = if path.extension().is_some_and(|e| e == "part") {
+            PART_MAX_AGE
+        } else {
+            max_age
+        };
+        if age > limit {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            kept.push((used, meta.len(), path));
+        }
+    }
+    let mut total: u64 = kept.iter().map(|k| k.1).sum();
+    kept.sort();
+    for (_, len, path) in kept {
+        if total <= max_bytes {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total -= len;
+        }
+    }
+}
+
 async fn fetch_texture(url: &str) -> Option<gdk::Texture> {
     let path = cache_path(url);
     let cached = {
@@ -260,6 +313,28 @@ mod tests {
         );
         assert_eq!(bucket(1), 64);
         assert_eq!(bucket(4000), 1024);
+    }
+
+    #[test]
+    fn prune_removes_old_stale_part_and_oversize_files() {
+        let dir = std::env::temp_dir().join(format!("amgtk-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["a", "b", "c", "d.part"] {
+            std::fs::write(dir.join(name), [0u8; 10]).unwrap();
+        }
+        let now = SystemTime::now();
+        prune(&dir, now, Duration::from_secs(100), 20);
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 2);
+        prune(
+            &dir,
+            now + Duration::from_secs(4000),
+            Duration::from_secs(100),
+            20,
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

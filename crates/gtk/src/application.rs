@@ -46,6 +46,7 @@ mod imp {
             );
             app.setup_actions();
             app.start_session();
+            glib::idle_add_once(crate::artwork::prune_disk_cache);
         }
 
         fn activate(&self) {
