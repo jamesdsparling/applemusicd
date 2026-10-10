@@ -124,6 +124,16 @@ template $AmWindow: Adw.ApplicationWindow {
                         child: Gtk.Box {
                           spacing: 6;
 
+                          Gtk.Button albums_play_button {
+                            icon-name: "media-playback-start-symbolic";
+                            tooltip-text: _("Play");
+                          }
+
+                          Gtk.Button albums_shuffle_button {
+                            icon-name: "media-playlist-shuffle-symbolic";
+                            tooltip-text: _("Shuffle");
+                          }
+
                           Gtk.ToggleButton {
                             icon-name: "starred-symbolic";
                             tooltip-text: _("Only Favourites");
@@ -210,7 +220,7 @@ template $AmWindow: Adw.ApplicationWindow {
                     Gtk.StackPage {
                       name: "albums";
 
-                      child: $AmLibraryGrid {
+                      child: $AmLibraryGrid albums_grid {
                         recent: false;
                       };
                     }

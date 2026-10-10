@@ -5,7 +5,7 @@ use adw::subclass::prelude::*;
 use applemusicd_client::proto::{Album, LibraryQuery};
 use gtk::glib;
 
-use crate::application::connected;
+use crate::application::{Application, connected};
 use crate::model::Item;
 use crate::paged::{PagedModel, page_items};
 use crate::settings::{library_sort, settings};
@@ -13,6 +13,8 @@ use crate::status_stack::StatusStack;
 use crate::tile::Tile;
 
 const TILE: i32 = 160;
+const PLAY_WINDOW: u32 = 500;
+const SHUFFLE_LIMIT: u32 = 5000;
 
 pub fn album_item(a: &Album) -> Item {
     Item::from_album(a)
@@ -140,6 +142,68 @@ impl LibraryGrid {
         };
         model.watch(self, keys, "albums", Self::reload);
         let _ = imp.model.set(model);
+    }
+
+    fn query(&self) -> LibraryQuery {
+        let s = settings();
+        LibraryQuery {
+            sort: Some(library_sort(&s.string("album-sort"))),
+            favourites_only: s.boolean("album-favourites"),
+            ..Default::default()
+        }
+    }
+
+    pub fn play_all(&self) {
+        self.queue_albums(PLAY_WINDOW, false);
+    }
+
+    pub fn shuffle_all(&self) {
+        self.queue_albums(SHUFFLE_LIMIT, true);
+    }
+
+    fn queue_albums(&self, song_limit: u32, shuffle: bool) {
+        let query = self.query();
+        let app = Application::default();
+        let Some(client) = app.session().client() else {
+            return;
+        };
+        app.spawn(
+            async move {
+                let mut uris = Vec::new();
+                let mut songs = 0;
+                let mut offset = 0;
+                loop {
+                    let page = client
+                        .library_albums(LibraryQuery {
+                            offset: Some(offset),
+                            limit: Some(PLAY_WINDOW),
+                            ..query
+                        })
+                        .await?;
+                    for album in page.items {
+                        songs += album.track_count.unwrap_or(1);
+                        uris.push(album.uri);
+                        if songs >= song_limit {
+                            return Ok(uris);
+                        }
+                    }
+                    match page.next {
+                        Some(next) => offset = next,
+                        None => return Ok(uris),
+                    }
+                }
+            },
+            move |app, uris| {
+                if uris.is_empty() {
+                    return;
+                }
+                if shuffle {
+                    app.shuffle_uris(uris);
+                } else {
+                    app.play_uris(uris, 0);
+                }
+            },
+        );
     }
 
     pub fn reload(&self) {

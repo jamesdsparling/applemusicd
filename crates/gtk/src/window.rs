@@ -72,6 +72,12 @@ mod imp {
         #[template_child]
         pub sections: TemplateChild<gtk::Stack>,
         #[template_child]
+        pub albums_grid: TemplateChild<LibraryGrid>,
+        #[template_child]
+        pub albums_play_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub albums_shuffle_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub songs_view: TemplateChild<SongsView>,
         #[template_child]
         pub songs_play_button: TemplateChild<gtk::Button>,
@@ -257,6 +263,14 @@ impl Window {
                 this.hide_overlay_sidebar();
             }
         });
+
+        let albums = imp.albums_grid.get();
+        imp.albums_play_button.connect_clicked({
+            let albums = albums.clone();
+            move |_| albums.play_all()
+        });
+        imp.albums_shuffle_button
+            .connect_clicked(move |_| albums.shuffle_all());
 
         let songs = imp.songs_view.get();
         imp.songs_play_button.connect_clicked({
