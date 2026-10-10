@@ -72,8 +72,8 @@ pub fn navigation_section(song: &Song, show_album: bool) -> Option<gio::Menu> {
     let album_catalog = !song.album_catalog_id().is_empty();
     let artist_catalog = !song.artist_catalog_id().is_empty();
     for (label, uri, has_catalog) in [
-        ("Open Album in Apple Music", &album, album_catalog),
-        ("Open Artist in Apple Music", &artist, artist_catalog),
+        ("Show Album in Apple Music", &album, album_catalog),
+        ("Show Artist in Apple Music", &artist, artist_catalog),
     ] {
         if let Some(entry) = catalog_item(label, uri, has_catalog) {
             nav.append_item(&entry);
@@ -122,7 +122,7 @@ pub fn album_menu(a: AlbumMenu) -> gio::Menu {
     }
     menu.append_section(None, &state);
     let nav = navigation("", a.artist_uri).unwrap_or_default();
-    if let Some(entry) = catalog_item("Open in Apple Music", a.uri, a.has_catalog) {
+    if let Some(entry) = catalog_item("Show in Apple Music", a.uri, a.has_catalog) {
         nav.append_item(&entry);
     }
     if nav.n_items() > 0 {
@@ -137,7 +137,7 @@ pub fn artist_menu(uri: &str, favourite: bool, go_to: bool, has_catalog: bool) -
     state.append_item(&favourite_item(uri, favourite));
     menu.append_section(None, &state);
     let nav = navigation("", uri).filter(|_| go_to).unwrap_or_default();
-    if let Some(entry) = catalog_item("Open in Apple Music", uri, has_catalog) {
+    if let Some(entry) = catalog_item("Show in Apple Music", uri, has_catalog) {
         nav.append_item(&entry);
     }
     if nav.n_items() > 0 {
@@ -181,7 +181,7 @@ mod tests {
                 vec!["Play"],
                 vec!["Play Next", "Add to Queue"],
                 vec!["Remove from Favourites", "Remove from Library"],
-                vec!["Go to Artist", "Open in Apple Music"],
+                vec!["Go to Artist", "Show in Apple Music"],
             ]
         );
     }
@@ -191,7 +191,7 @@ mod tests {
         let library = artist_menu("am:library-artist:r.1", false, false, true);
         assert_eq!(
             labels(library.upcast_ref()),
-            [vec!["Favourite"], vec!["Open in Apple Music"]]
+            [vec!["Favourite"], vec!["Show in Apple Music"]]
         );
         let catalog = artist_menu("am:artist:1", false, false, true);
         assert_eq!(labels(catalog.upcast_ref()), [vec!["Favourite"]]);
