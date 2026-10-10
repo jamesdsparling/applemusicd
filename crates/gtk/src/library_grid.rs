@@ -14,6 +14,17 @@ use crate::status_stack::StatusStack;
 use crate::tile::Tile;
 
 const TILE: i32 = 160;
+const TILE_CELL: i32 = TILE + 24;
+const GRID_PADDING: i32 = 24;
+const MIN_COLUMNS: i32 = 4;
+const PANE_FRACTION: f64 = 0.5;
+const PANE_MIN: f64 = 420.0;
+const PANE_MAX: f64 = 680.0;
+
+fn is_narrow(width: i32) -> bool {
+    let pane = (width as f64 * PANE_FRACTION).clamp(PANE_MIN, PANE_MAX);
+    (width as f64 - pane) < (MIN_COLUMNS * TILE_CELL + GRID_PADDING) as f64
+}
 const PLAY_WINDOW: u32 = 500;
 const SHUFFLE_LIMIT: u32 = 5000;
 
@@ -62,6 +73,14 @@ mod imp {
     }
 
     impl WidgetImpl for LibraryGrid {
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+            let narrow = is_narrow(width);
+            if narrow != self.narrow.get() {
+                self.obj().set_narrow(narrow);
+            }
+        }
+
         fn map(&self) {
             self.parent_map();
             let obj = self.obj();
@@ -184,9 +203,9 @@ impl LibraryGrid {
             .content(&status.stack)
             .sidebar(&overlay)
             .sidebar_position(gtk::PackType::End)
-            .sidebar_width_fraction(0.5)
-            .min_sidebar_width(420.0)
-            .max_sidebar_width(680.0)
+            .sidebar_width_fraction(PANE_FRACTION)
+            .min_sidebar_width(PANE_MIN)
+            .max_sidebar_width(PANE_MAX)
             .show_sidebar(false)
             .build();
         close.connect_clicked({
@@ -330,5 +349,20 @@ impl LibraryGrid {
                     .await?;
                 Ok(page_items(page, album_item))
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pane_needs_room_for_four_columns() {
+        let grid = MIN_COLUMNS * TILE_CELL + GRID_PADDING;
+        let edge = (grid as f64 + PANE_MAX) as i32;
+        assert!(is_narrow(edge - 1));
+        assert!(!is_narrow(edge));
+        assert!(is_narrow(700));
+        assert!(!is_narrow(2000));
     }
 }

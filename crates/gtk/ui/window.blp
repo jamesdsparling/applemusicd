@@ -23,15 +23,6 @@ template $AmWindow: Adw.ApplicationWindow {
   }
 
   Adw.Breakpoint {
-    condition ("max-width: 1000sp")
-
-    setters {
-      recent_grid.narrow: true;
-      albums_grid.narrow: true;
-    }
-  }
-
-  Adw.Breakpoint {
     condition ("min-width: 1000sp")
 
     setters {
