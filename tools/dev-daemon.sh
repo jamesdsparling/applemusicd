@@ -4,7 +4,7 @@ set -euo pipefail
 am_main_only dev-daemon.sh
 code=$am_root
 if [ -n "${1:-}" ]; then
-  code=$am_root/.claude/worktrees/issue-$1
+  code=$am_root/.worktrees/$1
   [ -d "$code" ] || { echo "no worktree for #$1 ($code)" >&2; exit 1; }
   echo "running #$1's daemon ($(git -C "$code" branch --show-current)) on your state; tools/dev-daemon.sh goes back to master"
 fi

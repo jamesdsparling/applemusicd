@@ -3,5 +3,8 @@ node_modules
 .lab/
 result
 target/
-.claude/worktrees/
 .review/
+/.worktrees/
+/.team/
+/.re/
+__pycache__/
