@@ -236,3 +236,9 @@ pub fn playlist_page(uri: &str) -> adw::NavigationPage {
     view.load(uri.strip_prefix("am:library-playlist:").unwrap_or(uri));
     page
 }
+
+pub fn playlist_view(uri: &str) -> PlaylistView {
+    let view = PlaylistView::default();
+    view.load(uri.strip_prefix("am:library-playlist:").unwrap_or(uri));
+    view
+}

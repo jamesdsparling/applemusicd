@@ -204,3 +204,9 @@ pub fn artist_page(uri: &str) -> adw::NavigationPage {
     view.load(uri);
     page
 }
+
+pub fn artist_view(uri: &str) -> ArtistView {
+    let view = ArtistView::default();
+    view.load(uri);
+    view
+}

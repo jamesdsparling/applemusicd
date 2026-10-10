@@ -10,11 +10,11 @@ use applemusicd_client::proto::uri::{Kind, Uri};
 
 use crate::album_page::AlbumPage;
 use crate::application::Application;
-use crate::artist_page::artist_page;
+use crate::artist_page::{artist_page, artist_view};
 use crate::library_grid::LibraryGrid;
 use crate::library_split::LibrarySplit;
 use crate::player_bar::PlayerBar;
-use crate::playlist_view::playlist_page;
+use crate::playlist_view::{playlist_page, playlist_view};
 use crate::queue_page::QueuePage;
 use crate::search_page::SearchPage;
 use crate::settings::settings;
@@ -246,20 +246,6 @@ fn group_of(row: &gtk::ListBoxRow) -> &'static str {
         .map_or("", |s| s.0)
 }
 
-fn find_header_bar(widget: &gtk::Widget) -> Option<adw::HeaderBar> {
-    if let Some(bar) = widget.downcast_ref::<adw::HeaderBar>() {
-        return Some(bar.clone());
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        if let Some(bar) = find_header_bar(&c) {
-            return Some(bar);
-        }
-        child = c.next_sibling();
-    }
-    None
-}
-
 fn hide_inactive_pages(stack: &gtk::Stack) {
     if stack.is_transition_running() {
         return;
@@ -267,8 +253,18 @@ fn hide_inactive_pages(stack: &gtk::Stack) {
     let visible = stack.visible_child();
     let mut child = stack.first_child();
     while let Some(c) = child {
-        c.set_visible(Some(&c) == visible.as_ref());
         child = c.next_sibling();
+        if Some(&c) == visible.as_ref() {
+            c.set_visible(true);
+        } else if stack
+            .page(&c)
+            .name()
+            .is_some_and(|n| n.starts_with(PIN_PREFIX))
+        {
+            stack.remove(&c);
+        } else {
+            c.set_visible(false);
+        }
     }
 }
 
@@ -477,35 +473,38 @@ impl Window {
 
     fn show_pin(&self, uri: &str) {
         let imp = self.imp();
-        let page = match uri.split(':').nth(1) {
-            Some("library-album") => AlbumPage::new(uri).upcast::<adw::NavigationPage>(),
-            Some("library-artist") => artist_page(uri),
-            Some("library-playlist") => playlist_page(uri),
-            _ => return,
-        };
-        if let Some(header) = find_header_bar(page.upcast_ref()) {
-            let toggle = gtk::ToggleButton::new();
-            toggle.set_icon_name("sidebar-show-symbolic");
-            toggle.set_tooltip_text(Some("Show Sidebar"));
-            imp.split
-                .bind_property("collapsed", &toggle, "visible")
-                .sync_create()
-                .build();
-            imp.split
-                .bind_property("show-sidebar", &toggle, "active")
-                .sync_create()
-                .bidirectional()
-                .build();
-            header.pack_start(&toggle);
+        let name = format!("{PIN_PREFIX}{uri}");
+        let title = self.pin_title(&name);
+        if imp.sections.visible_child_name().as_deref() != Some(name.as_str()) {
+            let view: gtk::Widget = match uri.split(':').nth(1) {
+                Some("library-album") => crate::album_view::AlbumView::new(uri).upcast(),
+                Some("library-artist") => artist_view(uri).upcast(),
+                Some("library-playlist") => playlist_view(uri).upcast(),
+                _ => return,
+            };
+            if let Some(old) = imp.sections.child_by_name(&name) {
+                imp.sections.remove(&old);
+            }
+            imp.sections.add_named(&view, Some(&name));
+            self.show_in_sections(&name);
         }
-        imp.navigation_view.replace(&[page]);
+        imp.content_page.set_title(&title);
+        imp.header_controls.set_visible_child_name("none");
     }
 
-    fn show_section(&self, name: &str) {
+    fn pin_title(&self, name: &str) -> String {
+        let mut row = self.imp().sidebar.first_child();
+        while let Some(r) = row {
+            if r.widget_name() == name {
+                return r.tooltip_text().map(|t| t.to_string()).unwrap_or_default();
+            }
+            row = r.next_sibling();
+        }
+        String::new()
+    }
+
+    fn show_in_sections(&self, name: &str) {
         let imp = self.imp();
-        let Some((_, name, title, _)) = SECTIONS.iter().find(|s| s.1 == name) else {
-            return;
-        };
         let nav = &imp.navigation_view;
         let at_root = nav.navigation_stack().n_items() == 1
             && nav.visible_page().is_some_and(|p| p == *imp.content_page);
@@ -521,13 +520,16 @@ impl Window {
         imp.sections.set_transition_type(transition);
         hide_inactive_pages(&imp.sections);
         if !at_root {
-            if let Some(pin) = nav.visible_page() {
-                nav.replace(&[imp.content_page.get(), pin]);
-                nav.pop();
-            } else {
-                nav.replace(&[imp.content_page.get()]);
-            }
+            nav.replace(&[imp.content_page.get()]);
         }
+    }
+
+    fn show_section(&self, name: &str) {
+        let imp = self.imp();
+        let Some((_, name, title, _)) = SECTIONS.iter().find(|s| s.1 == name) else {
+            return;
+        };
+        self.show_in_sections(name);
         imp.content_page.set_title(title);
         imp.header_controls.set_visible_child_name(match *name {
             "albums" | "recent" | "songs" | "artists" => name,
