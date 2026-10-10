@@ -747,7 +747,7 @@ def cmd_status(args):
     if u:
         print(f"usage: {usage_line(u.get('limits', {}))} → {u.get('mode', 'normal')}"
               f"{' (' + USAGE_MODES[u['mode']] + ')' if USAGE_MODES.get(u.get('mode')) else ''}")
-    print("\nfor James (tools/actions):")
+    print("\nfor James (tools/actions):", flush=True)
     subprocess.run([sys.executable, "-I", str(MAIN / "tools" / "actions")])
 
 
