@@ -220,11 +220,17 @@ mod tests {
         let library = artist_menu("am:library-artist:r.1", false, false, true);
         assert_eq!(
             labels(library.upcast_ref()),
-            [vec!["Favourite"], vec!["Show in Apple Music"]]
+            [
+                vec!["Favourite", "Pin to Sidebar"],
+                vec!["Show in Apple Music"]
+            ]
         );
         let catalog = artist_menu("am:artist:1", false, false, true);
         assert_eq!(labels(catalog.upcast_ref()), [vec!["Favourite"]]);
         let unmatched = artist_menu("am:library-artist:r.1", false, false, false);
-        assert_eq!(labels(unmatched.upcast_ref()), [vec!["Favourite"]]);
+        assert_eq!(
+            labels(unmatched.upcast_ref()),
+            [vec!["Favourite", "Pin to Sidebar"]]
+        );
     }
 }
