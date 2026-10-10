@@ -46,6 +46,7 @@ app.whenReady().then(async () => {
       engine,
       resolver,
       library,
+      mpris: process.env.APPLEMUSICD_MPRIS_NAME ?? "applemusicd",
       onShutdown: () => {
         library.stop();
         db.close();
