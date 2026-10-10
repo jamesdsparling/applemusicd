@@ -509,14 +509,20 @@ impl Window {
         let nav = &imp.navigation_view;
         let at_root = nav.navigation_stack().n_items() == 1
             && nav.visible_page().is_some_and(|p| p == *imp.content_page);
-        if !at_root {
-            nav.replace(&[imp.content_page.get()]);
-        }
         if let Some(page) = imp.sections.child_by_name(name) {
             page.set_visible(true);
         }
+        let transition = imp.sections.transition_type();
+        if !at_root {
+            imp.sections
+                .set_transition_type(gtk::StackTransitionType::None);
+        }
         imp.sections.set_visible_child_name(name);
+        imp.sections.set_transition_type(transition);
         hide_inactive_pages(&imp.sections);
+        if !at_root {
+            nav.replace(&[imp.content_page.get()]);
+        }
         imp.content_page.set_title(title);
         imp.header_controls.set_visible_child_name(match *name {
             "albums" | "recent" | "songs" | "artists" => name,
