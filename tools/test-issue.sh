@@ -92,7 +92,7 @@ grep -q -- "- $fixed" issues/closed/*-fix.md || fail "done should list the rebas
 [ -z "$(git status --porcelain)" ] || fail "finish left the main checkout dirty"
 
 tg=$(issue claim "$g")
-echo gui >"$tg/gui.txt" && git -C "$tg" add gui.txt && git -C "$tg" commit -qm "#$g: Gui"
+echo gui >"$tg/gui.txt" && git -C "$tg" add gui.txt && GIT_AUTHOR_DATE=@1700000000 git -C "$tg" commit -qm "#$g: Gui"
 { at "$tg" finish "$g" 2>&1 || true; } | grep -q "needs James's approval" || fail "gtk feature finish should ask for a review packet"
 mkdir -p ".review/$g" && echo summary >".review/$g/review.md"
 at "$tg" finish "$g" >/dev/null 2>&1 || fail "finish with a review packet"
@@ -105,6 +105,9 @@ grep -q -- '- Changes requested: Bigger art' issues/*-gui.md || fail "reject rec
 at "$tg" show "$g" >/dev/null
 git -C "$tg" rebase -q master
 grep -q 'Bigger art' "$tg"/issues/*-gui.md || fail "the worker sees the feedback after rebasing"
+{ at "$tg" finish "$g" 2>&1 || true; } | grep -q "changes requested after the last commit" || fail "finish must refuse unaddressed feedback"
+grep -q "^status: in-progress" issues/*-gui.md || fail "a refused finish leaves the status alone"
+echo bigger >"$tg/gui.txt" && git -C "$tg" commit -qam "#$g: Bigger art"
 at "$tg" finish "$g" >/dev/null 2>&1 || fail "finish after changes"
 echo blocker >gui.txt
 issue approve "$g" >/dev/null 2>&1 && fail "approve must not overwrite files in the main checkout"

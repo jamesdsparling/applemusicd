@@ -454,12 +454,25 @@ def land(issue_id, tree):
     sys.exit("master kept moving; try again")
 
 
+def unaddressed(issue_id):
+    rejected = git("log", "-1", "--format=%ct", f"--grep=^#{issue_id}: Changes requested$", "master", cwd=HERE)
+    if not rejected:
+        return False
+    authored = git("log", "--format=%at", "master..HEAD", cwd=HERE).split()
+    return not any(int(t) >= int(rejected) for t in authored)
+
+
 def cmd_finish(args):
     branch = f"issue/{args.id}"
     if git("branch", "--show-current", cwd=HERE) != branch:
         sys.exit(f"run finish in the worktree on {branch}")
     if git("status", "--porcelain", "--untracked-files=no", cwd=HERE):
         sys.exit("commit your changes first")
+    if unaddressed(args.id):
+        sys.exit(
+            f"#{args.id} has changes requested after the last commit on {branch}: address the newest "
+            "'Changes requested' under ## Review, or tools/issue ask if you think nothing needs to change"
+        )
     meta, _, _ = find(args.id)
     try:
         if not needs_approval(meta, HERE):
