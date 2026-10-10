@@ -5,8 +5,10 @@ import datetime
 import fcntl
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -533,6 +535,42 @@ def busy(tree):
     return False
 
 
+def tree_pids(tree):
+    mine = {os.getpid(), os.getppid()}
+    pids = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit() or int(proc.name) in mine:
+            continue
+        try:
+            cwd = (proc / "cwd").resolve()
+        except OSError:
+            continue
+        if cwd == tree or tree in cwd.parents:
+            pids.append(int(proc.name))
+    return pids
+
+
+def stop_instance(tree):
+    tools = tree / "tools"
+    if (tree / "daemon/.lab/pid").exists() and (tools / "lab-daemon.sh").exists():
+        subprocess.run([str(tools / "lab-daemon.sh"), "stop"], cwd=tree, capture_output=True)
+    if (tools / "sway/headless.sh").exists():
+        subprocess.run([str(tools / "sway/headless.sh"), "stop"], cwd=tree, capture_output=True)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        pids = tree_pids(tree)
+        if not pids:
+            return
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        for _ in range(20):
+            if not tree_pids(tree):
+                return
+            time.sleep(0.25)
+
+
 def cmd_prune(args):
     merged = set(git("branch", "--format=%(refname:short)", "--merged", "master", cwd=MAIN).split())
     states = {m["id"]: m["status"] for m, _, _ in every()}
@@ -541,6 +579,7 @@ def cmd_prune(args):
         branch = f"issue/{issue_id}"
         if states.get(issue_id) not in ("done", "wontfix") or (branch not in merged and states.get(issue_id) == "done"):
             continue
+        stop_instance(tree)
         if busy(tree):
             print(f"{tree.name}: still in use", file=sys.stderr)
             continue

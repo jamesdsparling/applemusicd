@@ -121,9 +121,12 @@ mkdir -p "$te/crates/gtk/ui" && echo x >"$te/crates/gtk/ui/a.blp" && git -C "$te
 { at "$te" finish "$e" 2>&1 || true; } | grep -q "needs James's approval" || fail "a diff touching ui/ needs approval"
 [ ! -f crates/gtk/ui/a.blp ] || fail "an escalated issue must not merge"
 
+(cd "$td" && exec setsid sleep 300) &
+sleep 0.3
 issue prune >/dev/null 2>&1
 [ ! -d "$td" ] && [ ! -d "$tg" ] || fail "prune removes merged worktrees"
 [ -z "$(git branch --list "issue/$d" "issue/$g")" ] || fail "prune deletes merged branches"
+[ -z "$(ls -l /proc/*/cwd 2>/dev/null | grep -F "$td")" ] || fail "prune stops processes left in a merged worktree"
 [ -d "$te" ] && [ -d "$tree" ] || fail "prune keeps open and unmerged worktrees"
 issue check || fail "check"
 echo ISSUE-TEST-OK
