@@ -65,6 +65,8 @@ mod imp {
         #[template_child]
         pub tab_view: TemplateChild<adw::TabView>,
         #[template_child]
+        pub tab_overview: TemplateChild<adw::TabOverview>,
+        #[template_child]
         pub window_title: TemplateChild<adw::WindowTitle>,
         #[template_child]
         pub back_button: TemplateChild<gtk::Button>,
@@ -170,6 +172,9 @@ mod imp {
             );
             klass.install_action("tab.new", None, |win, _, _| {
                 win.new_tab();
+            });
+            klass.install_action("tab.overview", None, |win, _, _| {
+                win.imp().tab_overview.set_open(true);
             });
             klass.install_action("tab.close", None, |win, _, _| {
                 win.close_current_tab();
@@ -366,6 +371,14 @@ impl Window {
                 if let Some(this) = this.upgrade() {
                     this.sync_tab_actions();
                 }
+            }
+        });
+        imp.tab_overview.connect_create_tab({
+            let this = self.downgrade();
+            move |_| {
+                let this = this.upgrade().expect("window outlives its overview");
+                let tab = this.new_tab();
+                this.imp().tab_view.page(&tab)
             }
         });
         self.sync_tab_actions();

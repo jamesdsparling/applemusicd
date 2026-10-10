@@ -64,194 +64,205 @@ template $AmWindow: Adw.ApplicationWindow {
       Gtk.StackPage {
         name: "connected";
 
-        child: Adw.ToolbarView {
-          content: Adw.OverlaySplitView split {
-            enable-show-gesture: false;
-            enable-hide-gesture: false;
-            min-sidebar-width: 200;
-            max-sidebar-width: 260;
+        child: Adw.TabOverview tab_overview {
+          view: tab_view;
+          enable-new-tab: true;
 
-            sidebar: Adw.ToolbarView {
-              [top]
-              Adw.HeaderBar {
-                title-widget: Adw.WindowTitle {
-                  title: _("Apple Music");
+          child: Adw.ToolbarView {
+            content: Adw.OverlaySplitView split {
+              enable-show-gesture: false;
+              enable-hide-gesture: false;
+              min-sidebar-width: 200;
+              max-sidebar-width: 260;
+
+              sidebar: Adw.ToolbarView {
+                [top]
+                Adw.HeaderBar {
+                  title-widget: Adw.WindowTitle {
+                    title: _("Apple Music");
+                  };
+
+                  [end]
+                  Gtk.MenuButton {
+                    icon-name: "open-menu-symbolic";
+                    tooltip-text: _("Main Menu");
+                    primary: true;
+                    menu-model: primary_menu;
+                  }
+                }
+
+                content: Gtk.Box sidebar_body {
+                  Gtk.ScrolledWindow {
+                    hscrollbar-policy: never;
+                    propagate-natural-height: true;
+
+                    child: Gtk.ListBox sidebar {
+                      styles [
+                        "navigation-sidebar",
+                      ]
+                    };
+                  }
+
+                  Gtk.Button large_art_button {
+                    visible: false;
+                    tooltip-text: _("Hide Large Artwork");
+
+                    styles [
+                      "flat",
+                      "large-art",
+                    ]
+
+                    child: Gtk.AspectFrame {
+                      ratio: 1;
+
+                      child: Gtk.Picture large_art {
+                        content-fit: cover;
+                        can-shrink: true;
+                      };
+                    };
+                  }
                 };
+              };
+
+              content: Adw.ToolbarView {
+                [top]
+                Adw.HeaderBar {
+                  title-widget: Adw.WindowTitle window_title {};
+
+                  [start]
+                  Gtk.ToggleButton {
+                    icon-name: "sidebar-show-symbolic";
+                    tooltip-text: _("Show Sidebar");
+                    visible: bind split.collapsed;
+                    active: bind split.show-sidebar bidirectional;
+                  }
+
+                  [start]
+                  Gtk.Button back_button {
+                    icon-name: "go-previous-symbolic";
+                    tooltip-text: _("Back");
+                    visible: false;
+                  }
 
                 [end]
-                Gtk.MenuButton {
-                  icon-name: "open-menu-symbolic";
-                  tooltip-text: _("Main Menu");
-                  primary: true;
-                  menu-model: primary_menu;
-                }
-              }
-
-              content: Gtk.Box sidebar_body {
-                Gtk.ScrolledWindow {
-                  hscrollbar-policy: never;
-                  propagate-natural-height: true;
-
-                  child: Gtk.ListBox sidebar {
-                    styles [
-                      "navigation-sidebar",
-                    ]
-                  };
+                Adw.TabButton {
+                  view: tab_view;
+                  action-name: "overview.open";
                 }
 
-                Gtk.Button large_art_button {
-                  visible: false;
-                  tooltip-text: _("Hide Large Artwork");
+                [end]
+                Gtk.Stack header_controls {
+                  hhomogeneous: false;
 
-                  styles [
-                    "flat",
-                    "large-art",
-                  ]
+                  Gtk.StackPage {
+                    name: "none";
 
-                  child: Gtk.AspectFrame {
-                    ratio: 1;
+                    child: Adw.Bin {};
+                  }
 
-                    child: Gtk.Picture large_art {
-                      content-fit: cover;
-                      can-shrink: true;
+                  Gtk.StackPage {
+                    name: "albums";
+
+                    child: Gtk.Box {
+                      spacing: 6;
+
+                      Gtk.Button albums_play_button {
+                        icon-name: "media-playback-start-symbolic";
+                        tooltip-text: _("Play");
+                      }
+
+                      Gtk.Button albums_shuffle_button {
+                        icon-name: "media-playlist-shuffle-symbolic";
+                        tooltip-text: _("Shuffle");
+                      }
+
+                      Gtk.ToggleButton {
+                        icon-name: "view-dual-symbolic";
+                        tooltip-text: _("Show Albums Beside the List");
+                        action-name: "win.album-pane";
+                      }
+
+                      Gtk.ToggleButton {
+                        icon-name: "starred-symbolic";
+                        tooltip-text: _("Only Favourites");
+                        action-name: "win.album-favourites";
+                      }
+
+                      Gtk.MenuButton {
+                        icon-name: "view-sort-descending-symbolic";
+                        tooltip-text: _("Sort");
+                        menu-model: album_sort_menu;
+                      }
                     };
-                  };
-                }
-              };
-            };
+                  }
 
-            content: Adw.ToolbarView {
-              [top]
-              Adw.HeaderBar {
-                title-widget: Adw.WindowTitle window_title {};
+                  Gtk.StackPage {
+                    name: "recent";
 
-                [start]
-                Gtk.ToggleButton {
-                  icon-name: "sidebar-show-symbolic";
-                  tooltip-text: _("Show Sidebar");
-                  visible: bind split.collapsed;
-                  active: bind split.show-sidebar bidirectional;
-                }
-
-                [start]
-                Gtk.Button back_button {
-                  icon-name: "go-previous-symbolic";
-                  tooltip-text: _("Back");
-                  visible: false;
-                }
-
-              [end]
-              Gtk.Stack header_controls {
-                hhomogeneous: false;
-
-                Gtk.StackPage {
-                  name: "none";
-
-                  child: Adw.Bin {};
-                }
-
-                Gtk.StackPage {
-                  name: "albums";
-
-                  child: Gtk.Box {
-                    spacing: 6;
-
-                    Gtk.Button albums_play_button {
-                      icon-name: "media-playback-start-symbolic";
-                      tooltip-text: _("Play");
-                    }
-
-                    Gtk.Button albums_shuffle_button {
-                      icon-name: "media-playlist-shuffle-symbolic";
-                      tooltip-text: _("Shuffle");
-                    }
-
-                    Gtk.ToggleButton {
+                    child: Gtk.ToggleButton {
                       icon-name: "view-dual-symbolic";
                       tooltip-text: _("Show Albums Beside the List");
                       action-name: "win.album-pane";
-                    }
+                    };
+                  }
 
-                    Gtk.ToggleButton {
+                  Gtk.StackPage {
+                    name: "artists";
+
+                    child: Gtk.ToggleButton {
                       icon-name: "starred-symbolic";
                       tooltip-text: _("Only Favourites");
-                      action-name: "win.album-favourites";
-                    }
+                      action-name: "win.artist-favourites";
+                    };
+                  }
 
-                    Gtk.MenuButton {
-                      icon-name: "view-sort-descending-symbolic";
-                      tooltip-text: _("Sort");
-                      menu-model: album_sort_menu;
-                    }
-                  };
+                  Gtk.StackPage {
+                    name: "songs";
+
+                    child: Gtk.Box {
+                      spacing: 6;
+
+                      Gtk.Button songs_play_button {
+                        icon-name: "media-playback-start-symbolic";
+                        tooltip-text: _("Play");
+                      }
+
+                      Gtk.Button songs_shuffle_button {
+                        icon-name: "media-playlist-shuffle-symbolic";
+                        tooltip-text: _("Shuffle");
+                      }
+
+                      Gtk.ToggleButton {
+                        icon-name: "starred-symbolic";
+                        tooltip-text: _("Only Favourites");
+                        action-name: "win.song-favourites";
+                      }
+
+                      Gtk.MenuButton {
+                        icon-name: "view-sort-descending-symbolic";
+                        tooltip-text: _("Sort");
+                        menu-model: song_sort_menu;
+                      }
+                    };
+                  }
+                }
                 }
 
-                Gtk.StackPage {
-                  name: "recent";
-
-                  child: Gtk.ToggleButton {
-                    icon-name: "view-dual-symbolic";
-                    tooltip-text: _("Show Albums Beside the List");
-                    action-name: "win.album-pane";
-                  };
+                [top]
+                Adw.TabBar tab_bar {
+                  view: tab_view;
+                  autohide: true;
                 }
 
-                Gtk.StackPage {
-                  name: "artists";
-
-                  child: Gtk.ToggleButton {
-                    icon-name: "starred-symbolic";
-                    tooltip-text: _("Only Favourites");
-                    action-name: "win.artist-favourites";
-                  };
-                }
-
-                Gtk.StackPage {
-                  name: "songs";
-
-                  child: Gtk.Box {
-                    spacing: 6;
-
-                    Gtk.Button songs_play_button {
-                      icon-name: "media-playback-start-symbolic";
-                      tooltip-text: _("Play");
-                    }
-
-                    Gtk.Button songs_shuffle_button {
-                      icon-name: "media-playlist-shuffle-symbolic";
-                      tooltip-text: _("Shuffle");
-                    }
-
-                    Gtk.ToggleButton {
-                      icon-name: "starred-symbolic";
-                      tooltip-text: _("Only Favourites");
-                      action-name: "win.song-favourites";
-                    }
-
-                    Gtk.MenuButton {
-                      icon-name: "view-sort-descending-symbolic";
-                      tooltip-text: _("Sort");
-                      menu-model: song_sort_menu;
-                    }
-                  };
-                }
-              }
-              }
-
-              [top]
-              Adw.TabBar tab_bar {
-                view: tab_view;
-                autohide: true;
-              }
-
-              content: Adw.TabView tab_view {
-                shortcuts: control_tab | control_shift_tab | control_page_up | control_page_down | control_home | control_end;
+                content: Adw.TabView tab_view {
+                  shortcuts: control_tab | control_shift_tab | control_page_up | control_page_down | control_home | control_end;
+                };
               };
             };
-          };
 
-          [bottom]
-          $AmPlayerBar player_bar {}
+            [bottom]
+            $AmPlayerBar player_bar {}
+          };
         };
       }
     };
