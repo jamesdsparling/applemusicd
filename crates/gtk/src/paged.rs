@@ -33,6 +33,7 @@ mod imp {
         pub items: RefCell<Vec<Option<glib::Object>>>,
         pub placeholders: RefCell<HashMap<u32, glib::Object>>,
         pub fresh: RefCell<HashSet<u32>>,
+        pub requested: RefCell<HashSet<u32>>,
         pub generation: Rc<Cell<u64>>,
         pub stale: Cell<bool>,
         pub item_type: Cell<glib::Type>,
@@ -47,6 +48,7 @@ mod imp {
                 items: RefCell::default(),
                 placeholders: RefCell::default(),
                 fresh: RefCell::default(),
+                requested: RefCell::default(),
                 generation: Rc::default(),
                 stale: Cell::new(false),
                 item_type: Cell::new(glib::Object::static_type()),
@@ -203,7 +205,10 @@ impl PagedModel {
         let imp = self.imp();
         imp.generation.set(imp.generation.get() + 1);
         imp.stale.set(false);
-        imp.fresh.borrow_mut().clear();
+        {
+            let mut fresh = imp.fresh.borrow_mut();
+            imp.requested.borrow_mut().extend(fresh.drain());
+        }
         if imp.items.borrow().is_empty() {
             self.status(Status::Loading);
         }
@@ -274,6 +279,12 @@ impl PagedModel {
                 self.ensure_page(p);
             }
         }
+        let pending: Vec<u32> = imp.requested.borrow_mut().drain().collect();
+        for p in pending {
+            if p != page && p < total.div_ceil(PAGE) {
+                self.ensure_page(p);
+            }
+        }
         let start = page * PAGE;
         let count = (items.len() as u32).min(total.saturating_sub(start));
         {
@@ -304,7 +315,7 @@ impl Default for PagedModel {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     use super::*;
@@ -378,16 +389,6 @@ mod tests {
             assert_eq!(titles(&model, 3..4), ["a3"]);
             run_until_idle();
             assert_eq!(titles(&model, 3..4), ["b3"]);
-            assert_eq!(
-                model
-                    .item_at(PAGE + 5)
-                    .and_downcast::<Item>()
-                    .unwrap()
-                    .title(),
-                "a205"
-            );
-            assert_eq!(titles(&model, PAGE + 5..PAGE + 6), ["a205"]);
-            run_until_idle();
             assert_eq!(titles(&model, PAGE + 5..PAGE + 6), ["b205"]);
             assert!(
                 changes
@@ -395,6 +396,49 @@ mod tests {
                     .iter()
                     .all(|(_, removed, added)| removed == added)
             );
+        });
+    }
+
+    #[test]
+    fn reload_refetches_pages_that_were_in_flight() {
+        with_context(|| {
+            let model = PagedModel::default();
+            let gate = Rc::new(Cell::new(false));
+            let released = Rc::new(Cell::new(false));
+            let holds = Rc::new(Cell::new(0));
+            let base = library(450, "a");
+            let (g, r, h) = (gate.clone(), released.clone(), holds.clone());
+            model.set_fetch(move |offset, limit| {
+                let hold = g.get() && offset > 0;
+                if hold {
+                    h.set(h.get() + 1);
+                }
+                let r = r.clone();
+                let fut = base(offset, limit);
+                async move {
+                    if hold {
+                        std::future::poll_fn(|cx| {
+                            if r.get() {
+                                std::task::Poll::Ready(())
+                            } else {
+                                cx.waker().wake_by_ref();
+                                std::task::Poll::Pending
+                            }
+                        })
+                        .await;
+                    }
+                    fut.await
+                }
+            });
+            run_until_idle();
+            gate.set(true);
+            let _ = model.item(PAGE + 5);
+            assert_eq!(holds.get(), 1);
+            model.reload();
+            gate.set(false);
+            released.set(true);
+            run_until_idle();
+            assert!(model.item_at(PAGE + 5).is_some());
         });
     }
 
