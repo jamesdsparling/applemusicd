@@ -490,6 +490,24 @@ def unaddressed(issue_id):
     return not any(int(t) >= int(rejected) for t in authored)
 
 
+def newest_request(body):
+    found = re.findall(r"^- Changes requested(?: \(supervisor\))?: (.+)$", body, re.M)
+    return found[-1] if found else None
+
+
+def squash(text):
+    return " ".join(re.sub(r"[^\w\s]", " ", text).lower().split())
+
+
+def unquoted(issue_id, packet):
+    _, body, _ = find(issue_id)
+    request = newest_request(body)
+    if request is None:
+        return None
+    quote = " ".join(squash(request).split()[:8])
+    return None if quote in squash(packet.read_text()) else request
+
+
 def cmd_finish(args):
     branch = f"issue/{args.id}"
     if git("branch", "--show-current", cwd=HERE) != branch:
@@ -513,6 +531,12 @@ def cmd_finish(args):
     packet = REVIEWS / str(args.id) / "review.md"
     if not packet.exists():
         sys.exit(f"#{args.id} needs James's approval: write {packet} (summary, before/after screenshots beside it) first")
+    missing = unquoted(args.id, packet)
+    if missing:
+        sys.exit(
+            f"#{args.id}: the review packet must quote the newest 'Changes requested' and say how it was handled; "
+            f"it never mentions: {missing[:120]}"
+        )
     with writing(f"#{args.id}: Ready for review"):
         guard(args.id)
         set_status(args.id, "review", quiet=True, approval="required")

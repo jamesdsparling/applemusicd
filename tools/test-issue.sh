@@ -117,6 +117,8 @@ grep -q 'Bigger art' "$tg"/issues/*-gui.md || fail "the worker sees the feedback
 { at "$tg" finish "$g" 2>&1 || true; } | grep -q "changes requested after the last commit" || fail "finish must refuse unaddressed feedback"
 grep -q "^status: in-progress" issues/*-gui.md || fail "a refused finish leaves the status alone"
 echo bigger >"$tg/gui.txt" && git -C "$tg" commit -qam "#$g: Bigger art"
+{ at "$tg" finish "$g" 2>&1 || true; } | grep -q "must quote the newest" || fail "finish must refuse a packet that ignores the newest request"
+echo "Addressed: Bigger art -> done" >>".review/$g/review.md"
 at "$tg" finish "$g" >/dev/null 2>&1 || fail "finish after changes"
 echo blocker >gui.txt
 issue approve "$g" >/dev/null 2>&1 && fail "approve must not overwrite files in the main checkout"

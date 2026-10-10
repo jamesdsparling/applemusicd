@@ -10,7 +10,8 @@ and why.
 - Every `Changes requested` entry under `## Review` and every answer under `## Questions` is a checklist: address each
   point (not only the newest or easiest one), and in the review packet's Summary list each point with how it was
   handled. A worker on #2 fixed the icons but skipped "act like a tab", and the issue came back. A later #2 worker only rebased and resubmitted, ignoring James's newest request
-  (animation): before `finish`, re-read the newest `Changes requested` and confirm a code change answers it.
+  (animation): before `finish`, re-read the newest `Changes requested` and confirm a code change answers it. `finish` refuses a packet that does not quote the newest
+  `Changes requested` (its first words), so put it in the Summary as a quote with how it was handled.
 - Stay inside the issue's scope. Don't remove, move or restyle existing UI the issue doesn't mention; if the change
   seems to call for it, ask. A worker on #8 removed the artist page's header button and it had to be restored.
 - An answer from James is a design decision: follow it literally, and don't reintroduce an option he declined.
