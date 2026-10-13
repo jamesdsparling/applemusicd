@@ -88,6 +88,7 @@ listview.song-list.headed > row:first-child:active {
   box-shadow: none;
   border-radius: 0;
   border-bottom: none;
+  padding: 0;
 }
 
 listview.song-list.headed > row:nth-child(2) {
