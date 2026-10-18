@@ -177,7 +177,11 @@ impl Application {
                 app.play_uris(uris, 0);
             }
         });
-        for action in [&in_library, &play] {
+        let playlist_play =
+            self.playlist_action("playlist-play", |app, uris| app.play_uris(uris, 0));
+        let playlist_shuffle =
+            self.playlist_action("playlist-shuffle", |app, uris| app.shuffle_uris(uris));
+        for action in [&in_library, &play, &playlist_play, &playlist_shuffle] {
             player
                 .bind_property("connected", action, "enabled")
                 .sync_create()
@@ -238,13 +242,18 @@ impl Application {
                     app.add_songs(uris, at);
                 }
             });
+            let playlist = self.playlist_action(&format!("playlist-{name}"), move |app, uris| {
+                app.add_songs(uris, at)
+            });
             let sync = {
-                let action = action.clone();
+                let actions = [action.clone(), playlist.clone()];
                 let player = player.clone();
                 let queue = queue.clone();
                 move || {
                     let upcoming = at == InsertAt::NEXT || queue.has_upcoming();
-                    action.set_enabled(player.connected() && upcoming);
+                    for action in &actions {
+                        action.set_enabled(player.connected() && upcoming);
+                    }
                 }
             };
             sync();
@@ -252,6 +261,7 @@ impl Application {
             queue.connect_has_upcoming_notify(move |_| s());
             player.connect_connected_notify(move |_| sync());
             self.add_action(&action);
+            self.add_action(&playlist);
         }
 
         let queue = self.queue();
@@ -270,5 +280,31 @@ impl Application {
     fn change_volume(&self, delta: i32) {
         let v = (self.player().volume() as i32 + delta).clamp(0, 100) as u8;
         self.player_command(move |c| async move { c.set_volume(v).await });
+    }
+
+    fn playlist_action(
+        &self,
+        name: &str,
+        run: impl Fn(&Application, Vec<String>) + Clone + 'static,
+    ) -> gio::SimpleAction {
+        let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+        let app = self.downgrade();
+        action.connect_activate(move |_, param| {
+            if let (Some(app), Some(id)) = (app.upgrade(), param.and_then(String::from_variant))
+                && let Some(c) = app.session().client()
+            {
+                let run = run.clone();
+                app.spawn(
+                    async move { c.library_playlist(id).await },
+                    move |app, detail| {
+                        let uris: Vec<String> = detail.tracks.into_iter().map(|s| s.uri).collect();
+                        if !uris.is_empty() {
+                            run(app, uris);
+                        }
+                    },
+                );
+            }
+        });
+        action
     }
 }
