@@ -241,6 +241,12 @@ impl LibraryGrid {
     }
 
     fn query(&self) -> LibraryQuery {
+        if self.recent() {
+            return LibraryQuery {
+                sort: Some(applemusicd_client::proto::LibrarySort::AddedNewest),
+                ..Default::default()
+            };
+        }
         let s = settings();
         LibraryQuery {
             sort: Some(library_sort(&s.string("album-sort"))),
@@ -363,19 +369,7 @@ impl LibraryGrid {
 
     pub fn reload(&self) {
         let imp = self.imp();
-        let query = if self.recent() {
-            LibraryQuery {
-                sort: Some(applemusicd_client::proto::LibrarySort::AddedNewest),
-                ..Default::default()
-            }
-        } else {
-            let s = settings();
-            LibraryQuery {
-                sort: Some(library_sort(&s.string("album-sort"))),
-                favourites_only: s.boolean("album-favourites"),
-                ..Default::default()
-            }
-        };
+        let query = self.query();
         imp.model
             .get()
             .unwrap()
