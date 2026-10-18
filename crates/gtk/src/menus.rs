@@ -72,6 +72,30 @@ pub fn pin_menu(uri: &str) -> gio::Menu {
     menu
 }
 
+pub fn playlist_menu(uri: &str, id: &str) -> gio::Menu {
+    let target = id.to_variant();
+    let menu = gio::Menu::new();
+    let play = gio::Menu::new();
+    play.append_item(&item("Play", "app.playlist-play", &target));
+    play.append_item(&item("Shuffle", "app.playlist-shuffle", &target));
+    menu.append_section(None, &play);
+    let enqueue = gio::Menu::new();
+    enqueue.append_item(&item("Play Next", "app.playlist-play-next", &target));
+    let add = item("Add to Queue", "app.playlist-add-to-queue", &target);
+    add.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    enqueue.append_item(&add);
+    menu.append_section(None, &enqueue);
+    if let Some(pin) = pin_item(uri) {
+        let state = gio::Menu::new();
+        state.append_item(&pin);
+        menu.append_section(None, &state);
+    }
+    let nav = gio::Menu::new();
+    nav.append_item(&new_tab_item("Open in New Tab", uri));
+    menu.append_section(None, &nav);
+    menu
+}
+
 fn new_tab_item(label: &str, uri: &str) -> gio::MenuItem {
     item(label, "nav.new-tab", &uri.to_variant())
 }
@@ -234,6 +258,27 @@ mod tests {
                 ],
                 vec!["Open in New Tab", "Go to Artist", "Show in Apple Music"],
             ]
+        );
+    }
+
+    #[test]
+    fn playlist_menus_offer_play_queue_pin_and_navigation() {
+        let menu = playlist_menu("am:library-playlist:p.1", "p.1");
+        assert_eq!(
+            labels(menu.upcast_ref()),
+            [
+                vec!["Play", "Shuffle"],
+                vec!["Play Next", "Add to Queue"],
+                vec!["Pin to Sidebar"],
+                vec!["Open in New Tab"],
+            ]
+        );
+        let section = menu.item_link(0, "section").unwrap();
+        assert_eq!(
+            section
+                .item_attribute_value(1, "target", None)
+                .and_then(|v| v.get::<String>()),
+            Some("p.1".to_string())
         );
     }
 

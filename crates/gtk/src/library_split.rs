@@ -157,7 +157,7 @@ impl LibrarySplit {
                         false,
                         !data.catalog_id().is_empty(),
                     ),
-                    Kind::Playlists => menus::pin_menu(&data.uri()),
+                    Kind::Playlists => menus::playlist_menu(&data.uri(), &data.id()),
                 })
             }));
         });
