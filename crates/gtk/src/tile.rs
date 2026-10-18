@@ -107,12 +107,20 @@ impl Tile {
         tile
     }
 
-    pub fn follow_favourite(&self, expression: &gtk::Expression) {
-        expression.bind(&self.imp().star, "visible", None::<&glib::Object>);
+    pub fn follow_favourite(&self, item: &impl AsRef<gtk::Expression>) {
+        item.as_ref().chain_property::<Item>("favourite").bind(
+            &self.imp().star,
+            "visible",
+            None::<&glib::Object>,
+        );
     }
 
     pub fn set_menu(&self, menu: Option<MenuFn>) {
         self.imp().menu.replace(menu);
+    }
+
+    pub fn set_album_menu(&self, item: Item) {
+        self.set_menu(Some(menu_fn(move || item.album_menu())));
     }
 
     pub fn menu(&self) -> Option<gtk::gio::MenuModel> {
@@ -130,6 +138,12 @@ impl Tile {
     }
 }
 
+fn link(tile: &Tile, item: &Item, action: &'static str) {
+    tile.follow_favourite(&gtk::ConstantExpression::new(item));
+    crate::context::on_click(tile, action, item.uri());
+    crate::context::on_middle_click(tile, item.uri());
+}
+
 pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
     let tile = Tile::new(
         ALBUM_TILE,
@@ -139,10 +153,8 @@ pub fn album_tile(album: &Album, subtitle: &str) -> Tile {
         album.artwork_url.as_deref(),
     );
     let item = Item::from_album(album);
-    tile.follow_favourite(&gtk::ConstantExpression::new(&item).chain_property::<Item>("favourite"));
-    tile.set_menu(Some(menu_fn(move || item.album_menu())));
-    crate::context::on_click(&tile, "nav.show-album", (album.uri).to_string());
-    crate::context::on_middle_click(&tile, album.uri.to_string());
+    link(&tile, &item, "nav.show-album");
+    tile.set_album_menu(item);
     tile
 }
 
@@ -155,7 +167,7 @@ pub fn artist_tile(artist: &Artist) -> Tile {
         artist.artwork_url.as_deref(),
     );
     let item = Item::from_artist(artist);
-    tile.follow_favourite(&gtk::ConstantExpression::new(&item).chain_property::<Item>("favourite"));
+    link(&tile, &item, "nav.show-artist");
     tile.set_menu(Some(menu_fn(move || {
         crate::menus::artist_menu(
             &item.uri(),
@@ -164,7 +176,5 @@ pub fn artist_tile(artist: &Artist) -> Tile {
             !item.catalog_id().is_empty(),
         )
     })));
-    crate::context::on_click(&tile, "nav.show-artist", (artist.uri).to_string());
-    crate::context::on_middle_click(&tile, artist.uri.to_string());
     tile
 }

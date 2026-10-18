@@ -96,11 +96,7 @@ impl LibraryGrid {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let tile = Tile::empty(TILE, false);
             tile.set_can_target(false);
-            tile.follow_favourite(
-                &item
-                    .property_expression("item")
-                    .chain_property::<Item>("favourite"),
-            );
+            tile.follow_favourite(&item.property_expression("item"));
             item.set_child(Some(&tile));
         });
         factory.connect_bind(|_, item| {
@@ -112,10 +108,7 @@ impl LibraryGrid {
                 &album.subtitle(),
                 Some(&album.artwork_url()),
             );
-            let menu_album = album.clone();
-            tile.set_menu(Some(crate::context::menu_fn(move || {
-                menu_album.album_menu()
-            })));
+            tile.set_album_menu(album);
         });
         let grid = gtk::GridView::new(
             Some(gtk::NoSelection::new(Some(model.clone()))),
