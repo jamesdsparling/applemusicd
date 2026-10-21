@@ -3,17 +3,42 @@ const { sleep } = require("../core/util");
 
 const AMP = "https://amp-api.music.apple.com";
 const RETRIES = 3;
+const BACKOFF_MS = 1000;
+const MAX_WAIT_MS = 30_000;
 const RETRYABLE = (status) => status === 429 || status >= 500;
 
-const statusError = (message, status) => Object.assign(new Error(message), { status });
+const statusError = (message, status, retryAfter = null) => Object.assign(new Error(message), { status, retryAfter });
+
+function retryAfterMs(res, now = Date.now()) {
+  const value = res.headers?.get?.("retry-after");
+  if (value == null || value === "") return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+function backoff(attempt, hint, random = Math.random) {
+  if (hint != null) return hint;
+  const cap = BACKOFF_MS * 2 ** attempt;
+  return Math.round(cap / 2 + (random() * cap) / 2);
+}
+
+function retryDelay(res, attempt, { now = Date.now, random = Math.random } = {}) {
+  if (!RETRYABLE(res.status) || attempt >= RETRIES) return null;
+  const wait = backoff(attempt, retryAfterMs(res, now()), random);
+  return wait <= MAX_WAIT_MS ? wait : null;
+}
 
 class AmpClient {
-  constructor({ tokens, userToken, fetch = globalThis.fetch, log = () => {}, delay = sleep }) {
+  constructor({ tokens, userToken, fetch = globalThis.fetch, log = () => {}, delay = sleep, now = Date.now, random = Math.random }) {
     this.tokens = tokens;
     this.userToken = userToken;
     this.fetch = fetch;
     this.log = log;
     this.delay = delay;
+    this.now = now;
+    this.random = random;
   }
 
   async request(method, path, query = {}) {
@@ -40,12 +65,15 @@ class AmpClient {
         await this.tokens.refresh();
         continue;
       }
-      if (RETRYABLE(res.status) && attempt < RETRIES) {
-        await this.delay(1000 * (attempt + 1));
+      const wait = retryDelay(res, attempt, this);
+      if (wait != null) {
+        if (res.status === 429) this.log(`library request rate limited, retrying in ${wait} ms`);
+        await this.delay(wait);
         continue;
       }
       const text = await res.text();
-      if (!res.ok) throw statusError(`HTTP ${res.status}: ${text.slice(0, 200)}`, res.status);
+      if (!res.ok)
+        throw statusError(`HTTP ${res.status}: ${text.slice(0, 200)}`, res.status, res.status === 429 ? retryAfterMs(res, this.now()) : null);
       return text ? JSON.parse(text) : null;
     }
   }
@@ -55,4 +83,4 @@ class AmpClient {
   }
 }
 
-module.exports = { AmpClient };
+module.exports = { AmpClient, retryDelay, retryAfterMs };

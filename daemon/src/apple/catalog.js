@@ -1,4 +1,5 @@
 const { appleHeaders } = require("./headers");
+const { retryDelay } = require("./client");
 const { uriOf } = require("../core/uri");
 const shapes = require("../core/shapes");
 const { rel, songFields, albumAttributes } = require("./library-map");
@@ -13,8 +14,6 @@ const ARTIST_ALBUMS_MAX = 1000;
 const TOP_SONGS_PAGE = 100;
 const SONG_CACHE = 5000;
 const ALBUM_CACHE = 300;
-const RETRIES = 3;
-const RETRYABLE = (status) => status === 429 || status >= 500;
 
 const firstId = (resource, name) => rel(resource, name)?.id ?? null;
 
@@ -58,9 +57,11 @@ function artistInfo(artist) {
 const playable = (song) => song.type === "songs" && song.attributes?.playParams != null;
 
 class CatalogResolver {
-  constructor({ tokens, storefront, fetch = globalThis.fetch, log = () => {}, delay = sleep }) {
+  constructor({ tokens, storefront, fetch = globalThis.fetch, log = () => {}, delay = sleep, now = Date.now, random = Math.random }) {
     this.tokens = tokens;
     this.delay = delay;
+    this.now = now;
+    this.random = random;
     this.albumFetches = new Map();
     this.storefront = storefront;
     this.fetch = fetch;
@@ -90,8 +91,10 @@ class CatalogResolver {
         continue;
       }
       if (res.status === 404) return null;
-      if (RETRYABLE(res.status) && attempt < RETRIES) {
-        await this.delay(1000 * (attempt + 1));
+      const wait = retryDelay(res, attempt, this);
+      if (wait != null) {
+        if (res.status === 429) this.log(`catalog request rate limited, retrying in ${wait} ms`);
+        await this.delay(wait);
         continue;
       }
       if (!res.ok) throw new RpcError(codes.upstream, `Apple Music API returned ${res.status}`);
