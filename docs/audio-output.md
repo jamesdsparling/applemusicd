@@ -140,9 +140,9 @@ fallback either way.
 ### Trade-offs
 
 For the stream volume: no idle stream at 0, the worklet always sees full scale, the desktop mixer and our slider
-show the same thing, and it is what Spotify does. Against: a Pulse client in JS or extra runtime tools, a second path
+show the same thing, and Spotify's Linux client is said to work this way (not checked here). Against: a Pulse client in JS or extra runtime tools, a second path
 for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every new stream.
-mpv defaults to its own soft volume (`ao-volume` is opt-in) and Cider only sets `am.volume`, with an optional curve
+mpv defaults to its own soft volume (`ao-volume` is opt-in; from its manual, not tested). Cider only sets `am.volume`, with an optional curve
 (`vol^1.661`, `audio.exponentialVolume`).
 
 ### Recommendation
