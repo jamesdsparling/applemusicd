@@ -94,7 +94,7 @@ fn queue_and_transport() {
     }
     assert!(
         lib.starts_with("library idle, synced 20")
-            && lib.contains("90 songs, 30 albums, 6 artists, 2 playlists"),
+            && lib.contains("90 songs, 30 albums, 7 artists, 2 playlists"),
         "{lib}"
     );
     ok(s, &["clear"]);

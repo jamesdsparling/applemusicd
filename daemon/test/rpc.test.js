@@ -333,7 +333,7 @@ test("library methods serve the synced copy with sort, filter and search", async
   const note = changed();
   assert.deepEqual(note.params.kinds, ["songs", "albums", "artists", "playlists"]);
   const status = await c.call("library.status");
-  assert.deepEqual(status.counts, { songs: 90, albums: 30, artists: 6, playlists: 2 });
+  assert.deepEqual(status.counts, { songs: 90, albums: 30, artists: 7, playlists: 2 });
   assert.equal(status.state, "idle");
   const first = await c.call("library.albums", { limit: 20 });
   assert.equal(first.items.length, 20);
@@ -348,7 +348,7 @@ test("library methods serve the synced copy with sort, filter and search", async
   const byArtist = await c.call("library.songs", { sort: "artist", limit: 3 });
   assert.deepEqual(byArtist.items.map((s) => s.artist), ["ABBA", "ABBA", "ABBA"]);
   const artists = await c.call("library.artists", {});
-  assert.deepEqual(artists.items.map((a) => a.name), ["ABBA", "The Beatles", "Daft Punk", "Ólafur Arnalds", "the xx", "Zero 7"]);
+  assert.deepEqual(artists.items.map((a) => a.name), ["ABBA", "The Beatles", "Daft Punk", "Ólafur Arnalds", "Tchaikovsky", "the xx", "Zero 7"]);
   const found = await c.call("library.search", { term: "olafur" });
   assert.equal(found.artists[0].name, "Ólafur Arnalds");
   assert.ok(found.songs.length > 0);
@@ -422,7 +422,7 @@ test("artist favourites, adding to and removing from the library, and a live cur
   await c.call("system.subscribe", { topics: ["player"] });
 
   const favArtists = await c.call("library.artists", { favourites_only: true });
-  assert.deepEqual(favArtists.items.map((a) => a.name), ["The Beatles", "Daft Punk", "the xx"]);
+  assert.deepEqual(favArtists.items.map((a) => a.name), ["The Beatles", "Daft Punk", "Tchaikovsky", "the xx"]);
   assert.ok(favArtists.items.every((a) => a.favourite));
   await c.call("library.set_favourite", { uri: "am:library-artist:r.2", favourite: true });
   assert.deepEqual(apple.state.requests.at(-1), ["POST /v1/me/favorites", { "ids[artists]": "101" }]);

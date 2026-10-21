@@ -1,4 +1,4 @@
-const ARTISTS = ["The Beatles", "ABBA", "Daft Punk", "Ólafur Arnalds", "the xx", "Zero 7"];
+const ARTISTS = ["The Beatles", "ABBA", "Daft Punk", "Ólafur Arnalds", "the xx", "Zero 7", "Tchaikovsky"];
 const ALBUMS = 30;
 const TRACKS = 3;
 
