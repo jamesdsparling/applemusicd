@@ -324,6 +324,40 @@ menu primary_menu {
   }
 
   section {
+    submenu {
+      label: _("T_heme");
+
+      section {
+        item {
+          label: _("Default");
+          action: "app.theme";
+          target: "default";
+        }
+      }
+
+      section {
+        item {
+          label: _("GTK");
+          action: "app.theme";
+          target: "gtk";
+        }
+
+        item {
+          label: _("GTK Dark");
+          action: "app.theme";
+          target: "gtk-dark";
+        }
+
+        item {
+          label: _("GTK Light");
+          action: "app.theme";
+          target: "gtk-light";
+        }
+      }
+    }
+  }
+
+  section {
     item {
       label: _("_Keyboard Shortcuts");
       action: "app.shortcuts";
