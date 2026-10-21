@@ -36,6 +36,40 @@ class FakePlayer {
   }
 }
 
+class FakeTarget {
+  constructor() {
+    this.listeners = {};
+  }
+  addEventListener(name, fn) {
+    (this.listeners[name] ??= []).push(fn);
+  }
+  fire(name) {
+    for (const fn of this.listeners[name] ?? []) fn({});
+  }
+}
+
+class FakeAudioContext extends FakeTarget {
+  constructor() {
+    super();
+    this.state = "running";
+    this.resumes = 0;
+    this.audioWorklet = { addModule: async () => {} };
+    this.destination = {};
+  }
+  createMediaElementSource() {
+    return { connect() {} };
+  }
+  suspend({ quiet = false } = {}) {
+    this.state = "suspended";
+    if (!quiet) this.fire("statechange");
+  }
+  async resume() {
+    this.resumes++;
+    this.state = "running";
+    this.fire("statechange");
+  }
+}
+
 function fakeMusicKit() {
   const listeners = {};
   const player = new FakePlayer();
@@ -119,8 +153,23 @@ async function loadEnginePage({ mutate } = {}) {
     ready: (info) => ready(JSON.parse(JSON.stringify(info))),
     failed: (e) => ready(Promise.reject(e)),
   };
+  const contexts = [];
+  const mediaDevices = new FakeTarget();
   const sandbox = {
     bridge,
+    AudioContext: class extends FakeAudioContext {
+      constructor() {
+        super();
+        contexts.push(this);
+      }
+    },
+    AudioWorkletNode: class {
+      constructor() {
+        this.port = { postMessage() {} };
+      }
+      connect() {}
+    },
+    navigator: { mediaDevices },
     console,
     Date: { now: () => clock },
     setInterval: () => 0,
@@ -145,6 +194,14 @@ async function loadEnginePage({ mutate } = {}) {
     logs,
     info,
     hooks: sandbox.MusicKitHooks,
+    contexts,
+    mediaDevices,
+    async attachAudio() {
+      mk.player._targetElement = { paused: false, currentTime: 0, playbackRate: 1 };
+      page.state("playing");
+      await flush();
+      return mk.player._targetElement;
+    },
     op: (op, args = {}) => handler({ seq: 1, op, args }),
     async tick(position, duration) {
       mk.currentPlaybackTime = position;

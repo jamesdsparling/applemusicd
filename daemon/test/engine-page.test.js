@@ -218,3 +218,37 @@ test("loading a new item clears the armed state", async () => {
   page.mk.fire("nowPlayingItemDidChange");
   assert.equal(page.events.filter((e) => e.type === "advanced").length, 0);
 });
+
+test("a suspended audio output is resumed while playing", async () => {
+  const page = await playing();
+  await page.attachAudio();
+  const [context] = page.contexts;
+  context.suspend();
+  await page.flush();
+  assert.equal(context.state, "running");
+  assert.equal(context.resumes, 1);
+});
+
+test("a suspended audio output is left alone while paused and resumed when playback starts", async () => {
+  const page = await playing();
+  const element = await page.attachAudio();
+  const [context] = page.contexts;
+  element.paused = true;
+  context.suspend();
+  await page.flush();
+  assert.equal(context.state, "suspended");
+  element.paused = false;
+  page.state("playing");
+  await page.flush();
+  assert.equal(context.state, "running");
+});
+
+test("a device change resumes an audio output that was suspended without notice", async () => {
+  const page = await playing();
+  await page.attachAudio();
+  const [context] = page.contexts;
+  context.suspend({ quiet: true });
+  page.mediaDevices.fire("devicechange");
+  await page.flush();
+  assert.equal(context.state, "running");
+});
