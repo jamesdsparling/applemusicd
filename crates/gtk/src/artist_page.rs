@@ -192,11 +192,8 @@ impl ArtistView {
             .child(&list)
             .build();
         scroll.set_child(Some(&clamp));
-        let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&adw::HeaderBar::new());
-        toolbar.set_content(Some(&scroll));
         let title = format!("Top Songs: {}", self.imp().title.borrow());
-        nav.push(&adw::NavigationPage::new(&toolbar, &title));
+        nav.push(&adw::NavigationPage::new(&scroll, &title));
         fill_in_chunks(&list, Rc::new(songs.to_vec()), first);
     }
 
