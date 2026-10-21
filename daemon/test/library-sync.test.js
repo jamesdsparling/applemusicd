@@ -103,6 +103,25 @@ test("the quick check does not re-list songs Apple lists without play params", a
   assert.equal(db.count("songs"), 89);
 });
 
+test("the quick check compares albums with Apple's last order, not with the dates it reports", async () => {
+  const apple = fakeAppleLibrary();
+  const get = async (path, query) => {
+    const body = await apple.get(path, query);
+    if (path.endsWith("/albums") && query.sort === "-dateAdded" && query.offset === 0) {
+      const [a, b, ...rest] = body.data;
+      body.data = [b, a, ...rest];
+    }
+    return body;
+  };
+  const live = new AmpLibrary({ client: { api: get } });
+  const sync = new LibrarySync({ db: new LibraryDb(), get: (p, q) => live.get(p, q), delay: async () => {} });
+  await sync.full();
+  apple.state.requests.length = 0;
+  assert.deepEqual(await sync.quick(), []);
+  const listings = apple.state.requests.filter(([p, q]) => p.endsWith("/albums") && !q["filter[inFavorites]"]);
+  assert.deepEqual(listings.map(([, q]) => q.limit), [25]);
+});
+
 test("signing out is reported as its own state", async () => {
   const { apple, sync } = setup();
   apple.state.failures.set("/v1/me/library/songs@0", { times: 5, status: 401, message: "not signed in" });

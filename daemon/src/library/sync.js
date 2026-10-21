@@ -20,7 +20,7 @@ const SOURCES = {
     map: songRecord,
     replace: (db, rows) => db.replaceSongs(rows),
     table: "songs",
-    order: "added_rank",
+    top: true,
   },
   albums: {
     path: "/v1/me/library/albums",
@@ -28,7 +28,7 @@ const SOURCES = {
     map: albumRecord,
     replace: (db, rows) => db.replaceAlbums(rows),
     table: "albums",
-    order: "date_added desc",
+    top: true,
   },
   artists: {
     path: "/v1/me/library/artists",
@@ -45,6 +45,10 @@ const SOURCES = {
     table: "playlists",
   },
 };
+
+function topIds(src, items) {
+  return items.filter((item, i) => src.map(item, i)).map((item) => item.id);
+}
 
 class LibrarySync extends EventEmitter {
   constructor({ db, get, log = () => {}, now = Date.now, delay = sleep, concurrency = CONCURRENCY }) {
@@ -143,6 +147,7 @@ class LibrarySync extends EventEmitter {
     const src = SOURCES[kind];
     const { items, total } = await this.fetchAll(kind);
     this.db.setMeta(`total:${kind}`, total);
+    if (src.top) this.db.setMeta(`top:${kind}`, JSON.stringify(topIds(src, items.slice(0, TOP))));
     const seen = new Set();
     const rows = items
       .map((item, i) => src.map(item, i))
@@ -214,13 +219,11 @@ class LibrarySync extends EventEmitter {
 
   async stale(kind) {
     const src = SOURCES[kind];
-    const body = await this.get(src.path, { ...src.query, offset: 0, limit: src.order ? TOP : 1 });
+    const body = await this.get(src.path, { ...src.query, offset: 0, limit: src.top ? TOP : 1 });
     const total = body?.meta?.total ?? null;
     if (total != null && String(total) !== this.db.getMeta(`total:${kind}`)) return true;
-    if (!src.order) return false;
-    const remote = (body?.data ?? []).filter((item, i) => src.map(item, i)).map((item) => item.id);
-    const local = this.db.topIds(src.table, src.order, remote.length);
-    return remote.some((id, i) => id !== local[i]);
+    if (!src.top) return false;
+    return JSON.stringify(topIds(src, body?.data ?? [])) !== this.db.getMeta(`top:${kind}`);
   }
 
   async favourites(kind) {
