@@ -185,10 +185,10 @@ impl Application {
             self.toast(&error_message(&Error::Disconnected));
             return;
         };
-        let count = uris.len();
         self.spawn(
             async move { client.add(uris, Some(at)).await },
-            move |app, _| {
+            move |app, added| {
+                let count = added.ids.len();
                 let what = if count == 1 {
                     "1 song".to_string()
                 } else {
