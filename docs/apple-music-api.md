@@ -113,13 +113,14 @@ in IndexedDB. A sequential 100-item walk of 3325 songs took about 34 s.
 ## Request volume and rate limits
 
 - Apple publishes no numbers: limits are per developer token, a 429 clears "shortly after the request rate has
-  reduced", and no Retry-After header is sent. Catalog and library (amp-api) calls both use Cider's developer
-  token, so the bucket may be shared with every Cider user.
+  reduced", and Apple documents no Retry-After header (no 429 has been observed, #57). Catalog and library
+  (amp-api) calls both use Cider's developer token, so the bucket may be shared with every Cider user.
 - Measured (#57, 3.3k-song library): startup about 62 requests; full sync about 73; a quick check should be about 13
-  (4 stale probes and favourites); library.* RPCs are local; catalog.search 1, catalog.album 1, catalog.artist 5;
-  each played track makes about 7 page API calls (catalog, webPlayback, licence, 3 activity) plus CDN segments.
-- `meta.total` on library songs counts songs without `playParams` (unplayable), which we drop, so it never equals
-  the stored row count.
+  (4 stale probes and favourites) but measured 62 until #101-#103 are fixed; library.* RPCs are local;
+  catalog.search 1, catalog.album 1, catalog.artist 5; each played track makes 6-7 page API calls (catalog 1,
+  webPlayback 1-2, licence 1, activity 3) plus CDN segments.
+- `meta.total` on library songs counts songs without `playParams` (unplayable), which we drop, so it is higher than
+  the stored row count whenever any song lacks them (3328 vs 3293 in #57).
 - `sort=-dateAdded` on library albums is not ordered by the `dateAdded` attribute; compare against the order of the
   previous listing, not against `date_added`.
 - Artwork of uploaded items is a presigned blobstore URL that changes on every request (X-Amz-Date/Signature); do
