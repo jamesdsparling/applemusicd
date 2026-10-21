@@ -142,6 +142,29 @@ test("tick runs a full sync when the last one is old", async () => {
   assert.notEqual(db.getMeta("full_at"), full);
 });
 
+test("re-signed upload artwork does not count as a change until the stored signatures get old", async () => {
+  const { apple, db, sync, advance } = setup();
+  let n = 0;
+  const sign = () => {
+    n += 1;
+    const url = `https://store-033.blobstore.apple.com/sq/68/image?X-Amz-Date=2026102${n}T000000Z&X-Amz-Expires=86400&X-Amz-Signature=${n}`;
+    apple.state.songs[0].attributes.artwork = { url };
+    apple.state.albums[0].attributes.artwork = { url };
+    return url;
+  };
+  sign();
+  await sync.full();
+  advance(6 * 60 * 60_000);
+  sign();
+  assert.deepEqual(await sync.full(), []);
+  advance(7 * 60 * 60_000);
+  const url = sign();
+  assert.deepEqual(await sync.full(), ["songs", "albums"]);
+  assert.equal(db.row("songs", apple.state.songs[0].id).artwork_url, url);
+  apple.state.songs[0].attributes.artwork = { url: url.replace("/68/", "/69/") };
+  assert.deepEqual(await sync.full(), ["songs"]);
+});
+
 test("recent local favourite changes survive a sync that still reports the old state", async () => {
   const { apple, db, sync, advance } = setup();
   await sync.full();

@@ -2,7 +2,7 @@ const { EventEmitter } = require("node:events");
 const { createHash } = require("node:crypto");
 const { codes } = require("../core/errors");
 const { sleep, listAll } = require("../core/util");
-const { songRecord, albumRecord, artistRecord, playlistRecord } = require("../apple/library-map");
+const { songRecord, albumRecord, artistRecord, playlistRecord, unsignedArtwork } = require("../apple/library-map");
 
 const PAGE = 100;
 const CONCURRENCY = 4;
@@ -12,6 +12,7 @@ const FULL_INTERVAL_MS = 6 * 60 * 60_000;
 const TOP = 25;
 const KINDS = ["songs", "albums", "artists", "playlists"];
 const PIN_MS = 5 * 60_000;
+const RESIGN_MS = 12 * 60 * 60_000;
 
 const SOURCES = {
   songs: {
@@ -157,10 +158,14 @@ class LibrarySync extends EventEmitter {
       const pinned = this.pinnedValue(row.library_id);
       if (pinned !== undefined) row.favourite = pinned;
     }
-    const digest = createHash("sha1").update(JSON.stringify(rows)).digest("hex");
-    if (digest === this.db.getMeta(`digest:${kind}`)) return false;
+    const unsigned = rows.map((row) => ({ ...row, artwork_url: unsignedArtwork(row.artwork_url) }));
+    const signed = unsigned.some((row, i) => row.artwork_url !== rows[i].artwork_url);
+    const resign = signed && this.now() - Number(this.db.getMeta(`written:${kind}`)) >= RESIGN_MS;
+    const digest = createHash("sha1").update(JSON.stringify(unsigned)).digest("hex");
+    if (digest === this.db.getMeta(`digest:${kind}`) && !resign) return false;
     src.replace(this.db, rows);
     this.db.setMeta(`digest:${kind}`, digest);
+    this.db.setMeta(`written:${kind}`, this.now());
     return true;
   }
 

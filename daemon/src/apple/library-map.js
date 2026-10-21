@@ -3,6 +3,7 @@ const shapes = require("../core/shapes");
 
 const rel = (item, name) => item.relationships?.[name]?.data?.[0] ?? null;
 const bool = (v) => (typeof v === "boolean" ? v : null);
+const unsignedArtwork = (url) => (url && /[?&]X-Amz-Signature=/.test(url) ? url.slice(0, url.indexOf("?")) : url);
 
 function songFields(item) {
   const a = item.attributes ?? {};
@@ -144,6 +145,7 @@ function playlistRecord(item) {
 
 module.exports = {
   rel,
+  unsignedArtwork,
   songFields,
   albumAttributes,
   librarySong,
