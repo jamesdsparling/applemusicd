@@ -61,6 +61,7 @@ template $AmArtistView: Adw.Bin {
 
                 Gtk.Label name_label {
                   wrap: true;
+                  wrap-mode: word_char;
                   xalign: 0;
 
                   styles [
@@ -79,7 +80,12 @@ template $AmArtistView: Adw.Bin {
                 }
 
                 Gtk.Button catalog_button {
-                  label: _("Show in Apple Music");
+                  child: Gtk.Label {
+                    label: _("Show in Apple Music");
+                    wrap: true;
+                    xalign: 0;
+                  };
+
                   halign: start;
                   visible: false;
 
