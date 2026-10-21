@@ -110,6 +110,21 @@ There is no incremental change feed. Cider re-lists the whole library with paral
 treats an empty page against a non-zero `meta.total` as a dropped (429) page, and keeps the result
 in IndexedDB. A sequential 100-item walk of 3325 songs took about 34 s.
 
+## Request volume and rate limits
+
+- Apple publishes no numbers: limits are per developer token, a 429 clears "shortly after the request rate has
+  reduced", and no Retry-After header is sent. Catalog and library (amp-api) calls both use Cider's developer
+  token, so the bucket may be shared with every Cider user.
+- Measured (#57, 3.3k-song library): startup about 62 requests; full sync about 73; a quick check should be about 13
+  (4 stale probes and favourites); library.* RPCs are local; catalog.search 1, catalog.album 1, catalog.artist 5;
+  each played track makes about 7 page API calls (catalog, webPlayback, licence, 3 activity) plus CDN segments.
+- `meta.total` on library songs counts songs without `playParams` (unplayable), which we drop, so it never equals
+  the stored row count.
+- `sort=-dateAdded` on library albums is not ordered by the `dateAdded` attribute; compare against the order of the
+  previous listing, not against `date_added`.
+- Artwork of uploaded items is a presigned blobstore URL that changes on every request (X-Amz-Date/Signature); do
+  not hash it when detecting changes.
+
 ## Calling from Node
 
 Library reads and writes go from the daemon to `amp-api.music.apple.com` with the developer token, the
