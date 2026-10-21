@@ -69,8 +69,9 @@ Through pipewire-pulse: `application.name = applemusicd`, `application.icon-name
 The MPRIS name (`org.mpris.MediaPlayer2.applemusicd`) is ours (`daemon/src/mpris`). Nothing links it to the stream
 except the shared process. There is no portal association, since the daemon is not sandboxed.
 
-At volume 0 (MusicKit's volume, the element's volume) Chromium's output goes idle or disappears after a few seconds of
-silence, and comes back when the volume rises above 0. A sound-server stream volume (#52) would not have this effect.
+At MusicKit's volume 0 (the element's volume) Chromium's output went idle or disappeared after a few seconds of
+silence, and came back when the volume rose above 0. Since #97 the element stays at 1 and the volume is a `GainNode`:
+at gain 0 the stream stays `running` (checked for 20 s on 2026-10-21).
 
 ## Device changes mid-track
 
@@ -87,12 +88,14 @@ silence, and comes back when the volume rises above 0. A sound-server stream vol
 
 ## Volume
 
-Today the volume is MusicKit's: `player.setVolume` sends `volume / 100` to the page, which sets `mk.volume` (the
-element's volume, a linear gain). The MPRIS `Volume` is the same number. The element's volume is presumably applied before
-`createMediaElementSource`, so the splice worklet (#1) would see the attenuated signal (inferred from Chromium's
-behaviour, not observed here; Firefox applies it differently), while its thresholds are absolute
-(`SILENT` 0.0003, `LOUD` 0.01): at low volumes a real gap may no longer look like one. At volume 0 the output goes idle
-(above). The alternative is the sound server's stream volume (the sink-input volume pavucontrol and the GNOME mixer
+The volume is in the page (#97): `player.setVolume` sends `(volume / 100) ** 3` (a cubic curve like PipeWire's,
+50% = -18 dB) to the page, which sets a `GainNode` between the splice worklet (#1) and the destination and leaves
+`mk.volume` at 1 once the media element is routed through the graph (before that, or if MusicKit's internals changed,
+the gain goes to `mk.volume`). The MPRIS `Volume` stays the linear slider position (`volume / 100`). Before #97 the
+slider set `mk.volume` linearly, so 10% was only -20 dB, and the element's volume is presumably applied before
+`createMediaElementSource`, so the worklet saw the attenuated signal while its thresholds are absolute (`SILENT`
+0.0003, `LOUD` 0.01). Measured on the lab null sink (same position, 2 s RMS) at slider 50/25/10%: linear
+-6.0/-12.0/-19.9 dB, cubic -18.0/-36.1/-59.9 dB. The alternative is the sound server's stream volume (the sink-input volume pavucontrol and the GNOME mixer
 show). Measured on 2026-10-21 with a bare Electron page playing a 440 Hz oscillator into a null sink, started with
 `PULSE_SINK` and `PULSE_PROP` so the test stream had its own identity and never touched the `applemusicd` restore entry.
 
@@ -151,9 +154,7 @@ mpv defaults to its own soft volume (`ao-volume` is opt-in; from its manual, not
 
 ### Recommendation
 
-Keep the in-page volume, but move it after the worklet: leave `mk.volume` at 1 and put a `GainNode` between the
-worklet and the destination. That fixes the worklet thresholds at low volumes and keeps one code path for every
-backend. With `mk.volume` pinned at 1 the element never plays at volume 0; whether the stream still goes idle when
-the `GainNode` is at 0 is untested, since the output is silent either way. Give the slider a perceptual curve (cubic, like PipeWire) while MPRIS stays linear in the 0..1 it reports.
+Done in #97: the in-page volume is a `GainNode` after the worklet with `mk.volume` at 1, one code path for every
+backend, and the slider is cubic while MPRIS stays linear. At gain 0 the stream stays `running` instead of going idle.
 Set `media.role=Music` through `PULSE_PROP` (#77). Make the stream volume the source of truth only if James wants our
 slider to *be* the desktop mixer's `applemusicd` slider; that is a separate, larger issue.
