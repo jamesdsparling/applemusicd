@@ -55,7 +55,7 @@ pub fn shortcuts() -> adw::Dialog {
 }
 
 pub fn about() -> adw::Dialog {
-    adw::AboutDialog::builder()
+    let dialog = adw::AboutDialog::builder()
         .application_name("Apple Music")
         .application_icon(APP_ID)
         .developer_name("James Sparling")
@@ -64,6 +64,12 @@ pub fn about() -> adw::Dialog {
         .comments(
             "A proof-of-concept Apple Music player for applemusicd. Not affiliated with Apple.",
         )
-        .build()
-        .upcast()
+        .build();
+    dialog.add_legal_section(
+        "Default theme",
+        Some("Kanagawa colours © 2021 Tommaso Laurenzi\nGTK palette from Stylix © 2020-2026 Daniel Thwaites and the Stylix contributors"),
+        gtk::License::MitX11,
+        None,
+    );
+    dialog.upcast()
 }
