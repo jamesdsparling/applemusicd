@@ -268,3 +268,18 @@ test("library songs carry the catalog ids of their album and artist when matched
   const unmatched = db.album("l.30").tracks[0];
   assert.equal(unmatched.album_catalog_id, null);
 });
+
+test("library playlist uris expand to the playlist's tracks", async () => {
+  const { fakeServices } = require("../src/core/fake");
+  const { codes } = require("../src/core/errors");
+  const { library, resolver, apple } = fakeServices();
+  await library.sync.full();
+  library.stop();
+  const ids = (id) => apple.state.playlistTracks[id].map((s) => s.id);
+  const out = await resolver.resolve(["am:library-song:i.501", "am:library-playlist:p.1", "am:library-playlist:p.2"]);
+  assert.deepEqual(
+    out.map((s) => s.library_id),
+    ["i.501", ...ids("p.1"), ...ids("p.2")],
+  );
+  await assert.rejects(resolver.resolve(["am:library-playlist:p.9"]), { code: codes.not_found });
+});

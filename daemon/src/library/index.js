@@ -215,7 +215,11 @@ class MirrorLibrary extends EventEmitter {
   }
 
   async expand(parsed) {
-    const local = parsed.map((p) => {
+    const playlists = await Promise.all(
+      parsed.map((p) => (p.kind === "library-playlist" ? this.playlist({ id: p.id }).then((d) => d.tracks) : null)),
+    );
+    const local = parsed.map((p, i) => {
+      if (playlists[i]) return playlists[i];
       if (p.kind !== "library-song") return this.db.album(p.id)?.tracks ?? null;
       const song = this.db.row("songs", p.id);
       return song ? [song] : null;

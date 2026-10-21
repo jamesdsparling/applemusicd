@@ -1,9 +1,11 @@
 const { parseUri } = require("./uri");
 
+const QUEUEABLE = new Set(["song", "library-song", "album", "library-album", "library-playlist"]);
+
 function combinedResolver({ catalog, library }) {
   return {
     async resolve(uris) {
-      const parsed = uris.map((u) => parseUri(u));
+      const parsed = uris.map((u) => parseUri(u, QUEUEABLE));
       const local = library?.catalogSongs?.(parsed.filter((p) => p.kind === "song").map((p) => p.id)) ?? new Map();
       const known = (p) => p.kind === "song" && local.has(p.id);
       const lib = parsed.filter((p) => p.library);
