@@ -15,7 +15,7 @@
           "description": "Insert point; appends when omitted."
         },
         "uris": {
-          "description": "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks.",
+          "description": "Song, album or library playlist URIs (am:song:<id>, am:album:<id>, am:library-playlist:<id>); albums and playlists expand to their tracks.",
           "items": {
             "type": "string"
           },
@@ -1206,7 +1206,7 @@
           ]
         },
         "uris": {
-          "description": "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks.",
+          "description": "Song, album or library playlist URIs (am:song:<id>, am:album:<id>, am:library-playlist:<id>); albums and playlists expand to their tracks.",
           "items": {
             "type": "string"
           },

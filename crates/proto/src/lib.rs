@@ -218,7 +218,7 @@ impl InsertAt {
 #[serde(deny_unknown_fields)]
 pub struct AddParams {
     #[schemars(
-        description = "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks."
+        description = "Song, album or library playlist URIs (am:song:<id>, am:album:<id>, am:library-playlist:<id>); albums and playlists expand to their tracks."
     )]
     pub uris: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -304,7 +304,7 @@ pub struct MixerState {
 #[serde(deny_unknown_fields)]
 pub struct SetParams {
     #[schemars(
-        description = "Song or album URIs (am:song:<id>, am:album:<id>); albums expand to their tracks."
+        description = "Song, album or library playlist URIs (am:song:<id>, am:album:<id>, am:library-playlist:<id>); albums and playlists expand to their tracks."
     )]
     pub uris: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
