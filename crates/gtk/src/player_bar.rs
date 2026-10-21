@@ -102,7 +102,8 @@ mod imp {
             self.info_box
                 .set_width_request(if compact { 0 } else { 100 });
             self.progress_scale
-                .set_width_request(if compact { 100 } else { 200 });
+                .set_width_request(if compact { 0 } else { 200 });
+            self.track_box.set_spacing(if compact { 6 } else { 12 });
             self.artist_label.set_visible(!compact);
             self.obj().sync_library_button();
         }
@@ -153,6 +154,7 @@ mod imp {
                     Some(&self.shuffle_button.get()),
                 );
             }
+            self.fav_box.set_visible(!compact);
             self.end_box.set_visible(!compact);
             self.compact_box.set_visible(compact);
             self.volume_box
