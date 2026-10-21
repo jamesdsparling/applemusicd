@@ -203,7 +203,8 @@ class LibrarySync extends EventEmitter {
         this.running = null;
         const q = this.queued;
         this.queued = null;
-        if (q) this.launch(q.kinds, q.quick).then((changed) => q.waiters.forEach((w) => w(changed)));
+        if (q && !q.kinds.size && this.now() < this.cooldownUntil) q.waiters.forEach((w) => w([]));
+        else if (q) this.launch(q.kinds, q.quick).then((changed) => q.waiters.forEach((w) => w(changed)));
       }
     })();
     return this.running;

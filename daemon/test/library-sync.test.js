@@ -4,6 +4,7 @@ const { LibraryDb, sortKey, ftsQuery } = require("../src/library/db");
 const { LibrarySync } = require("../src/library/sync");
 const { fakeAppleLibrary } = require("../src/core/fake-apple");
 const { AmpLibrary } = require("../src/apple/library");
+const { AmpClient } = require("../src/apple/client");
 
 function setup(opts) {
   const apple = fakeAppleLibrary(opts);
@@ -73,6 +74,39 @@ test("errors are not retried on top of the client", async () => {
   assert.equal(apple.state.requests.filter(([path]) => path === "/v1/me/library/songs").length, 1);
   await sync.full(["songs"]);
   assert.equal(db.count("songs"), 90);
+});
+
+test("a page whose fetch times out once still syncs through the client", async () => {
+  const apple = fakeAppleLibrary();
+  const base = apple.state.songs.slice();
+  apple.state.songs.push(...Array.from({ length: 300 }, (_, i) => ({ ...base[i % base.length], id: `i.x${i}` })));
+  let thrown = 0;
+  const fetch = async (url) => {
+    const query = Object.fromEntries(url.searchParams);
+    if (url.pathname === "/v1/me/library/songs" && query.offset === "100" && !thrown++) throw new Error("The operation was aborted due to timeout");
+    const body = await apple.get(url.pathname, query);
+    return { status: 200, ok: true, headers: new Headers(), text: async () => JSON.stringify(body) };
+  };
+  const client = new AmpClient({ tokens: { get: async () => "dev" }, userToken: () => "user", fetch, delay: async () => {} });
+  const live = new AmpLibrary({ client });
+  const db = new LibraryDb();
+  const sync = new LibrarySync({ db, get: (p, q) => live.get(p, q), delay: async () => {} });
+  await sync.full(["songs"]);
+  assert.equal(thrown, 2);
+  assert.equal(sync.status().state, "idle");
+  assert.equal(db.count("songs"), 390);
+});
+
+test("a tick queued behind a rate-limited pass does not run during the cooldown", async () => {
+  const { apple, sync } = setup();
+  apple.state.failures.set("/v1/me/library/songs@0", { times: 1, status: 429 });
+  const full = sync.full(["songs"]);
+  const tick = sync.quick();
+  await full;
+  apple.state.requests.length = 0;
+  assert.deepEqual(await tick, []);
+  assert.equal(apple.state.requests.length, 0);
+  assert.match(sync.status().error, /rate limited/);
 });
 
 test("a 429 stops the whole pass and ticks wait for the cooldown", async () => {
