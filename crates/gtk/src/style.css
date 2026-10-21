@@ -80,6 +80,15 @@ listview.song-list > row:not(:selected).activatable:active {
   background-image: image(color-mix(in srgb, currentColor 8%, transparent));
 }
 
+listview.song-list.headed {
+  background: none;
+  margin: 12px 11px;
+}
+
+listview.song-list.headed > row > * {
+  margin: 0 1px;
+}
+
 listview.song-list.headed > row:first-child,
 listview.song-list.headed > row:first-child:hover,
 listview.song-list.headed > row:first-child:active {
