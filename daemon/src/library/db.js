@@ -281,10 +281,6 @@ class LibraryDb {
     return this.stmt(`select library_id from ${table} where catalog_id = ?`).all(catalogId).map((r) => r.library_id);
   }
 
-  topIds(table, order, n) {
-    return this.stmt(`select library_id from ${table} order by ${order} limit ?`).all(n).map((r) => r.library_id);
-  }
-
   page(table, map, { where = "", args = [], order, offset = 0, limit = 50 }) {
     const filter = where ? `where ${where}` : "";
     const total = Number(this.stmt(`select count(*) as n from ${table} ${filter}`).get(...args).n);
