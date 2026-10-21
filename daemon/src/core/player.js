@@ -325,7 +325,7 @@ class Player extends EventEmitter {
   }
 
   async setVolume({ volume }) {
-    await this.engine.setVolume(volume / 100);
+    await this.engine.setVolume((volume / 100) ** 3);
     const changed = volume !== this.volume;
     this.update({ volume });
     if (changed) this.notify("mixer.changed", { volume });

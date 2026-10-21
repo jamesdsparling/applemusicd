@@ -188,13 +188,13 @@ test("seek absolute, relative and clamped", async () => {
   assert.equal((await ctx.player.seek({ offset_ms: 999_999 })).position_ms, 180_000);
 });
 
-test("volume updates engine and notifies mixer once", async () => {
+test("volume updates engine on a cubic curve and notifies mixer once", async () => {
   const ctx = setup();
-  await ctx.player.setVolume({ volume: 40 });
-  await ctx.player.setVolume({ volume: 40 });
-  assert.deepEqual(ctx.engine.calls, [["volume", 0.4], ["volume", 0.4]]);
+  await ctx.player.setVolume({ volume: 50 });
+  await ctx.player.setVolume({ volume: 50 });
+  assert.deepEqual(ctx.engine.calls, [["volume", 0.125], ["volume", 0.125]]);
   assert.equal(ctx.events.filter(([m]) => m === "mixer.changed").length, 1);
-  assert.equal(ctx.player.status().volume, 40);
+  assert.equal(ctx.player.status().volume, 50);
 });
 
 test("removing the playing item plays its successor", async () => {
