@@ -47,7 +47,7 @@ test("a full sync fills every collection and reports what changed", async () => 
 
 test("dropped pages are retried, persistent gaps keep the previous copy", async () => {
   const { apple, db, sync } = setup();
-  apple.state.failures.set("/v1/me/library/songs@100", { times: 1, status: 429 });
+  apple.state.failures.set("/v1/me/library/songs@100", { times: 1, empty: true });
   await sync.full();
   assert.equal(db.count("songs"), 90);
   apple.state.albums[0].attributes.name = "Renamed";
@@ -63,6 +63,60 @@ test("dropped pages are retried, persistent gaps keep the previous copy", async 
   assert.equal(sync.status().state, "error");
   assert.match(sync.status().error, /songs: got/);
   assert.equal(db.count("songs"), 90);
+});
+
+test("errors are not retried on top of the client", async () => {
+  const { apple, db, sync } = setup();
+  apple.state.failures.set("/v1/me/library/songs@0", { times: 1, status: 503 });
+  await sync.full(["songs"]);
+  assert.equal(sync.status().state, "error");
+  assert.equal(apple.state.requests.filter(([path]) => path === "/v1/me/library/songs").length, 1);
+  await sync.full(["songs"]);
+  assert.equal(db.count("songs"), 90);
+});
+
+test("a 429 stops the whole pass and ticks wait for the cooldown", async () => {
+  const { apple, sync, advance } = setup();
+  const base = apple.state.songs.slice();
+  apple.state.songs.push(...Array.from({ length: 400 }, (_, i) => ({ ...base[i % base.length], id: `i.x${i}` })));
+  apple.state.failures.set("/v1/me/library/songs@100", { times: 1, status: 429 });
+  apple.state.requests.length = 0;
+  await sync.full();
+  assert.equal(sync.status().state, "error");
+  assert.match(sync.status().error, /rate limited/);
+  assert.ok(apple.state.requests.length <= 5, `${apple.state.requests.length} requests`);
+  assert.ok(!apple.state.requests.some(([path]) => /albums|artists|playlists/.test(path)));
+
+  apple.state.requests.length = 0;
+  advance(15 * 60_000);
+  assert.deepEqual(await sync.tick(), []);
+  assert.equal(apple.state.requests.length, 0);
+  advance(16 * 60_000);
+  await sync.tick();
+  assert.equal(sync.status().state, "idle");
+  assert.equal(sync.status().counts.songs, 490);
+});
+
+test("repeated 429s double the cooldown and Retry-After can lengthen it", async () => {
+  const { sync, advance } = setup();
+  const get = sync.get;
+  const limit = (retryAfter) => {
+    sync.get = async () => {
+      sync.get = get;
+      throw Object.assign(new Error("HTTP 429"), { status: 429, retryAfter });
+    };
+  };
+  limit();
+  await sync.full();
+  assert.equal(sync.cooldownUntil, 1_000_000 + 30 * 60_000);
+  advance(31 * 60_000);
+  limit();
+  await sync.tick();
+  assert.equal(sync.cooldownUntil - 1_000_000, 31 * 60_000 + 60 * 60_000);
+  advance(61 * 60_000);
+  limit(5 * 60 * 60_000);
+  await sync.tick();
+  assert.equal(sync.cooldownUntil - 1_000_000, 92 * 60_000 + 5 * 60 * 60_000);
 });
 
 test("the quick check picks up additions and favourite changes cheaply", async () => {
