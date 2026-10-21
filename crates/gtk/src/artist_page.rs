@@ -185,6 +185,7 @@ impl ArtistView {
             .build();
         let clamp = adw::Clamp::builder()
             .maximum_size(900)
+            .valign(gtk::Align::Start)
             .margin_top(12)
             .margin_bottom(12)
             .margin_start(12)
