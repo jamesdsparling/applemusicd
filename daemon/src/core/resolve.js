@@ -1,4 +1,5 @@
 const { parseUri } = require("./uri");
+const { notFound } = require("./errors");
 
 const QUEUEABLE = new Set(["song", "library-song", "album", "library-album", "library-playlist"]);
 
@@ -16,7 +17,10 @@ function combinedResolver({ catalog, library }) {
       ]);
       let li = 0;
       let ci = 0;
-      return parsed.flatMap((p) => (p.library ? libOut[li++] : known(p) ? [local.get(p.id)] : catOut[ci++]));
+      const out = parsed.flatMap((p) => (p.library ? libOut[li++] : known(p) ? [local.get(p.id)] : catOut[ci++]));
+      if (parsed.length && !out.length)
+        throw notFound(parsed.some((p) => p.kind === "library-playlist") ? "playlist is empty" : "nothing to play");
+      return out;
     },
     search: async (p) => {
       const r = await catalog.search(p);
