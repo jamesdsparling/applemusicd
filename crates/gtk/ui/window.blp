@@ -127,9 +127,24 @@ template $AmWindow: Adw.ApplicationWindow {
                     child: Gtk.AspectFrame {
                       ratio: 1;
 
-                      child: Gtk.Picture large_art {
-                        content-fit: cover;
-                        can-shrink: true;
+                      child: Gtk.Overlay {
+                        child: Gtk.Picture large_art {
+                          content-fit: cover;
+                          can-shrink: true;
+                        };
+
+                        [overlay]
+                        Gtk.Image large_art_placeholder {
+                          visible: false;
+                          icon-name: "audio-x-generic-symbolic";
+                          pixel-size: 64;
+                          halign: center;
+                          valign: center;
+
+                          styles [
+                            "dim-label",
+                          ]
+                        }
                       };
                     };
                   }

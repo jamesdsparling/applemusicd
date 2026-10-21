@@ -96,6 +96,8 @@ mod imp {
         pub large_art_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub large_art: TemplateChild<gtk::Picture>,
+        #[template_child]
+        pub large_art_placeholder: TemplateChild<gtk::Image>,
         pub large_art_generation: Cell<u64>,
         pub settings: OnceCell<gio::Settings>,
         pub syncing: Cell<bool>,
@@ -525,6 +527,7 @@ impl Window {
         let url = player.artwork_url();
         if !large || url.is_empty() {
             imp.large_art.set_paintable(None::<&gtk::gdk::Paintable>);
+            imp.large_art_placeholder.set_visible(true);
             return;
         }
         let pixels = 520 * self.scale_factor().max(1) as u32;
@@ -543,6 +546,7 @@ impl Window {
                     && this.imp().large_art_generation.get() == generation
                 {
                     this.imp().large_art.set_paintable(Some(texture));
+                    this.imp().large_art_placeholder.set_visible(false);
                 }
             },
         );
