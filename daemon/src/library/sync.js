@@ -136,12 +136,13 @@ class LibrarySync extends EventEmitter {
     );
     if (total != null && total - items.length >= PAGE) throw new Error(`${kind}: got ${items.length} of ${total}`);
     if (total != null && total > 0 && items.length === 0) throw new Error(`${kind}: empty listing`);
-    return items;
+    return { items, total: total ?? items.length };
   }
 
   async syncKind(kind) {
     const src = SOURCES[kind];
-    const items = await this.fetchAll(kind);
+    const { items, total } = await this.fetchAll(kind);
+    this.db.setMeta(`total:${kind}`, total);
     const seen = new Set();
     const rows = items
       .map((item, i) => src.map(item, i))
@@ -215,9 +216,9 @@ class LibrarySync extends EventEmitter {
     const src = SOURCES[kind];
     const body = await this.get(src.path, { ...src.query, offset: 0, limit: src.order ? TOP : 1 });
     const total = body?.meta?.total ?? null;
-    if (total != null && total !== this.db.count(src.table)) return true;
+    if (total != null && String(total) !== this.db.getMeta(`total:${kind}`)) return true;
     if (!src.order) return false;
-    const remote = (body?.data ?? []).map((i) => i.id);
+    const remote = (body?.data ?? []).filter((item, i) => src.map(item, i)).map((item) => item.id);
     const local = this.db.topIds(src.table, src.order, remote.length);
     return remote.some((id, i) => id !== local[i]);
   }
@@ -231,7 +232,7 @@ class LibrarySync extends EventEmitter {
     const ids = new Set(items.map((item) => item.id));
     const local = this.db.favouriteIds(src.table);
     const settled = (id) => this.pinnedValue(id) === undefined;
-    const added = [...ids].filter((id) => !local.has(id) && settled(id));
+    const added = [...ids].filter((id) => !local.has(id) && settled(id) && this.db.row(src.table, id));
     const removed = [...local].filter((id) => !ids.has(id) && settled(id));
     if (!added.length && !removed.length) return false;
     this.db.setFavourites(src.table, added, true);

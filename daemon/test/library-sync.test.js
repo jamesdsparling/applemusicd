@@ -87,6 +87,22 @@ test("the quick check picks up additions and favourite changes cheaply", async (
   assert.equal(db.row("songs", apple.state.songs[0].id).favourite, apple.state.songs[0].attributes.inFavorites);
 });
 
+test("the quick check does not re-list songs Apple lists without play params", async () => {
+  const { apple, db, sync } = setup();
+  delete apple.state.songs.find((s) => s.id === "i.3001").attributes.playParams;
+  delete apple.state.songs[50].attributes.playParams;
+  await sync.full();
+  assert.equal(db.count("songs"), 88);
+  apple.state.requests.length = 0;
+  assert.deepEqual(await sync.quick(), []);
+  const listings = apple.state.requests.filter(([p, q]) => p.endsWith("/songs") && !q["filter[inFavorites]"]);
+  assert.deepEqual(listings.map(([, q]) => q.limit), [25]);
+
+  apple.state.songs.push({ ...structuredClone(apple.state.songs[1]), id: "i.new" });
+  assert.deepEqual(await sync.quick(), ["songs"]);
+  assert.equal(db.count("songs"), 89);
+});
+
 test("signing out is reported as its own state", async () => {
   const { apple, sync } = setup();
   apple.state.failures.set("/v1/me/library/songs@0", { times: 5, status: 401, message: "not signed in" });
