@@ -283,3 +283,55 @@ test("library playlist uris expand to the playlist's tracks", async () => {
   );
   await assert.rejects(resolver.resolve(["am:library-playlist:p.9"]), { code: codes.not_found });
 });
+
+test("queue.set and queue.add reject an empty library playlist and leave the queue alone", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const net = require("node:net");
+  const { fakeServices, FakeEngine } = require("../src/core/fake");
+  const { Player } = require("../src/core/player");
+  const { startServer } = require("../src/rpc/server");
+  const { codes } = require("../src/core/errors");
+  const { library, resolver, apple } = fakeServices();
+  await library.sync.full();
+  library.stop();
+  apple.state.playlistTracks["p.2"] = [];
+  const player = new Player({ engine: new FakeEngine(), resolver });
+  const socketPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "amd-test-")), "socket");
+  const handle = await startServer({ player, library, socketPath });
+  const socket = net.connect(socketPath);
+  socket.setEncoding("utf8");
+  const replies = new Map();
+  let buf = "";
+  socket.on("data", (chunk) => {
+    buf += chunk;
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const msg = JSON.parse(buf.slice(0, nl));
+      buf = buf.slice(nl + 1);
+      replies.get(msg.id)?.(msg);
+    }
+  });
+  let next = 1;
+  const call = (method, params) =>
+    new Promise((resolve) => {
+      const id = next++;
+      replies.set(id, resolve);
+      socket.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  try {
+    await call("queue.set", { uris: ["am:library-playlist:p.1"] });
+    const before = await call("queue.get", {});
+    for (const method of ["queue.set", "queue.add"]) {
+      const reply = await call(method, { uris: ["am:library-playlist:p.2"] });
+      assert.equal(reply.error?.code, codes.not_found, method);
+      assert.match(reply.error.message, /playlist is empty/);
+    }
+    assert.deepEqual((await call("queue.get", {})).result, before.result);
+    assert.equal(before.result.items.length, 5);
+  } finally {
+    socket.destroy();
+    await handle.close();
+  }
+});
