@@ -252,3 +252,16 @@ test("a device change resumes an audio output that was suspended without notice"
   await page.flush();
   assert.equal(context.state, "running");
 });
+
+test("the volume stays on the element until the audio is routed through the gain node", async () => {
+  const page = await playing();
+  await page.op("volume", { volume: 0.25 });
+  assert.equal(page.mk.volume, 0.25);
+  await page.attachAudio();
+  const [gain] = page.contexts[0].gains;
+  assert.equal(page.mk.volume, 1);
+  assert.equal(gain.gain.value, 0.25);
+  await page.op("volume", { volume: 0.5 });
+  assert.equal(page.mk.volume, 1);
+  assert.equal(gain.gain.value, 0.5);
+});

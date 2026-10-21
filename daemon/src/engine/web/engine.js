@@ -16,6 +16,7 @@
   let spliceAt = null;
   let audio = null;
   let audioReady = null;
+  let volume = 1;
   let hooks = { ok: false, missing: [] };
 
   const ms = (s) => (Number.isFinite(s) ? Math.round(s * 1000) : null);
@@ -62,10 +63,21 @@
     await context.audioWorklet.addModule("/splice-worklet.js");
     const node = new AudioWorkletNode(context, "splice", { outputChannelCount: [2] });
     node.port.onmessage = (e) => bridge.log("splice worklet:", JSON.stringify(e.data));
-    node.connect(context.destination);
+    const gain = context.createGain();
+    gain.gain.value = volume;
+    node.connect(gain).connect(context.destination);
     context.addEventListener("statechange", keepRunning);
     navigator.mediaDevices?.addEventListener("devicechange", keepRunning);
-    return { context, node, element: null };
+    return { context, node, gain, element: null };
+  }
+
+  function applyVolume() {
+    if (!audio?.element) {
+      mk.volume = volume;
+      return;
+    }
+    audio.gain.gain.setTargetAtTime(volume, audio.context.currentTime, 0.01);
+    mk.volume = 1;
   }
 
   function keepRunning() {
@@ -84,6 +96,7 @@
     created.context.createMediaElementSource(element).connect(created.node);
     created.element = element;
     audio = created;
+    applyVolume();
     if (created.context.state !== "running") await created.context.resume();
   }
 
@@ -221,8 +234,9 @@
         await mk.stop();
       },
       seek: ({ position_ms }) => mk.seekToTime(position_ms / 1000),
-      volume({ volume }) {
-        mk.volume = volume;
+      volume(args) {
+        volume = args.volume;
+        applyVolume();
       },
     };
 

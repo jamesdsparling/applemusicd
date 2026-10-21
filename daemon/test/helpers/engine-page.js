@@ -55,6 +55,13 @@ class FakeAudioContext extends FakeTarget {
     this.resumes = 0;
     this.audioWorklet = { addModule: async () => {} };
     this.destination = {};
+    this.currentTime = 0;
+    this.gains = [];
+  }
+  createGain() {
+    const node = { gain: { value: 1, setTargetAtTime: (v) => (node.gain.value = v) }, connect: (to) => to };
+    this.gains.push(node);
+    return node;
   }
   createMediaElementSource() {
     return { connect() {} };
@@ -167,7 +174,9 @@ async function loadEnginePage({ mutate } = {}) {
       constructor() {
         this.port = { postMessage() {} };
       }
-      connect() {}
+      connect(to) {
+        return to;
+      }
     },
     navigator: { mediaDevices },
     console,
