@@ -79,7 +79,8 @@ at gain 0 the stream stays `running` (checked for 20 s on 2026-10-21).
   default sink. If the stream is running, WirePlumber then calls `Pause` on every MPRIS player, ours included
   (`linking.pause-playback`, "Pause media players if their target sink is removed"; seen with `dbus-monitor`, sender
   `wireplumber`). So the player pausing is desktop policy, not MusicKit. Before #97, if the stream was idle (volume 0)
-  playback continued. Since #97 the stream doesn't go idle at gain 0, so removing the sink pauses at volume 0 too.
+  playback continued. Since #97 the stream doesn't go idle at gain 0, so removing the sink should pause at volume 0
+  too (inferred, not tested).
 - In one run, after a sink was removed and recreated, the AudioContext stayed `suspended`: the position stuck at 1.56 s
   while the daemon reported `playing`. `ctx.resume()` recovered it. The engine does not watch `statechange` (#79).
 - No `devicechange` event reached the page when a null sink was removed.
