@@ -15,6 +15,7 @@ app.setPath("userData", process.env.APPLEMUSICD_STATE_DIR ?? path.join(__dirname
 process.env.PULSE_PROP = ["media.role=Music", process.env.PULSE_PROP].filter(Boolean).join(" ");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("ozone-platform-hint", "auto");
+app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling");
 if (process.env.APPLEMUSICD_DEBUG_PORT) {
   app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
   app.commandLine.appendSwitch("remote-debugging-port", process.env.APPLEMUSICD_DEBUG_PORT);
