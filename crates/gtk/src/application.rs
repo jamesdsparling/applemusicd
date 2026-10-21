@@ -44,6 +44,7 @@ mod imp {
                 &css,
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
+            crate::theme::setup(&*app);
             app.setup_actions();
             app.start_session();
             glib::idle_add_once(crate::artwork::prune_disk_cache);

@@ -65,5 +65,15 @@
       <default>"catalog"</default>
       <summary>Where search looks</summary>
     </key>
+    <key name="theme" type="s">
+      <choices>
+        <choice value="default"/>
+        <choice value="gtk"/>
+        <choice value="gtk-dark"/>
+        <choice value="gtk-light"/>
+      </choices>
+      <default>"default"</default>
+      <summary>Colour theme: the bundled palette or plain libadwaita</summary>
+    </key>
   </schema>
 </schemalist>
