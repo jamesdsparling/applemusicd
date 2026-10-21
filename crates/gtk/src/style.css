@@ -82,11 +82,11 @@ listview.song-list > row:not(:selected).activatable:active {
 
 listview.song-list.headed {
   background: none;
-  margin: 12px 11px;
 }
 
-listview.song-list.headed > row > * {
-  margin: 0 1px;
+listview.song-list.headed > row:not(:first-child) {
+  background-color: transparent;
+  box-shadow: none;
 }
 
 listview.song-list.headed > row:first-child,
@@ -102,12 +102,10 @@ listview.song-list.headed > row:first-child:active {
 
 listview.song-list.headed > row:nth-child(2) {
   border-radius: 12px 12px 0 0;
-  box-shadow: inset 1px 0 var(--card-shade-color), inset -1px 0 var(--card-shade-color), inset 0 1px var(--card-shade-color);
 }
 
 listview.song-list.headed > row:nth-child(2):last-child {
   border-radius: 12px;
-  box-shadow: 0 0 0 1px var(--card-shade-color);
 }
 
 cover.circular {
