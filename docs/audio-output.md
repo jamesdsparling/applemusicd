@@ -19,7 +19,7 @@ gapless join (#1). The audio that leaves the process is therefore the AudioConte
 The context runs at the output device's preferred rate (48000 Hz here). `baseLatency` was 0.0107 s and
 `outputLatency` 0.03–0.19 s. Chromium resamples once (44.1 to 48 kHz) and the sound server may resample again if the
 device runs at another rate. `new AudioContext({ sampleRate: 44100 })` would remove Chromium's resampler and let a
-44.1 kHz-capable server run the device at the source rate. Bit-perfect or exclusive output is out of reach: the
+44.1 kHz-capable server run the device at the source rate (#80). Bit-perfect or exclusive output is out of reach: the
 signal is decoded to float, mixed through Web Audio, and MusicKit's volume is a gain stage.
 
 ## Backend selection
@@ -57,13 +57,13 @@ Switches whose names appear in the binary (`strings`): `--disable-audio-output`,
   `setMediaKeys`. The cause is the `createMediaElementSource` capture. On a fresh `new Audio()` element it works, with
   Widevine MediaKeys or an MSE source too.
 - `AudioContext.setSinkId(deviceId)` on the engine's context works mid-track. It took 2 ms; the old stream went idle, a
-  new one linked to the chosen sink, and playback continued. This is the way to offer an output device setting.
+  new one linked to the chosen sink, and playback continued. This is the way to offer an output device setting (#78).
 
 ## How the stream appears
 
 Through pipewire-pulse: `application.name = applemusicd`, `application.icon-name = applemusicd`,
 `node.name = applemusicd`, `media.name = Playback`. There is **no `media.role`**, so role-based policies (ducking,
-"Music" routing) don't apply. Through the ALSA plugin: `application.name = "PipeWire ALSA [electron]"`,
+"Music" routing) don't apply (#77). Through the ALSA plugin: `application.name = "PipeWire ALSA [electron]"`,
 `node.name = alsa_playback.electron`, `media.name = "ALSA Playback"`, `client.api = alsa`.
 
 The MPRIS name (`org.mpris.MediaPlayer2.applemusicd`) is ours (`daemon/src/mpris`). Nothing links it to the stream
@@ -80,7 +80,7 @@ silence, and comes back when the volume rises above 0. A sound-server stream vol
   `wireplumber`). So the player pausing is desktop policy, not MusicKit. If the stream was idle (volume 0) playback
   continued.
 - In one run, after a sink was removed and recreated, the AudioContext stayed `suspended`: the position stuck at 1.56 s
-  while the daemon reported `playing`. `ctx.resume()` recovered it. The engine does not watch `statechange`.
+  while the daemon reported `playing`. `ctx.resume()` recovered it. The engine does not watch `statechange` (#79).
 - No `devicechange` event reached the page when a null sink was removed.
 - **Default device changed**: not tested, because it means changing James's default sink. A stream without a target
   (the normal case) follows the default; one started with `PULSE_SINK` (or `target.object`) stays where it is.
