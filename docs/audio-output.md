@@ -25,13 +25,17 @@ signal is decoded to float, mixed through Web Audio, and MusicKit's volume is a 
 ## Backend selection
 
 Chromium's `AudioManagerLinux` picks in this order: `--disable-audio-output` (fake), CRAS (ChromeOS only), PulseAudio
-(libpulse is `dlopen`ed; used if it loads and connects to a server), then ALSA (libasound, linked directly). The
-binary logs "Falling back to ALSA for audio output..." when Pulse fails. There is no native PipeWire backend: on
+(libpulse is `dlopen`ed; used if it loads and connects to a server), then ALSA (libasound, linked directly). The order
+is inferred from Chromium's `CreateAudioManager()` in `media/audio/linux/audio_manager_linux.cc`, not traced in this
+build. The measurements below agree with it, and `strings` on `daemon/node_modules/electron/dist/electron` finds
+`libpulse.so.0` and the message "Falling back to ALSA for audio output. PulseAudio is not available or could not be
+initialized.", which the Pulse-to-ALSA fallback logs. There is no native PipeWire backend: on
 PipeWire it is a PulseAudio client of pipewire-pulse. The audio service runs as an unsandboxed utility process
-(`--service-sandbox-type=none`). The Nix devShell provides libpulseaudio 17.0 and alsa-lib 1.2.15.3 through
-`LD_LIBRARY_PATH` (`flake.nix`).
+(`--service-sandbox-type=none`). The Nix devShell exposes libpulseaudio 17.0 and alsa-lib 1.2.15.3 through
+`NIX_LD_LIBRARY_PATH` (nix-ld); the packaged `applemusicd` wrapper adds them with `--prefix LD_LIBRARY_PATH`
+(`flake.nix`).
 
-Switches this build knows: `--disable-audio-output`, `--alsa-output-device`, `--alsa-input-device`,
+Switches whose names appear in the binary (`strings`): `--disable-audio-output`, `--alsa-output-device`, `--alsa-input-device`,
 `--audio-buffer-size`. `daemon/src/main.js` sets none of them.
 
 | Setup | Result |
