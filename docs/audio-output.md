@@ -84,3 +84,71 @@ silence, and comes back when the volume rises above 0. A sound-server stream vol
 - No `devicechange` event reached the page when a null sink was removed.
 - **Default device changed**: not tested, because it means changing James's default sink. A stream without a target
   (the normal case) follows the default; one started with `PULSE_SINK` (or `target.object`) stays where it is.
+
+## Volume
+
+Today the volume is MusicKit's: `player.setVolume` sends `volume / 100` to the page, which sets `mk.volume` (the
+element's volume, a linear gain). The MPRIS `Volume` is the same number. It is applied before
+`createMediaElementSource`, so the splice worklet (#1) sees the attenuated signal, while its thresholds are absolute
+(`SILENT` 0.0003, `LOUD` 0.01): at low volumes a real gap may no longer look like one. At volume 0 the output goes idle
+(above). The alternative is the sound server's stream volume (the sink-input volume pavucontrol and the GNOME mixer
+show). Measured on 2026-10-21 with a bare Electron page playing a 440 Hz oscillator into a null sink, started with
+`PULSE_SINK` and `PULSE_PROP` so the test stream had its own identity and never touched the `applemusicd` restore entry.
+
+### What was measured
+
+- **An outside volume sticks.** `pactl set-sink-input-volume <id> 50%` (and 30%) took effect and Chromium never reset
+  it; the page's own gain stayed independent of it.
+- **`PULSE_PROP` works.** `PULSE_PROP='application.id=amtest52 media.role=Music'` in Electron's environment showed up
+  on the sink-input as `application.id = "amtest52"` and `media.role = "music"`. That is a one-line way to set the role
+  (#77) and a stable id for us.
+- **Finding our streams.** The sink-input's `application.process.id` is the audio service utility process
+  (`app.getAppMetrics()`, `type: Utility`, `serviceName: audio.mojom.AudioService`), not the main process. One page
+  had **two** sink-inputs from that process at once, with identical properties.
+- **Streams are recreated.** After `ctx.suspend()` for 12 s one of them was removed, and `ctx.resume()` created a new
+  one. The new one came back at the 30% set on the old one, restored by the sound server, not by us. With the default
+  identity the restore key is `Output/Audio:application.name:applemusicd` (WirePlumber `stream-properties`), shared by
+  every instance, lab daemon included.
+- **Change events exist.** `pactl subscribe` reports `Event 'change' on sink-input #<id>` for each outside change, so
+  two-way sync (desktop mixer to `mixer.changed`) is possible.
+- **No client on the system.** James's machine has `wpctl`, `pw-cli` and `pw-dump`, but no `pactl` or libpulse
+  bindings for node. The daemon has no native dependencies.
+- Absolute levels from this harness were not reliable (two streams from one page; captured peaks did not scale with
+  the page gain although the page's analyser did), so no curve was measured. pipewire-pulse maps `pa_volume_t` to a
+  cubic gain (50% is -18.06 dB) and Chromium's gain is linear.
+
+### Backends
+
+The stream volume exists only when Chromium talks to a sound server: pipewire-pulse or PulseAudio. Through
+PipeWire's ALSA plugin the stream is still a PipeWire node (`application.name = "PipeWire ALSA [electron]"`), but a
+Pulse client can't see it. On plain ALSA there is no stream volume at all. So the in-page volume has to stay as the
+fallback either way.
+
+### What it would take
+
+1. Find our sink-inputs: those whose `application.process.id` is the audio service PID (or with a unique
+   `application.id` from `PULSE_PROP`). Handle several at once and their being replaced on suspend, device change
+   and engine reload.
+2. Set their volume and watch for changes. Options: implement the Pulse native protocol in JS (like `src/mpris` does
+   for D-Bus: auth cookie, `GET_SINK_INPUT_INFO_LIST`, `SET_SINK_INPUT_VOLUME`, `SUBSCRIBE`), about the size of the
+   D-Bus client; or spawn `pw-dump --monitor` and `wpctl set-volume <id>` (PipeWire only, a process per change,
+   output formats not stable). `pactl` would need the pulseaudio package added to the daemon's runtime.
+3. Keep the player's volume and the stream volume in step: one of them is the source of truth, and a stream that
+   appears restores from WirePlumber's saved value, which may disagree with the player's.
+4. Convert curves: the slider would map to the cubic scale (or the restore entry would store our linear value).
+
+### Trade-offs
+
+For the stream volume: no idle stream at 0, the worklet always sees full scale, the desktop mixer and our slider
+show the same thing, and it is what Spotify does. Against: a Pulse client in JS or extra runtime tools, a second path
+for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every new stream.
+mpv defaults to its own soft volume (`ao-volume` is opt-in) and Cider only sets `am.volume`, with an optional curve
+(`vol^1.661`, `audio.exponentialVolume`).
+
+### Recommendation
+
+Keep the in-page volume, but move it after the worklet: leave `mk.volume` at 1 and put a `GainNode` between the
+worklet and the destination. That fixes the worklet thresholds at low volumes and keeps one code path for every
+backend. Give the slider a perceptual curve (cubic, like PipeWire) while MPRIS stays linear in the 0..1 it reports.
+Set `media.role=Music` through `PULSE_PROP` (#77). Make the stream volume the source of truth only if James wants our
+slider to *be* the desktop mixer's `applemusicd` slider; that is a separate, larger issue.
