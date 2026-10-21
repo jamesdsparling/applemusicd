@@ -73,6 +73,14 @@ mod imp {
         #[template_child]
         pub header_controls: TemplateChild<gtk::Stack>,
         #[template_child]
+        pub header_more: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub narrow_breakpoint: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub album_sort_menu: TemplateChild<gio::Menu>,
+        #[template_child]
+        pub song_sort_menu: TemplateChild<gio::Menu>,
+        #[template_child]
         pub albums_play_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub albums_shuffle_button: TemplateChild<gtk::Button>,
@@ -348,6 +356,17 @@ impl Window {
                 }
             });
         }
+        let play_section = gio::SimpleAction::new("play-section", Some(glib::VariantTy::BOOLEAN));
+        let this = self.downgrade();
+        play_section.connect_activate(move |_, param| {
+            if let (Some(this), Some(shuffle)) =
+                (this.upgrade(), param.and_then(bool::from_variant))
+            {
+                this.current_tab().play_section(shuffle);
+            }
+        });
+        self.add_action(&play_section);
+        self.connect_current_breakpoint_notify(|this| this.sync_header());
         let this = self.downgrade();
         imp.back_button.connect_clicked(move |_| {
             if let Some(this) = this.upgrade() {
@@ -576,7 +595,42 @@ impl Window {
             } else {
                 &controls
             });
+        let narrow = self.current_breakpoint().as_ref() == Some(&*imp.narrow_breakpoint);
+        let menu = if narrow {
+            self.header_menu(&controls)
+        } else {
+            None
+        };
+        imp.header_controls.set_visible(menu.is_none());
+        crate::context::lazy_menu(&imp.header_more, menu);
         imp.back_button.set_visible(tab.can_pop());
+    }
+
+    fn header_menu(&self, controls: &str) -> Option<crate::context::MenuFn> {
+        let imp = self.imp();
+        let (prefix, pane, sort) = match controls {
+            "albums" => ("album", true, imp.album_sort_menu.clone()),
+            "songs" => ("song", false, imp.song_sort_menu.clone()),
+            _ => return None,
+        };
+        Some(crate::context::menu_fn(move || {
+            let menu = gio::Menu::new();
+            let play = gio::Menu::new();
+            play.append(Some("Play"), Some("win.play-section(false)"));
+            play.append(Some("Shuffle"), Some("win.play-section(true)"));
+            menu.append_section(None, &play);
+            let view = gio::Menu::new();
+            if pane {
+                view.append(Some("Show Albums Beside the List"), Some("win.album-pane"));
+            }
+            view.append(
+                Some("Only Favourites"),
+                Some(&format!("win.{prefix}-favourites")),
+            );
+            menu.append_section(None, &view);
+            menu.append_section(Some("Sort"), &sort);
+            menu
+        }))
     }
 
     fn open_section_in_new_tab(&self, name: &str) {

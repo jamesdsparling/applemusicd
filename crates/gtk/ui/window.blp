@@ -28,6 +28,18 @@ template $AmWindow: Adw.ApplicationWindow {
     }
   }
 
+  Adw.Breakpoint narrow_breakpoint {
+    condition ("max-width: 500sp")
+
+    setters {
+      split.collapsed: true;
+      split.show-sidebar: false;
+      split.enable-show-gesture: true;
+      split.enable-hide-gesture: true;
+      player_bar.compact: true;
+    }
+  }
+
   content: Adw.ToastOverlay toast_overlay {
     child: Gtk.Stack connection_stack {
       transition-type: crossfade;
@@ -245,6 +257,13 @@ template $AmWindow: Adw.ApplicationWindow {
                       }
                     };
                   }
+                }
+
+                [end]
+                Gtk.MenuButton header_more {
+                  icon-name: "view-more-symbolic";
+                  tooltip-text: _("More");
+                  visible: false;
                 }
                 }
 
