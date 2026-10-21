@@ -136,8 +136,19 @@ fn cache_dir() -> PathBuf {
     glib::user_cache_dir().join("applemusicd").join("art")
 }
 
+fn cache_key(url: &str) -> &str {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return url;
+    };
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    if !host.ends_with(".blobstore.apple.com") {
+        return url;
+    }
+    url.split_once('?').map_or(url, |(base, _)| base)
+}
+
 fn cache_path(url: &str) -> PathBuf {
-    let hash = glib::compute_checksum_for_string(glib::ChecksumType::Sha256, url)
+    let hash = glib::compute_checksum_for_string(glib::ChecksumType::Sha256, cache_key(url))
         .map(|s| s.to_string())
         .unwrap_or_default();
     cache_dir().join(hash)
@@ -145,7 +156,7 @@ fn cache_path(url: &str) -> PathBuf {
 
 pub fn cached(template: &str, pixels: u32) -> Option<gdk::Texture> {
     let url = resolve(template, pixels);
-    CACHE.with_borrow_mut(|c| c.lru.get(&url))
+    CACHE.with_borrow_mut(|c| c.lru.get(cache_key(&url)))
 }
 
 pub fn load(
@@ -155,7 +166,7 @@ pub fn load(
     done: impl FnOnce(&gdk::Texture) + 'static,
 ) {
     let url = resolve(template, pixels);
-    if let Some(texture) = CACHE.with_borrow_mut(|c| c.lru.get(&url)) {
+    if let Some(texture) = CACHE.with_borrow_mut(|c| c.lru.get(cache_key(&url))) {
         done(&texture);
         return;
     }
@@ -199,7 +210,7 @@ async fn fetch(url: String) {
     let texture = fetch_texture(&url).await;
     let waiting = CACHE.with_borrow_mut(|c| {
         match &texture {
-            Some(t) => c.lru.insert(url.clone(), t.clone()),
+            Some(t) => c.lru.insert(cache_key(&url).to_string(), t.clone()),
             None => c.fail(url.clone()),
         }
         c.pending.remove(&url).unwrap_or_default()
@@ -313,6 +324,23 @@ mod tests {
         );
         assert_eq!(bucket(1), 64);
         assert_eq!(bucket(4000), 1024);
+    }
+
+    #[test]
+    fn keys_presigned_blobstore_urls_without_the_signature() {
+        let a = "https://store-033.blobstore.apple.com/sq-mq-us-033/x/image?X-Amz-Date=20261022T000000Z&X-Amz-Expires=86400&X-Amz-Signature=aa";
+        let b = "https://store-033.blobstore.apple.com/sq-mq-us-033/x/image?X-Amz-Date=20261022T120000Z&X-Amz-Expires=86400&X-Amz-Signature=bb";
+        assert_eq!(
+            cache_key(a),
+            "https://store-033.blobstore.apple.com/sq-mq-us-033/x/image"
+        );
+        assert_eq!(cache_path(a), cache_path(b));
+        let other = "https://store-033.blobstore.apple.com/sq-mq-us-033/y/image?X-Amz-Signature=aa";
+        assert_ne!(cache_path(a), cache_path(other));
+        let catalog = "https://is1-ssl.mzstatic.com/image/thumb/a/128x128bb.jpg?v=1";
+        assert_eq!(cache_key(catalog), catalog);
+        let lookalike = "https://example.com/x.blobstore.apple.com/image?sig=1";
+        assert_eq!(cache_key(lookalike), lookalike);
     }
 
     #[test]
