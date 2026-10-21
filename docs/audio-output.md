@@ -88,8 +88,9 @@ silence, and comes back when the volume rises above 0. A sound-server stream vol
 ## Volume
 
 Today the volume is MusicKit's: `player.setVolume` sends `volume / 100` to the page, which sets `mk.volume` (the
-element's volume, a linear gain). The MPRIS `Volume` is the same number. It is applied before
-`createMediaElementSource`, so the splice worklet (#1) sees the attenuated signal, while its thresholds are absolute
+element's volume, a linear gain). The MPRIS `Volume` is the same number. The element's volume is presumably applied before
+`createMediaElementSource`, so the splice worklet (#1) would see the attenuated signal (inferred from Chromium's
+behaviour, not observed here; Firefox applies it differently), while its thresholds are absolute
 (`SILENT` 0.0003, `LOUD` 0.01): at low volumes a real gap may no longer look like one. At volume 0 the output goes idle
 (above). The alternative is the sound server's stream volume (the sink-input volume pavucontrol and the GNOME mixer
 show). Measured on 2026-10-21 with a bare Electron page playing a 440 Hz oscillator into a null sink, started with
@@ -141,14 +142,18 @@ fallback either way.
 
 For the stream volume: no idle stream at 0, the worklet always sees full scale, the desktop mixer and our slider
 show the same thing, and Spotify's Linux client is said to work this way (not checked here). Against: a Pulse client in JS or extra runtime tools, a second path
-for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every new stream.
+for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every new stream. That includes role entries: James's
+`stream-properties` has `Output/Audio:media.role:Music` at `channelVolumes` 0.027, so a stream with
+`media.role=Music` (#77) could be restored at a near-silent level. In the test the `application.id` entry won, but
+#77 should check which key WirePlumber restores from.
 mpv defaults to its own soft volume (`ao-volume` is opt-in; from its manual, not tested). Cider only sets `am.volume`, with an optional curve
-(`vol^1.661`, `audio.exponentialVolume`).
+(`vol^1.661`, setting `audio.exponentialVolume`; `calculateExponentialVolume` in Cider's `src/utils/index.ts`).
 
 ### Recommendation
 
 Keep the in-page volume, but move it after the worklet: leave `mk.volume` at 1 and put a `GainNode` between the
 worklet and the destination. That fixes the worklet thresholds at low volumes and keeps one code path for every
-backend. Give the slider a perceptual curve (cubic, like PipeWire) while MPRIS stays linear in the 0..1 it reports.
+backend. With `mk.volume` pinned at 1 the element never plays at volume 0; whether the stream still goes idle when
+the `GainNode` is at 0 is untested, since the output is silent either way. Give the slider a perceptual curve (cubic, like PipeWire) while MPRIS stays linear in the 0..1 it reports.
 Set `media.role=Music` through `PULSE_PROP` (#77). Make the stream volume the source of truth only if James wants our
 slider to *be* the desktop mixer's `applemusicd` slider; that is a separate, larger issue.
