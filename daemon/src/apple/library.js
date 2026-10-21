@@ -19,7 +19,10 @@ class AmpLibrary {
       if (e.status === 401 || e.status === 403 || /UNAUTHORIZED|USER_TOKEN|not signed in/i.test(`${e.code} ${e.message}`))
         throw new RpcError(codes.not_authorized, "sign in to Apple Music to see your library");
       if (e.status === 404) throw notFound(e.message);
-      throw new RpcError(codes.upstream, `Apple Music library request failed: ${e.message}`);
+      throw Object.assign(new RpcError(codes.upstream, `Apple Music library request failed: ${e.message}`), {
+        status: e.status ?? null,
+        retryAfter: e.retryAfter ?? null,
+      });
     }
   }
 
