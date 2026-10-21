@@ -9,7 +9,9 @@ function setup(responses, userToken = "user", { random = () => 0.5 } = {}) {
   const refreshes = [];
   const fetch = async (url, init) => {
     calls.push({ url: String(url), init });
-    return responses.shift();
+    const r = responses.shift();
+    if (r instanceof Error) throw r;
+    return r;
   };
   const tokens = { get: async () => "dev", refresh: async () => refreshes.push(1) };
   const delays = [];
@@ -71,4 +73,14 @@ test("a Retry-After beyond the wait limit fails at once and carries the hint", a
   await assert.rejects(client.request("GET", "/v1/x"), { status: 429, retryAfter: 600_000 });
   assert.equal(calls.length, 1);
   assert.deepEqual(delays, []);
+});
+
+test("network failures and timeouts are retried with backoff, then fail without a status", async () => {
+  const { client, calls, delays } = setup([new Error("timeout"), reply(200, "{}")]);
+  assert.deepEqual(await client.request("GET", "/v1/x"), {});
+  assert.equal(calls.length, 2);
+  assert.deepEqual(delays, [750]);
+  const down = setup([new Error("a"), new Error("b"), new Error("c"), new Error("d")]);
+  await assert.rejects(down.client.request("GET", "/v1/x"), { status: null, message: /unreachable: d/ });
+  assert.deepEqual(down.delays, [750, 1500, 3000]);
 });

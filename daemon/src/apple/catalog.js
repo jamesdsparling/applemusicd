@@ -1,5 +1,5 @@
 const { appleHeaders } = require("./headers");
-const { retryDelay } = require("./client");
+const { retryDelay, unreachableDelay } = require("./client");
 const { uriOf } = require("../core/uri");
 const shapes = require("../core/shapes");
 const { rel, songFields, albumAttributes } = require("./library-map");
@@ -82,7 +82,11 @@ class CatalogResolver {
           signal: AbortSignal.timeout(15_000),
         });
       } catch (e) {
-        throw new RpcError(codes.upstream, `Apple Music API unreachable: ${e.message ?? e}`);
+        const wait = unreachableDelay(attempt, this);
+        if (wait == null) throw new RpcError(codes.upstream, `Apple Music API unreachable: ${e.message ?? e}`);
+        this.log(`catalog request failed (${e.message ?? e}), retrying in ${wait} ms`);
+        await this.delay(wait);
+        continue;
       }
       if (res.status === 401 && !unauthorized) {
         unauthorized = true;

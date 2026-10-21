@@ -24,6 +24,10 @@ function backoff(attempt, hint, random = Math.random) {
   return Math.round(cap / 2 + (random() * cap) / 2);
 }
 
+function unreachableDelay(attempt, { random = Math.random } = {}) {
+  return attempt < RETRIES ? backoff(attempt, null, random) : null;
+}
+
 function retryDelay(res, attempt, { now = Date.now, random = Math.random } = {}) {
   if (!RETRYABLE(res.status) || attempt >= RETRIES) return null;
   const wait = backoff(attempt, retryAfterMs(res, now()), random);
@@ -57,7 +61,11 @@ class AmpClient {
           signal: AbortSignal.timeout(15_000),
         });
       } catch (e) {
-        throw statusError(`Apple Music API unreachable: ${e.message ?? e}`, null);
+        const wait = unreachableDelay(attempt, this);
+        if (wait == null) throw statusError(`Apple Music API unreachable: ${e.message ?? e}`, null);
+        this.log(`library request failed (${e.message ?? e}), retrying in ${wait} ms`);
+        await this.delay(wait);
+        continue;
       }
       if (res.status === 401 && !unauthorized) {
         unauthorized = true;
@@ -83,4 +91,4 @@ class AmpClient {
   }
 }
 
-module.exports = { AmpClient, retryDelay, retryAfterMs };
+module.exports = { AmpClient, retryDelay, retryAfterMs, unreachableDelay };
