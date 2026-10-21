@@ -1,3 +1,4 @@
+use applemusicd_client::proto::uri::{Kind, Uri};
 use applemusicd_client::proto::{InsertAt, ItemId};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -285,24 +286,13 @@ impl Application {
     fn playlist_action(
         &self,
         name: &str,
-        run: impl Fn(&Application, Vec<String>) + Clone + 'static,
+        run: impl Fn(&Application, Vec<String>) + 'static,
     ) -> gio::SimpleAction {
         let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
         let app = self.downgrade();
         action.connect_activate(move |_, param| {
-            if let (Some(app), Some(id)) = (app.upgrade(), param.and_then(String::from_variant))
-                && let Some(c) = app.session().client()
-            {
-                let run = run.clone();
-                app.spawn(
-                    async move { c.library_playlist(id).await },
-                    move |app, detail| {
-                        let uris: Vec<String> = detail.tracks.into_iter().map(|s| s.uri).collect();
-                        if !uris.is_empty() {
-                            run(app, uris);
-                        }
-                    },
-                );
+            if let (Some(app), Some(id)) = (app.upgrade(), param.and_then(String::from_variant)) {
+                run(&app, vec![Uri::new(Kind::LibraryPlaylist, id).to_string()]);
             }
         });
         action
