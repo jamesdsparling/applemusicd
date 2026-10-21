@@ -13,6 +13,8 @@ const TOP = 25;
 const KINDS = ["songs", "albums", "artists", "playlists"];
 const PIN_MS = 5 * 60_000;
 const RESIGN_MS = 12 * 60 * 60_000;
+const COOLDOWN_MS = 30 * 60_000;
+const MAX_COOLDOWN_MS = FULL_INTERVAL_MS;
 
 const SOURCES = {
   songs: {
@@ -65,6 +67,19 @@ class LibrarySync extends EventEmitter {
     this.running = null;
     this.pinned = new Map();
     this.removed = new Map();
+    this.limited = null;
+    this.cooldownUntil = 0;
+    this.strikes = 0;
+  }
+
+  async call(path, query) {
+    if (this.limited) throw this.limited;
+    try {
+      return await this.get(path, query);
+    } catch (e) {
+      if (e.status === 429) this.limited ??= e;
+      throw e;
+    }
   }
 
   pin(ids, favourite) {
@@ -118,18 +133,9 @@ class LibrarySync extends EventEmitter {
 
   async page(path, query, offset, expectRows) {
     for (let attempt = 0; ; attempt++) {
-      try {
-        const body = await this.get(path, { ...query, offset, limit: PAGE });
-        const rows = body?.data ?? [];
-        if (rows.length === 0 && expectRows && attempt < RETRIES) {
-          await this.delay(500 * (attempt + 1));
-          continue;
-        }
-        return body;
-      } catch (e) {
-        if (e.code === codes.not_authorized || attempt >= RETRIES) throw e;
-        await this.delay(1000 * (attempt + 1));
-      }
+      const body = await this.call(path, { ...query, offset, limit: PAGE });
+      if ((body?.data ?? []).length > 0 || !expectRows || attempt >= RETRIES) return body;
+      await this.delay(500 * (attempt + 1));
     }
   }
 
@@ -180,12 +186,15 @@ class LibrarySync extends EventEmitter {
   launch(kinds, quick) {
     this.running = (async () => {
       this.setState("syncing");
+      this.limited = null;
       try {
         const changed = await this.pass(kinds, quick);
+        this.strikes = 0;
         this.setState("idle");
         if (changed.length) this.emit("changed", { kinds: changed });
         return changed;
       } catch (e) {
+        if (this.limited) return this.coolDown(kinds);
         const signedOut = e.code === codes.not_authorized;
         this.log(`library ${kinds.size ? "sync" : "check"} failed:`, e.message);
         this.setState(signedOut ? "signed_out" : "error", signedOut ? null : e.message);
@@ -198,6 +207,15 @@ class LibrarySync extends EventEmitter {
       }
     })();
     return this.running;
+  }
+
+  coolDown(kinds) {
+    const wait = Math.min(MAX_COOLDOWN_MS, Math.max(this.limited.retryAfter ?? 0, COOLDOWN_MS * 2 ** this.strikes++));
+    this.cooldownUntil = this.now() + wait;
+    const until = new Date(this.cooldownUntil).toISOString();
+    this.log(`library ${kinds.size ? "sync" : "check"} rate limited, pausing syncs until ${until}`);
+    this.setState("error", `rate limited by Apple Music until ${until}`);
+    return [];
   }
 
   async pass(kinds, quick) {
@@ -224,7 +242,7 @@ class LibrarySync extends EventEmitter {
 
   async stale(kind) {
     const src = SOURCES[kind];
-    const body = await this.get(src.path, { ...src.query, offset: 0, limit: src.top ? TOP : 1 });
+    const body = await this.call(src.path, { ...src.query, offset: 0, limit: src.top ? TOP : 1 });
     const total = body?.meta?.total ?? null;
     if (total != null && String(total) !== this.db.getMeta(`total:${kind}`)) return true;
     if (!src.top) return false;
@@ -233,7 +251,7 @@ class LibrarySync extends EventEmitter {
 
   async favourites(kind) {
     const src = SOURCES[kind];
-    const { items } = await listAll((offset) => this.get(src.path, { "filter[inFavorites]": "true", offset, limit: PAGE }), {
+    const { items } = await listAll((offset) => this.call(src.path, { "filter[inFavorites]": "true", offset, limit: PAGE }), {
       size: PAGE,
       concurrency: this.concurrency,
     });
@@ -253,6 +271,10 @@ class LibrarySync extends EventEmitter {
   }
 
   tick() {
+    if (this.now() < this.cooldownUntil) {
+      this.log("library check skipped, rate limited until", new Date(this.cooldownUntil).toISOString());
+      return Promise.resolve([]);
+    }
     const full = Number(this.db.getMeta("full_at") ?? 0);
     return this.now() - full > FULL_INTERVAL_MS ? this.full() : this.quick();
   }
