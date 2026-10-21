@@ -63,12 +63,21 @@
     const node = new AudioWorkletNode(context, "splice", { outputChannelCount: [2] });
     node.port.onmessage = (e) => bridge.log("splice worklet:", JSON.stringify(e.data));
     node.connect(context.destination);
+    context.addEventListener("statechange", keepRunning);
+    navigator.mediaDevices?.addEventListener("devicechange", keepRunning);
     return { context, node, element: null };
+  }
+
+  function keepRunning() {
+    const context = audio?.context;
+    if (context?.state !== "suspended" || !audio.element || audio.element.paused) return;
+    bridge.log("audio output suspended while playing, resuming it");
+    context.resume().catch((e) => bridge.log("could not resume the audio output:", e?.message ?? String(e)));
   }
 
   async function hookAudio() {
     const element = MusicKitHooks.mediaElement(mk);
-    if (!element || hooked.has(element)) return;
+    if (!element || hooked.has(element)) return keepRunning();
     hooked.add(element);
     audioReady ??= createAudio();
     const created = await audioReady;
