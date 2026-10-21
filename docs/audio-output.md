@@ -78,8 +78,8 @@ at gain 0 the stream stays `running` (checked for 20 s on 2026-10-21).
 - **Target sink removed** (`pw-cli destroy` on the null sink the stream was on): pipewire-pulse moves the stream to the
   default sink. If the stream is running, WirePlumber then calls `Pause` on every MPRIS player, ours included
   (`linking.pause-playback`, "Pause media players if their target sink is removed"; seen with `dbus-monitor`, sender
-  `wireplumber`). So the player pausing is desktop policy, not MusicKit. If the stream was idle (volume 0) playback
-  continued.
+  `wireplumber`). So the player pausing is desktop policy, not MusicKit. Before #97, if the stream was idle (volume 0)
+  playback continued. Since #97 the stream doesn't go idle at gain 0, so removing the sink pauses at volume 0 too.
 - In one run, after a sink was removed and recreated, the AudioContext stayed `suspended`: the position stuck at 1.56 s
   while the daemon reported `playing`. `ctx.resume()` recovered it. The engine does not watch `statechange` (#79).
 - No `devicechange` event reached the page when a null sink was removed.
@@ -88,16 +88,17 @@ at gain 0 the stream stays `running` (checked for 20 s on 2026-10-21).
 
 ## Volume
 
-The volume is in the page (#97): `player.setVolume` sends `(volume / 100) ** 3` (a cubic curve like PipeWire's,
-50% = -18 dB) to the page, which sets a `GainNode` between the splice worklet (#1) and the destination and leaves
+The volume is in the page (#97): `player.setVolume` sends `(volume / 100) ** 3` (a cubic curve like PipeWire's, 50% =
+-18 dB) to the page, which sets a `GainNode` between the splice worklet (#1) and the destination and leaves
 `mk.volume` at 1 once the media element is routed through the graph (before that, or if MusicKit's internals changed,
 the gain goes to `mk.volume`). The MPRIS `Volume` stays the linear slider position (`volume / 100`). Before #97 the
 slider set `mk.volume` linearly, so 10% was only -20 dB, and the element's volume is presumably applied before
 `createMediaElementSource`, so the worklet saw the attenuated signal while its thresholds are absolute (`SILENT`
 0.0003, `LOUD` 0.01). Measured on the lab null sink (same position, 2 s RMS) at slider 50/25/10%: linear
--6.0/-12.0/-19.9 dB, cubic -18.0/-36.1/-59.9 dB. The alternative is the sound server's stream volume (the sink-input volume pavucontrol and the GNOME mixer
-show). Measured on 2026-10-21 with a bare Electron page playing a 440 Hz oscillator into a null sink, started with
-`PULSE_SINK` and `PULSE_PROP` so the test stream had its own identity and never touched the `applemusicd` restore entry.
+-6.0/-12.0/-19.9 dB, cubic -18.0/-36.1/-59.9 dB. The alternative is the sound server's stream volume (the sink-input
+volume pavucontrol and the GNOME mixer show). Measured on 2026-10-21 with a bare Electron page playing a 440 Hz
+oscillator into a null sink, started with `PULSE_SINK` and `PULSE_PROP` so the test stream had its own identity and
+never touched the `applemusicd` restore entry.
 
 ### What was measured
 
@@ -143,13 +144,14 @@ fallback either way.
 
 ### Trade-offs
 
-For the stream volume: no idle stream at 0, the worklet always sees full scale, the desktop mixer and our slider
-show the same thing, and Spotify's Linux client is said to work this way (not checked here). Against: a Pulse client in JS or extra runtime tools, a second path
-for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every new stream. That includes role entries: James's
-`stream-properties` has `Output/Audio:media.role:Music` at `channelVolumes` 0.027, so a stream with
-`media.role=Music` (#77) could be restored at a near-silent level. In the test the `application.id` entry won, but
-#77 should check which key WirePlumber restores from.
-mpv defaults to its own soft volume (`ao-volume` is opt-in; from its manual, not tested). Cider only sets `am.volume`, with an optional curve
+For the stream volume: the desktop mixer and our slider show the same thing (since #97 the in-page `GainNode` also
+keeps the stream running at 0 and the worklet at full scale, so those no longer separate the options), and Spotify's
+Linux client is said to work this way (not checked here). Against: a Pulse client in JS or extra runtime tools, a
+second path for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every
+new stream. That includes role entries: James's `stream-properties` has `Output/Audio:media.role:Music` at
+`channelVolumes` 0.027, so a stream with `media.role=Music` (#77) could be restored at a near-silent level. In the
+test the `application.id` entry won, but #77 should check which key WirePlumber restores from. mpv defaults to its own
+soft volume (`ao-volume` is opt-in; from its manual, not tested). Cider only sets `am.volume`, with an optional curve
 (`vol^1.661`, setting `audio.exponentialVolume`; `calculateExponentialVolume` in Cider's `src/utils/index.ts`).
 
 ### Recommendation
