@@ -243,21 +243,6 @@ impl ArtistView {
         imp.top_songs
             .replace(detail.top_songs.iter().map(Song::from_catalog).collect());
         self.show_top_songs();
-        if let Some(id) = catalog.filter(|_| detail.top_songs.is_empty()) {
-            let id = id.clone();
-            imp.request.start(
-                self,
-                move |c| async move { c.artist(id).await },
-                |this, result| {
-                    if let Ok(detail) = result {
-                        this.imp()
-                            .top_songs
-                            .replace(detail.top_songs.iter().map(Song::from_catalog).collect());
-                        this.show_top_songs();
-                    }
-                },
-            );
-        }
         imp.albums_box.remove_all();
         for album in &detail.albums {
             let tile = album_tile(album, year(album.release_date.as_deref()).unwrap_or(""));
