@@ -5,6 +5,7 @@ use gtk::{CompositeTemplate, gdk, gio, glib};
 use crate::application::Application;
 use crate::menus;
 use crate::model::Song;
+use crate::playlist_view::CardBackdrop;
 use crate::song_list;
 use crate::song_row::{Leading, SongRow};
 
@@ -17,6 +18,10 @@ mod imp {
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
+        pub card_backdrop: TemplateChild<CardBackdrop>,
+        #[template_child]
+        pub scroller: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
         pub list_view: TemplateChild<gtk::ListView>,
     }
 
@@ -27,6 +32,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            CardBackdrop::ensure_type();
             klass.bind_template();
         }
 
@@ -88,8 +94,10 @@ impl QueuePage {
             add_drag_and_drop(&row);
             item.set_child(Some(&row));
         });
-        factory.connect_bind(|_, item| {
+        let backdrop = imp.card_backdrop.get();
+        factory.connect_bind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            backdrop.bound(item);
             let song = item.item().and_downcast::<Song>().unwrap();
             let row = item.child().and_downcast::<SongRow>().unwrap();
             let menu_song = song.clone();
@@ -106,6 +114,8 @@ impl QueuePage {
             }
         });
         imp.list_view.set_factory(Some(&factory));
+        imp.card_backdrop
+            .track(&imp.list_view, &imp.scroller, &store, 0);
         imp.list_view
             .set_model(Some(&gtk::NoSelection::new(Some(store.clone()))));
         imp.list_view.connect_activate(move |_, position| {

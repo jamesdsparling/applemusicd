@@ -18,21 +18,22 @@ template $AmQueuePage: Adw.Bin {
     Gtk.StackPage {
       name: "list";
 
-      child: Gtk.ScrolledWindow {
-        hscrollbar-policy: never;
+      child: $AmCardBackdrop card_backdrop {
+        Gtk.ScrolledWindow scroller {
+          hscrollbar-policy: never;
 
-        child: Adw.ClampScrollable {
-          maximum-size: 900;
+          child: Adw.ClampScrollable {
+            maximum-size: 900;
 
-          child: Gtk.ListView list_view {
-            single-click-activate: true;
+            child: Gtk.ListView list_view {
+              single-click-activate: true;
 
-            styles [
-              "navigation-sidebar",
-              "song-list",
-            ]
+              styles [
+                "song-list",
+              ]
+            };
           };
-        };
+        }
       };
     }
   };
