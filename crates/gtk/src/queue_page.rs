@@ -135,11 +135,14 @@ fn add_drag_and_drop(row: &SongRow) {
         Some(gdk::ContentProvider::for_value(&song.id().to_value()))
     });
     let weak = row.downgrade();
-    source.connect_drag_begin(move |source, _| {
-        if let Some(row) = weak.upgrade() {
-            let paintable = gtk::WidgetPaintable::new(Some(&row));
-            source.set_icon(Some(&paintable), 0, 0);
-        }
+    source.connect_drag_begin(move |_, drag| {
+        let Some(row) = weak.upgrade() else { return };
+        let Some(song) = row.song() else { return };
+        let icon = SongRow::new(Leading::Cover);
+        icon.bind(&song, &song_list::subtitle(&song, true), None);
+        icon.add_css_class("card");
+        icon.set_size_request(row.width(), row.height());
+        gtk::DragIcon::for_drag(drag).set_child(Some(&icon));
     });
     row.add_controller(source);
 
