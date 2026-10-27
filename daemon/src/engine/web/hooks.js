@@ -50,6 +50,21 @@ window.MusicKitHooks = (() => {
     proto.preloadItem.deduped = true;
   }
 
+  function dedupePrepares(mk) {
+    const pb = playback(mk);
+    if (pb.prepareToPlay.deduped) return;
+    const prepareToPlay = pb.prepareToPlay;
+    pb.prepareToPlay = function (item, ...rest) {
+      if (this.preparing?.item === item) return this.preparing.promise;
+      const promise = prepareToPlay.call(this, item, ...rest).finally(() => {
+        if (this.preparing?.promise === promise) this.preparing = null;
+      });
+      this.preparing = { item, promise };
+      return promise;
+    };
+    pb.prepareToPlay.deduped = true;
+  }
+
   function boxes(view, start, end) {
     const out = {};
     for (let at = start; at + 8 <= end; ) {
@@ -136,6 +151,7 @@ window.MusicKitHooks = (() => {
     const gaps = [...missing(mk), ...missingPlayer(mk)];
     if (gaps.length) return { ok: false, missing: gaps };
     dedupePreloads(mk);
+    dedupePrepares(mk);
     patchBuffers(mk, onSplice);
     return { ok: true, missing: [] };
   }
