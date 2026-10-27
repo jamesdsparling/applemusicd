@@ -27,10 +27,13 @@
 @define-color sidebar_fg_color #dcd7ba;
 @define-color sidebar_backdrop_color @window_bg_color;
 @define-color sidebar_shade_color rgba(0, 0, 0, 0.07);
+@define-color sidebar_border_color rgba(0, 0, 6, 0.36);
 @define-color secondary_sidebar_bg_color @sidebar_bg_color;
 @define-color secondary_sidebar_fg_color @sidebar_fg_color;
 @define-color secondary_sidebar_backdrop_color @sidebar_backdrop_color;
 @define-color secondary_sidebar_shade_color @sidebar_shade_color;
+@define-color secondary_sidebar_border_color @sidebar_border_color;
+@define-color thumbnail_fg_color white;
 @define-color card_bg_color #0d0c0c;
 @define-color card_fg_color #dcd7ba;
 @define-color card_shade_color rgba(0, 0, 0, 0.07);
@@ -87,19 +90,15 @@
 @define-color dark_4 #dcd7ba;
 @define-color dark_5 #dcd7ba;
 :root {
-  --accent-color: @accent_color;
+  --accent-color: oklab(0.85 -0.021877 -0.024661);
   --accent-bg-color: @accent_bg_color;
   --accent-fg-color: @accent_fg_color;
-  --destructive-color: @destructive_color;
   --destructive-bg-color: @destructive_bg_color;
   --destructive-fg-color: @destructive_fg_color;
-  --success-color: @success_color;
   --success-bg-color: @success_bg_color;
   --success-fg-color: @success_fg_color;
-  --warning-color: @warning_color;
   --warning-bg-color: @warning_bg_color;
   --warning-fg-color: @warning_fg_color;
-  --error-color: @error_color;
   --error-bg-color: @error_bg_color;
   --error-fg-color: @error_fg_color;
   --window-bg-color: @window_bg_color;
@@ -116,10 +115,13 @@
   --sidebar-fg-color: @sidebar_fg_color;
   --sidebar-backdrop-color: @sidebar_backdrop_color;
   --sidebar-shade-color: @sidebar_shade_color;
+  --sidebar-border-color: @sidebar_border_color;
   --secondary-sidebar-bg-color: @secondary_sidebar_bg_color;
   --secondary-sidebar-fg-color: @secondary_sidebar_fg_color;
   --secondary-sidebar-backdrop-color: @secondary_sidebar_backdrop_color;
   --secondary-sidebar-shade-color: @secondary_sidebar_shade_color;
+  --secondary-sidebar-border-color: @secondary_sidebar_border_color;
+  --thumbnail-fg-color: @thumbnail_fg_color;
   --card-bg-color: @card_bg_color;
   --card-fg-color: @card_fg_color;
   --card-shade-color: @card_shade_color;
@@ -129,6 +131,7 @@
   --popover-fg-color: @popover_fg_color;
   --popover-shade-color: @popover_shade_color;
   --shade-color: @shade_color;
+  --overview-bg-color: #28282c;
   --scrollbar-outline-color: @scrollbar_outline_color;
   --blue-1: @blue_1;
   --blue-2: @blue_2;
