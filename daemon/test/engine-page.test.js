@@ -211,6 +211,28 @@ test("preloading the same item twice shares one preload", async () => {
   assert.deepEqual(player.preloaded, ["x", "x"]);
 });
 
+test("MusicKit preparing the queued item itself shares one prepare with the page", async () => {
+  let finish;
+  const page = await playing({
+    mutate: (mk) => {
+      const pb = mk._services.mediaItemPlayback;
+      pb.prepareToPlay = function (item) {
+        this.prepared.push(item.id);
+        return new Promise((resolve) => (finish = resolve));
+      };
+      const playLater = mk.playLater;
+      mk.playLater = async (args) => {
+        await playLater(args);
+        pb.prepareToPlay(mk.queue.item(mk.queue.length - 1));
+      };
+    },
+  });
+  await page.tick(95, 100);
+  assert.deepEqual(page.mk._services.mediaItemPlayback.prepared, ["pb"]);
+  finish();
+  await page.flush();
+});
+
 test("loading a new item clears the armed state", async () => {
   const page = await armed();
   await page.op("load", C);
