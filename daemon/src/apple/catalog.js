@@ -14,6 +14,9 @@ const ARTIST_ALBUMS_MAX = 1000;
 const TOP_SONGS_PAGE = 100;
 const SONG_CACHE = 5000;
 const ALBUM_CACHE = 300;
+const SEARCH_CACHE = 100;
+const ARTIST_CACHE = 50;
+const BRIEF_TTL = 10 * 60_000;
 
 const firstId = (resource, name) => rel(resource, name)?.id ?? null;
 
@@ -68,6 +71,20 @@ class CatalogResolver {
     this.log = log;
     this.songs = new Lru(SONG_CACHE);
     this.albums = new Lru(ALBUM_CACHE);
+    this.searches = new Lru(SEARCH_CACHE);
+    this.artists = new Lru(ARTIST_CACHE);
+  }
+
+  brief(cache, key, load) {
+    const hit = cache.get(key);
+    if (hit && this.now() - hit.at < BRIEF_TTL) return hit.value;
+    const value = load();
+    const entry = { at: this.now(), value };
+    cache.set(key, entry);
+    value.catch(() => {
+      entry.at = -Infinity;
+    });
+    return value;
   }
 
   async request(path) {
@@ -156,6 +173,10 @@ class CatalogResolver {
   }
 
   async search({ term, limit = 10 }) {
+    return this.brief(this.searches, JSON.stringify([await this.storefront(), term, limit]), () => this.loadSearch(term, limit));
+  }
+
+  async loadSearch(term, limit) {
     const q = new URLSearchParams({
       term,
       types: "songs,albums,artists",
@@ -179,6 +200,10 @@ class CatalogResolver {
   }
 
   async artist({ id }) {
+    return this.brief(this.artists, JSON.stringify([await this.storefront(), id]), () => this.loadArtist(id));
+  }
+
+  async loadArtist(id) {
     const path = `/artists/${encodeURIComponent(id)}`;
     const [body, albumPages, top] = await Promise.all([
       this.request(`${path}?views=essential-albums`),
