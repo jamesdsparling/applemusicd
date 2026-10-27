@@ -4,7 +4,6 @@ use adw::subclass::prelude::*;
 use gtk::prelude::*;
 use gtk::{CompositeTemplate, glib};
 
-use crate::application::Application;
 use crate::context::MenuFn;
 use crate::cover::Cover;
 use crate::format;
@@ -152,27 +151,6 @@ impl SongRow {
         imp.bindings
             .replace(vec![binding, bold, favourite, tooltip]);
         imp.song.replace(Some(song.clone()));
-    }
-
-    pub fn set_addable(&self) {
-        let button = gtk::Button::from_icon_name("list-add-symbolic");
-        button.set_tooltip_text(Some("Add to Library"));
-        button.set_valign(gtk::Align::Center);
-        button.add_css_class("flat");
-        button.add_css_class("circular");
-        let weak = self.downgrade();
-        button.connect_clicked(move |button| {
-            let Some(song) = weak.upgrade().and_then(|row| row.song()) else {
-                return;
-            };
-            let button = button.downgrade();
-            Application::default().set_in_library(song.uri(), true, move |on| {
-                if let Some(button) = button.upgrade() {
-                    button.set_visible(!on);
-                }
-            });
-        });
-        self.insert_child_after(&button, Some(&*self.imp().favourite_icon));
     }
 
     pub fn unbind(&self) {

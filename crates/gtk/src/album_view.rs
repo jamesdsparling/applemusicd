@@ -15,7 +15,7 @@ use crate::menus;
 use crate::model::Song;
 use crate::request::Request;
 use crate::song_list;
-use crate::song_row::{Leading, SongRow};
+use crate::song_row::Leading;
 
 mod imp {
     use super::*;
@@ -260,18 +260,13 @@ impl AlbumView {
                         t.track_number.unwrap_or(0),
                     )
                 });
-                let added: HashSet<String> = missing.into_iter().map(|t| t.uri).collect();
-                this.fill_tracks_marking(&all, &added);
+                this.fill_tracks(&all);
             });
         }
         imp.stack.set_visible_child_name("album");
     }
 
     fn fill_tracks(&self, tracks: &[proto::Song]) {
-        self.fill_tracks_marking(tracks, &HashSet::new());
-    }
-
-    fn fill_tracks_marking(&self, tracks: &[proto::Song], added: &HashSet<String>) {
         let imp = self.imp();
         while let Some(child) = imp.tracks_box.first_child() {
             imp.tracks_box.remove(&child);
@@ -307,16 +302,6 @@ impl AlbumView {
                     context: Some((uris.clone(), offset)),
                 },
             );
-            let mut index = 0;
-            while let Some(row) = list.row_at_index(index) {
-                index += 1;
-                let Some(song_row) = row.child().and_downcast::<SongRow>() else {
-                    continue;
-                };
-                if song_row.song().is_some_and(|s| added.contains(&s.uri())) {
-                    song_row.set_addable();
-                }
-            }
             imp.tracks_box.append(&list);
             offset += count;
         }
