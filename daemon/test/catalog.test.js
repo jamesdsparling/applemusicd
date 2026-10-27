@@ -19,7 +19,7 @@ const song = (id, extra = {}, relationships = undefined) => ({
   ...(relationships ? { relationships } : {}),
 });
 
-function setup(routes, { statuses = [] } = {}) {
+function setup(routes, { statuses = [], now = Date.now } = {}) {
   const requests = [];
   let refreshes = 0;
   const tokens = {
@@ -40,7 +40,7 @@ function setup(routes, { statuses = [] } = {}) {
     if (status === 200 && body === undefined) return { ok: false, status: 404, json: async () => null };
     return { ok: status < 300, status, json: async () => body };
   };
-  const catalog = new CatalogResolver({ tokens, storefront: async () => "gb", fetch, delay: async () => {} });
+  const catalog = new CatalogResolver({ tokens, storefront: async () => "gb", fetch, delay: async () => {}, now });
   const resolver = combinedResolver({ catalog, library: null });
   return { catalog, resolver, requests, refreshes: () => refreshes };
 }
@@ -216,4 +216,45 @@ test("artist albums follow pages and are sorted newest first", async () => {
   assert.equal(requests[0].query.get("views"), "essential-albums");
   assert.equal(requests.length, 5);
   await assert.rejects(catalog.artist({ id: "8" }), { code: codes.not_found });
+});
+
+test("search and artist results are cached for ten minutes per term and id", async () => {
+  let clock = 0;
+  const { catalog, requests } = setup(
+    {
+      "/v1/catalog/gb/search": { results: { songs: { data: [song("4")] } } },
+      "/v1/catalog/gb/artists/9": { data: [{ id: "9", type: "artists", attributes: { name: "Band" } }] },
+      "/v1/catalog/gb/artists/9/albums": { data: [] },
+      "/v1/catalog/gb/artists/9/view/top-songs": { data: [] },
+    },
+    { now: () => clock },
+  );
+  const [a, b] = await Promise.all([catalog.search({ term: "x" }), catalog.search({ term: "x" })]);
+  assert.equal(a, b);
+  await catalog.search({ term: "x" });
+  assert.equal(requests.length, 1);
+  await catalog.search({ term: "y" });
+  await catalog.search({ term: "x", limit: 3 });
+  assert.equal(requests.length, 3);
+  await catalog.artist({ id: "9" });
+  await catalog.artist({ id: "9" });
+  assert.equal(requests.length, 6);
+  clock = 10 * 60_000;
+  await catalog.search({ term: "x" });
+  await catalog.artist({ id: "9" });
+  assert.equal(requests.length, 10);
+});
+
+test("a failed search or artist request is not cached", async () => {
+  const { catalog, requests } = setup(
+    { "/v1/catalog/gb/search": { results: {} } },
+    { statuses: [400] },
+  );
+  await assert.rejects(catalog.search({ term: "x" }), { code: codes.upstream });
+  await catalog.search({ term: "x" });
+  assert.equal(requests.length, 2);
+  await assert.rejects(catalog.artist({ id: "8" }), { code: codes.not_found });
+  const one = requests.length - 2;
+  await assert.rejects(catalog.artist({ id: "8" }), { code: codes.not_found });
+  assert.equal(requests.length, 2 + 2 * one);
 });
