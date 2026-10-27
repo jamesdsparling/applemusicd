@@ -2,182 +2,195 @@ using Gtk 4.0;
 using Adw 1;
 
 template $AmArtistView: Adw.Bin {
-  child: Gtk.Stack stack {
-    transition-type: crossfade;
+  child: Adw.BreakpointBin {
+    width-request: 1;
+    height-request: 1;
 
-    Gtk.StackPage {
-      name: "loading";
+    Adw.Breakpoint {
+      condition ("max-width: 500sp")
 
-      child: Adw.Spinner {
-        halign: center;
-        valign: center;
-        width-request: 32;
-        height-request: 32;
-      };
+      setters {
+        cover.size: 96;
+      }
     }
 
-    Gtk.StackPage {
-      name: "error";
+    child: Gtk.Stack stack {
+      transition-type: crossfade;
 
-      child: Adw.StatusPage error_page {
-        icon-name: "dialog-error-symbolic";
-        title: _("Could Not Load Artist");
-      };
-    }
+      Gtk.StackPage {
+        name: "loading";
 
-    Gtk.StackPage {
-      name: "artist";
+        child: Adw.Spinner {
+          halign: center;
+          valign: center;
+          width-request: 32;
+          height-request: 32;
+        };
+      }
 
-      child: Gtk.ScrolledWindow {
-        hscrollbar-policy: never;
+      Gtk.StackPage {
+        name: "error";
 
-        child: Adw.Clamp {
-          maximum-size: 1000;
+        child: Adw.StatusPage error_page {
+          icon-name: "dialog-error-symbolic";
+          title: _("Could Not Load Artist");
+        };
+      }
 
-          child: Gtk.Box {
-            orientation: vertical;
-            spacing: 18;
-            margin-top: 24;
-            margin-bottom: 24;
-            margin-start: 12;
-            margin-end: 12;
+      Gtk.StackPage {
+        name: "artist";
 
-            Gtk.Box {
-              spacing: 24;
+        child: Gtk.ScrolledWindow {
+          hscrollbar-policy: never;
 
-              $AmCover cover {
-                size: 160;
+          child: Adw.Clamp {
+            maximum-size: 1000;
 
-                styles [
-                  "circular",
-                ]
-              }
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 18;
+              margin-top: 24;
+              margin-bottom: 24;
+              margin-start: 12;
+              margin-end: 12;
 
               Gtk.Box {
-                orientation: vertical;
-                valign: center;
-                spacing: 6;
-                hexpand: true;
+                spacing: 24;
 
-                Gtk.Label name_label {
-                  wrap: true;
-                  wrap-mode: word_char;
-                  xalign: 0;
-
-                  styles [
-                    "title-1",
-                  ]
-                }
-
-                Gtk.ToggleButton favourite_button {
-                  icon-name: "starred-symbolic";
-                  tooltip-text: _("Favourite");
-                  halign: start;
+                $AmCover cover {
+                  size: 160;
 
                   styles [
                     "circular",
                   ]
                 }
 
-                Gtk.Button catalog_button {
-                  child: Gtk.Label {
-                    label: _("Show in Apple Music");
-                    wrap: true;
-                    xalign: 0;
-                  };
+                Gtk.Box {
+                  orientation: vertical;
+                  valign: center;
+                  spacing: 6;
+                  hexpand: true;
 
-                  halign: start;
-                  visible: false;
+                  Gtk.Label name_label {
+                    wrap: true;
+                    wrap-mode: word_char;
+                    xalign: 0;
+
+                    styles [
+                      "title-1",
+                    ]
+                  }
+
+                  Gtk.ToggleButton favourite_button {
+                    icon-name: "starred-symbolic";
+                    tooltip-text: _("Favourite");
+                    halign: start;
+
+                    styles [
+                      "circular",
+                    ]
+                  }
+
+                  Gtk.Button catalog_button {
+                    child: Gtk.Label {
+                      label: _("Show in Apple Music");
+                      wrap: true;
+                      xalign: 0;
+                    };
+
+                    halign: start;
+                    visible: false;
+
+                    styles [
+                      "flat",
+                      "catalog-link",
+                    ]
+                  }
+                }
+              }
+
+              Gtk.Box top_songs_header {
+                visible: false;
+
+                Gtk.Label {
+                  label: _("Top Songs");
+                  xalign: 0;
+                  hexpand: true;
+
+                  styles [
+                    "title-4",
+                  ]
+                }
+
+                Gtk.Button show_all_button {
+                  label: _("Show All");
+                  valign: center;
 
                   styles [
                     "flat",
-                    "catalog-link",
                   ]
                 }
               }
-            }
 
-            Gtk.Box top_songs_header {
-              visible: false;
+              Gtk.Box top_songs_box {
+                orientation: vertical;
+                visible: false;
+              }
 
-              Gtk.Label {
-                label: _("Top Songs");
+              Gtk.Label essential_heading {
+                label: _("Essential Albums");
                 xalign: 0;
-                hexpand: true;
+                visible: false;
 
                 styles [
                   "title-4",
                 ]
               }
 
-              Gtk.Button show_all_button {
-                label: _("Show All");
-                valign: center;
+              Gtk.FlowBox essential_box {
+                selection-mode: none;
+                homogeneous: true;
+                min-children-per-line: 2;
+                max-children-per-line: 8;
+                valign: start;
+                visible: false;
+              }
+
+              Gtk.Label {
+                label: _("Albums");
+                xalign: 0;
 
                 styles [
-                  "flat",
+                  "title-4",
                 ]
               }
-            }
 
-            Gtk.Box top_songs_box {
-              orientation: vertical;
-              visible: false;
-            }
+              Gtk.FlowBox albums_box {
+                selection-mode: none;
+                homogeneous: true;
+                min-children-per-line: 2;
+                max-children-per-line: 8;
+                valign: start;
+              }
 
-            Gtk.Label essential_heading {
-              label: _("Essential Albums");
-              xalign: 0;
-              visible: false;
+              Gtk.Label songs_heading {
+                label: _("Songs");
+                xalign: 0;
+                visible: false;
 
-              styles [
-                "title-4",
-              ]
-            }
+                styles [
+                  "title-4",
+                ]
+              }
 
-            Gtk.FlowBox essential_box {
-              selection-mode: none;
-              homogeneous: true;
-              min-children-per-line: 2;
-              max-children-per-line: 8;
-              valign: start;
-              visible: false;
-            }
-
-            Gtk.Label {
-              label: _("Albums");
-              xalign: 0;
-
-              styles [
-                "title-4",
-              ]
-            }
-
-            Gtk.FlowBox albums_box {
-              selection-mode: none;
-              homogeneous: true;
-              min-children-per-line: 2;
-              max-children-per-line: 8;
-              valign: start;
-            }
-
-            Gtk.Label songs_heading {
-              label: _("Songs");
-              xalign: 0;
-              visible: false;
-
-              styles [
-                "title-4",
-              ]
-            }
-
-            Gtk.Box songs_box {
-              orientation: vertical;
-              visible: false;
-            }
+              Gtk.Box songs_box {
+                orientation: vertical;
+                visible: false;
+              }
+            };
           };
         };
-      };
-    }
+      }
+    };
   };
 }
