@@ -132,7 +132,6 @@ impl SongsView {
         );
         list.set_single_click_activate(true);
         list.add_css_class("song-list");
-        list.add_css_class("on-card");
         let this = self.downgrade();
         list.connect_activate(move |_, position| {
             if let Some(this) = this.upgrade() {
