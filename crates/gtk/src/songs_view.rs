@@ -140,7 +140,7 @@ impl SongsView {
             }
         });
         let clamp = adw::ClampScrollable::builder()
-            .maximum_size(1000)
+            .maximum_size(900)
             .child(&list)
             .build();
         let scroller = gtk::ScrolledWindow::builder()
