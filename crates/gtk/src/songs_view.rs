@@ -9,6 +9,7 @@ use crate::application::{Application, connected};
 use crate::menus;
 use crate::model::Song;
 use crate::paged::{PagedModel, page_items};
+use crate::playlist_view::CardBackdrop;
 use crate::settings::{library_sort, settings};
 use crate::song_list;
 use crate::song_row::{Leading, SongRow};
@@ -99,8 +100,11 @@ impl SongsView {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             item.set_child(Some(&SongRow::new(Leading::Cover)));
         });
-        factory.connect_bind(|_, item| {
+        let backdrop = CardBackdrop::default();
+        let b = backdrop.clone();
+        factory.connect_bind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            b.bound(item);
             let song = item.item().and_downcast::<Song>().unwrap();
             let row = item.child().and_downcast::<SongRow>().unwrap();
             if song.uri().is_empty() {
@@ -128,6 +132,7 @@ impl SongsView {
         );
         list.set_single_click_activate(true);
         list.add_css_class("song-list");
+        list.add_css_class("on-card");
         let this = self.downgrade();
         list.connect_activate(move |_, position| {
             if let Some(this) = this.upgrade() {
@@ -142,7 +147,9 @@ impl SongsView {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .child(&clamp)
             .build();
-        let status = StatusStack::new(&scroller, "folder-music-symbolic", "No Songs Here");
+        backdrop.set_child(&scroller);
+        backdrop.track(&list, &scroller, &model, 0);
+        let status = StatusStack::new(&backdrop, "folder-music-symbolic", "No Songs Here");
         self.set_child(Some(&status.stack));
         status.follow(&model);
         model.watch(

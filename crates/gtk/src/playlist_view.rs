@@ -15,15 +15,17 @@ use crate::request::Request;
 use crate::song_list;
 use crate::song_row::{Leading, SongRow};
 
-type CardRect = Box<dyn Fn(&gtk::Widget) -> Option<gtk::graphene::Rect>>;
-
 mod backdrop {
     use super::*;
 
     #[derive(Default)]
     pub struct CardBackdrop {
         pub card: std::cell::OnceCell<adw::Bin>,
-        pub rect: RefCell<Option<CardRect>>,
+        pub list_view: glib::WeakRef<gtk::ListView>,
+        pub model: RefCell<Option<gtk::gio::ListModel>>,
+        pub start: std::cell::Cell<u32>,
+        pub first: glib::WeakRef<gtk::ListItem>,
+        pub last: glib::WeakRef<gtk::ListItem>,
     }
 
     #[glib::object_subclass]
@@ -65,12 +67,7 @@ mod backdrop {
                 child.allocate(width, height, baseline, None);
             }
             let Some(card) = self.card.get() else { return };
-            let rect = self
-                .rect
-                .borrow()
-                .as_ref()
-                .and_then(|f| f(self.obj().upcast_ref()));
-            let Some(rect) = rect else {
+            let Some(rect) = self.rect() else {
                 card.set_child_visible(false);
                 return;
             };
@@ -94,6 +91,38 @@ mod backdrop {
                 .last_child()
                 .filter(|c| Some(c) != self.card.get().map(|c| c.upcast_ref()))
         }
+
+        fn rect(&self) -> Option<gtk::graphene::Rect> {
+            let obj = self.obj();
+            let target = obj.upcast_ref::<gtk::Widget>();
+            let list_view = self.list_view.upgrade()?;
+            let n = self.model.borrow().as_ref()?.n_items();
+            if n <= self.start.get() {
+                return None;
+            }
+            let bounds = list_view.compute_bounds(target)?;
+            let row = |item: &glib::WeakRef<gtk::ListItem>, position: u32| {
+                item.upgrade()
+                    .filter(|item| item.position() == position)
+                    .and_then(|item| item.child())
+                    .and_then(|child| child.parent())
+                    .filter(|r| r.parent().as_ref() == Some(list_view.upcast_ref()))
+                    .filter(|r| r.is_child_visible())
+                    .and_then(|r| r.compute_bounds(target))
+            };
+            let top = row(&self.first, self.start.get())
+                .map(|b| b.y())
+                .unwrap_or(-64.0);
+            let bottom = row(&self.last, n - 1)
+                .map(|b| b.y() + b.height())
+                .unwrap_or(obj.height() as f32 + 64.0);
+            Some(gtk::graphene::Rect::new(
+                bounds.x(),
+                top,
+                bounds.width(),
+                bottom - top,
+            ))
+        }
     }
 }
 
@@ -103,10 +132,62 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+impl Default for CardBackdrop {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 impl CardBackdrop {
-    fn set_rect(&self, rect: CardRect) {
-        self.imp().rect.replace(Some(rect));
+    pub fn set_child(&self, child: &impl IsA<gtk::Widget>) {
+        child.set_parent(self);
+    }
+
+    pub fn track(
+        &self,
+        list_view: &gtk::ListView,
+        scroller: &gtk::ScrolledWindow,
+        model: &impl IsA<gtk::gio::ListModel>,
+        start: u32,
+    ) {
+        let imp = self.imp();
+        imp.list_view.set(Some(list_view));
+        imp.model.replace(Some(model.clone().upcast()));
+        imp.start.set(start);
+        let adjustment = scroller.vadjustment();
+        let b = self.downgrade();
+        adjustment.connect_value_changed(move |_| {
+            if let Some(b) = b.upgrade() {
+                b.queue_allocate();
+            }
+        });
+        let b = self.downgrade();
+        adjustment.connect_changed(move |_| {
+            if let Some(b) = b.upgrade() {
+                b.queue_allocate();
+            }
+        });
+        let b = self.downgrade();
+        model.connect_items_changed(move |_, _, _, _| {
+            if let Some(b) = b.upgrade() {
+                b.queue_allocate();
+            }
+        });
         self.queue_allocate();
+    }
+
+    pub fn bound(&self, item: &gtk::ListItem) {
+        let imp = self.imp();
+        let Some(n) = imp.model.borrow().as_ref().map(|m| m.n_items()) else {
+            return;
+        };
+        let position = item.position();
+        if position == imp.start.get() {
+            imp.first.set(Some(item));
+        }
+        if position + 1 == n {
+            imp.last.set(Some(item));
+        }
     }
 }
 
@@ -146,7 +227,6 @@ mod imp {
         pub marker: std::cell::OnceCell<glib::Object>,
         pub request: Request,
         pub uris: RefCell<Rc<[String]>>,
-        pub last_item: Rc<RefCell<glib::WeakRef<gtk::ListItem>>>,
     }
 
     #[glib::object_subclass]
@@ -215,14 +295,11 @@ impl PlaylistView {
         let factory = gtk::SignalListItemFactory::new();
         let header = imp.header.get();
         let m = marker.clone();
-        let last_item = imp.last_item.clone();
-        let s = store.clone();
+        let backdrop = imp.card_backdrop.get();
         factory.connect_bind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let Some(obj) = item.item() else { return };
-            if item.position() + 1 == s.n_items() {
-                last_item.borrow().set(Some(item));
-            }
+            backdrop.bound(item);
             if obj == m {
                 item.set_activatable(false);
                 item.set_selectable(false);
@@ -271,67 +348,10 @@ impl PlaylistView {
             let uris = this.imp().uris.borrow().to_vec();
             Application::default().play_uris(uris, position - 1);
         });
-        self.setup_card(&store);
+        imp.card_backdrop
+            .track(&imp.list_view, &imp.scroller, &store, 1);
         let _ = imp.store.set(store);
         let _ = imp.marker.set(marker);
-    }
-
-    fn setup_card(&self, store: &gtk::gio::ListStore) {
-        let imp = self.imp();
-        let backdrop = imp.card_backdrop.get();
-        let list_view = imp.list_view.get();
-        let header = imp.header.get();
-        let last_item = imp.last_item.clone();
-        let s = store.clone();
-        backdrop.set_rect(Box::new(move |target| {
-            if s.n_items() < 2 {
-                return None;
-            }
-            let bounds = list_view.compute_bounds(target)?;
-            let height = target.height() as f32;
-            let in_list = |row: Option<gtk::Widget>| {
-                row.filter(|r| r.parent().as_ref() == Some(list_view.upcast_ref()))
-                    .filter(|r| r.is_child_visible())
-                    .and_then(|r| r.compute_bounds(target))
-            };
-            let top = in_list(header.parent())
-                .map(|b| b.y() + b.height())
-                .unwrap_or(-64.0);
-            let last = last_item
-                .borrow()
-                .upgrade()
-                .filter(|item| item.position() + 1 == s.n_items())
-                .and_then(|item| item.child())
-                .and_then(|child| child.parent());
-            let bottom = in_list(last)
-                .map(|b| b.y() + b.height())
-                .unwrap_or(height + 64.0);
-            Some(gtk::graphene::Rect::new(
-                bounds.x(),
-                top,
-                bounds.width(),
-                bottom - top,
-            ))
-        }));
-        let adjustment = imp.scroller.vadjustment();
-        let b = backdrop.downgrade();
-        adjustment.connect_value_changed(move |_| {
-            if let Some(b) = b.upgrade() {
-                b.queue_allocate();
-            }
-        });
-        let b = backdrop.downgrade();
-        adjustment.connect_changed(move |_| {
-            if let Some(b) = b.upgrade() {
-                b.queue_allocate();
-            }
-        });
-        let b = backdrop.downgrade();
-        store.connect_items_changed(move |_, _, _, _| {
-            if let Some(b) = b.upgrade() {
-                b.queue_allocate();
-            }
-        });
     }
 
     pub fn load(&self, id: &str) {
