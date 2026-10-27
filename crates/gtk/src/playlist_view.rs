@@ -24,8 +24,7 @@ mod backdrop {
         pub list_view: glib::WeakRef<gtk::ListView>,
         pub model: RefCell<Option<gtk::gio::ListModel>>,
         pub start: std::cell::Cell<u32>,
-        pub first: glib::WeakRef<gtk::ListItem>,
-        pub last: glib::WeakRef<gtk::ListItem>,
+        pub items: RefCell<Vec<glib::WeakRef<gtk::ListItem>>>,
     }
 
     #[glib::object_subclass]
@@ -101,19 +100,20 @@ mod backdrop {
                 return None;
             }
             let bounds = list_view.compute_bounds(target)?;
-            let row = |item: &glib::WeakRef<gtk::ListItem>, position: u32| {
-                item.upgrade()
-                    .filter(|item| item.position() == position)
+            let items = self.items.borrow();
+            let row = |position: u32| {
+                items
+                    .iter()
+                    .filter_map(|item| item.upgrade())
+                    .find(|item| item.position() == position)
                     .and_then(|item| item.child())
                     .and_then(|child| child.parent())
                     .filter(|r| r.parent().as_ref() == Some(list_view.upcast_ref()))
                     .filter(|r| r.is_child_visible())
                     .and_then(|r| r.compute_bounds(target))
             };
-            let top = row(&self.first, self.start.get())
-                .map(|b| b.y())
-                .unwrap_or(-64.0);
-            let bottom = row(&self.last, n - 1)
+            let top = row(self.start.get()).map(|b| b.y()).unwrap_or(-64.0);
+            let bottom = row(n - 1)
                 .map(|b| b.y() + b.height())
                 .unwrap_or(obj.height() as f32 + 64.0);
             Some(gtk::graphene::Rect::new(
@@ -177,16 +177,10 @@ impl CardBackdrop {
     }
 
     pub fn bound(&self, item: &gtk::ListItem) {
-        let imp = self.imp();
-        let Some(n) = imp.model.borrow().as_ref().map(|m| m.n_items()) else {
-            return;
-        };
-        let position = item.position();
-        if position == imp.start.get() {
-            imp.first.set(Some(item));
-        }
-        if position + 1 == n {
-            imp.last.set(Some(item));
+        let mut items = self.imp().items.borrow_mut();
+        items.retain(|i| i.upgrade().is_some());
+        if !items.iter().any(|i| i.upgrade().as_ref() == Some(item)) {
+            items.push(item.downgrade());
         }
     }
 }
