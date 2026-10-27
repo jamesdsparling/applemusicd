@@ -117,8 +117,9 @@ in IndexedDB. A sequential 100-item walk of 3325 songs took about 34 s.
   (amp-api) calls both use Cider's developer token, so the bucket may be shared with every Cider user.
 - Measured (#57, 3.3k-song library): startup about 62 requests; full sync about 73; a quick check should be about 13
   (4 stale probes and favourites) but measured 62 until #101-#103 are fixed; library.* RPCs are local;
-  catalog.search 1, catalog.album 1, catalog.artist 5; each played track makes 6-7 page API calls (catalog 1,
-  webPlayback 1-2, licence 1, activity 3) plus CDN segments.
+  catalog.search 1, catalog.album 1, catalog.artist 5; each played track makes 6 page API calls (catalog 1,
+  webPlayback 1, licence 1, activity 3) plus CDN segments. #57 saw a second webPlayback POST for the preloaded next
+  track; since #107 it is 1 per track, preloaded or not (measured live in #114 over 6 gapless transitions).
 - `meta.total` on library songs counts songs without `playParams` (unplayable), which we drop, so it is higher than
   the stored row count whenever any song lacks them (3328 vs 3293 in #57).
 - `sort=-dateAdded` on library albums is not ordered by the `dateAdded` attribute; compare against the order of the
