@@ -30,6 +30,23 @@ State (sign-in, Widevine, `library.sqlite`) lives in `daemon/.state` when run fr
 - `nix build .#applemusic-gtk` — the GTK app and `amctl`.
 - `nix flake check` — builds both and runs the Rust, daemon and formatting checks.
 
+## Home Manager
+
+`homeModules.default` installs the app, runs the daemon as a user service and sets the app's settings (keys of
+`crates/gtk/data/dev.applemusicd.Player.gschema.xml`, written to dconf on every activation):
+
+```nix
+imports = [ inputs.applemusicd.homeModules.default ];
+
+programs.applemusicd = {
+  enable = true;
+  settings = {
+    album-favourites = true;
+    large-art = true;
+  };
+};
+```
+
 ## Workflow
 
 Issues, changes and feature requests live in `issues/`, one Markdown file each (the `issue` skill describes the

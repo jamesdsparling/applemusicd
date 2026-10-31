@@ -118,6 +118,8 @@
         );
     in
     {
+      homeModules.default = import ./nix/home-manager.nix self;
+
       devShells.x86_64-linux.default = pkgs.mkShell {
         packages =
           with pkgs;
