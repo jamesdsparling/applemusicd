@@ -22,6 +22,8 @@ mod imp {
     #[template(file = "ui/song-row.blp")]
     pub struct SongRow {
         #[template_child]
+        pub drag_handle: TemplateChild<gtk::Image>,
+        #[template_child]
         pub leading: TemplateChild<gtk::Stack>,
         #[template_child]
         pub number_label: TemplateChild<gtk::Label>,
@@ -100,6 +102,10 @@ impl SongRow {
             Leading::Number => "number",
         });
         row
+    }
+
+    pub fn set_reorderable(&self, reorderable: bool) {
+        self.imp().drag_handle.set_visible(reorderable);
     }
 
     pub fn song(&self) -> Option<Song> {

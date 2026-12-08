@@ -7,6 +7,13 @@ template $AmSongRow: Gtk.Box {
   margin-start: 6;
   margin-end: 6;
 
+  Gtk.Image drag_handle {
+    icon-name: "list-drag-handle-symbolic";
+    valign: center;
+    visible: false;
+    opacity: 0.4;
+  }
+
   Gtk.Overlay {
     valign: center;
 
