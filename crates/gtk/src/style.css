@@ -99,6 +99,16 @@ cover.circular {
   padding: 6px;
 }
 
+.tile-strip {
+  margin-left: -6px;
+  margin-right: -6px;
+}
+
+flowbox.tile-strip {
+  margin-left: -9px;
+  margin-right: -9px;
+}
+
 .tile label {
   font-weight: normal;
 }

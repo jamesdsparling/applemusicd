@@ -127,6 +127,10 @@ template $AmSearchPage: Adw.Bin {
                 Gtk.ScrolledWindow {
                   vscrollbar-policy: never;
 
+                  styles [
+                    "tile-strip",
+                  ]
+
                   child: Gtk.Box albums_box {
                     spacing: 6;
                   };
