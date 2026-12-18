@@ -175,20 +175,21 @@ class LibrarySync extends EventEmitter {
     return true;
   }
 
-  schedule(kinds, quick) {
-    if (!this.running) return this.launch(new Set(kinds), quick);
-    const q = (this.queued ??= { kinds: new Set(), quick: false, waiters: [] });
+  schedule(kinds, quick, probe = []) {
+    if (!this.running) return this.launch(new Set(kinds), quick, new Set(probe));
+    const q = (this.queued ??= { kinds: new Set(), quick: false, probe: new Set(), waiters: [] });
     for (const kind of kinds) q.kinds.add(kind);
+    for (const kind of probe) q.probe.add(kind);
     q.quick ||= quick;
     return new Promise((resolve) => q.waiters.push(resolve));
   }
 
-  launch(kinds, quick) {
+  launch(kinds, quick, probe) {
     this.running = (async () => {
       this.setState("syncing");
       this.limited = null;
       try {
-        const changed = await this.pass(kinds, quick);
+        const changed = await this.pass(kinds, quick, probe);
         this.strikes = 0;
         this.setState("idle");
         if (changed.length) this.emit("changed", { kinds: changed });
@@ -204,7 +205,7 @@ class LibrarySync extends EventEmitter {
         const q = this.queued;
         this.queued = null;
         if (q && !q.kinds.size && this.now() < this.cooldownUntil) q.waiters.forEach((w) => w([]));
-        else if (q) this.launch(q.kinds, q.quick).then((changed) => q.waiters.forEach((w) => w(changed)));
+        else if (q) this.launch(q.kinds, q.quick, q.probe).then((changed) => q.waiters.forEach((w) => w(changed)));
       }
     })();
     return this.running;
@@ -219,12 +220,12 @@ class LibrarySync extends EventEmitter {
     return [];
   }
 
-  async pass(kinds, quick) {
+  async pass(kinds, quick, probe) {
     const changed = [];
     for (const kind of KINDS) {
       if (kinds.has(kind)) {
         if (await this.syncKind(kind)) changed.push(kind);
-      } else if (quick && (await this.stale(kind)) && (await this.syncKind(kind))) changed.push(kind);
+      } else if ((quick || probe.has(kind)) && (await this.stale(kind)) && (await this.syncKind(kind))) changed.push(kind);
     }
     if (quick)
       for (const kind of ["albums", "songs", "artists"])
@@ -239,6 +240,10 @@ class LibrarySync extends EventEmitter {
 
   full(kinds = KINDS) {
     return this.schedule(kinds, false);
+  }
+
+  affected(kinds, probe) {
+    return this.schedule(kinds, false, probe);
   }
 
   async stale(kind) {
