@@ -11,6 +11,7 @@ template $AmAlbumView: Adw.Bin {
 
       setters {
         cover.size: 96;
+        header.wrap-policy: minimum;
       }
     }
 
@@ -97,8 +98,9 @@ template $AmAlbumView: Adw.Bin {
                     ]
                   }
 
-                  Gtk.Box {
-                    spacing: 12;
+                  Adw.WrapBox {
+                    child-spacing: 12;
+                    line-spacing: 12;
                     margin-top: 12;
 
                     Gtk.Button play_button {
