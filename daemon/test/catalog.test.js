@@ -218,6 +218,32 @@ test("artist albums follow pages and are sorted newest first", async () => {
   await assert.rejects(catalog.artist({ id: "8" }), { code: codes.not_found });
 });
 
+test("artist paging requests each page once with the full page size when next drops limit", async () => {
+  const album = (id) => ({ id, type: "albums", attributes: { name: id } });
+  const page = (from, n) => Array.from({ length: n }, (_, i) => song(String(from + i + 1)));
+  const { catalog, requests } = setup({
+    "/v1/catalog/gb/artists/657515": { data: [{ id: "657515", type: "artists", attributes: { name: "Band" } }] },
+    "/v1/catalog/gb/artists/657515/albums": (q) =>
+      q.get("offset") === "0" ? { data: Array.from({ length: 46 }, (_, i) => album(`a${i}`)), next: null } : undefined,
+    "/v1/catalog/gb/artists/657515/view/top-songs": (q) => {
+      const offset = Number(q.get("offset"));
+      const next = `/v1/catalog/gb/artists/657515/view/top-songs?offset=${offset + 100}`;
+      return offset < 200 ? { data: page(offset, 100), next } : { data: page(offset, 12) };
+    },
+  });
+  const r = await catalog.artist({ id: "657515" });
+  assert.equal(r.albums.length, 46);
+  assert.equal(r.top_songs.length, 212);
+  const pages = requests.filter((q) => q.path !== "/v1/catalog/gb/artists/657515");
+  assert.deepEqual(pages.map((q) => [q.path.split("/").pop(), q.query.get("offset"), q.query.get("limit")]), [
+    ["albums", "0", "100"],
+    ["top-songs", "0", "100"],
+    ["top-songs", "100", "100"],
+    ["top-songs", "200", "100"],
+  ]);
+  assert.equal(requests.length, 5);
+});
+
 test("search and artist results are cached for ten minutes per term and id", async () => {
   let clock = 0;
   const { catalog, requests } = setup(
