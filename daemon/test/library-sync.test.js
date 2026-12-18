@@ -402,6 +402,43 @@ test("an added song that the newest-items listing shows before the full listing 
   assert.ok(mirror.db.byCatalog("songs", "777"));
 });
 
+async function listedAfter(uri, in_library) {
+  const { MirrorLibrary } = require("../src/library");
+  const apple = fakeAppleLibrary();
+  const live = new AmpLibrary({ client: { api: (p, q) => apple.get(p, q) } });
+  const mirror = new MirrorLibrary({ live, write: apple.write, delay: async () => {}, resyncDelay: 0 });
+  await mirror.sync.full();
+  apple.state.requests.length = 0;
+  await mirror.setInLibrary({ uri, in_library });
+  for (let i = 0; i < 200 && !apple.state.requests.some(([p, q]) => q.limit === 100); i++) await new Promise((r) => setTimeout(r, 1));
+  while (mirror.sync.running) await mirror.sync.running;
+  mirror.stop();
+  const listed = new Set(apple.state.requests.filter(([, q]) => q.limit === 100).map(([p]) => p.replace("/v1/me/library/", "")));
+  const probed = new Set(apple.state.requests.filter(([, q]) => q.limit < 100 && q.offset === 0).map(([p]) => p.replace("/v1/me/library/", "")));
+  return { listed: [...listed].sort(), probed: [...probed].sort(), mirror };
+}
+
+test("adding a song re-lists only songs and probes albums and artists", async () => {
+  const { listed, probed, mirror } = await listedAfter("am:song:777", true);
+  assert.ok(mirror.db.byCatalog("songs", "777"));
+  assert.deepEqual(listed, ["songs"]);
+  assert.deepEqual(probed, ["albums", "artists"]);
+});
+
+test("adding an album re-lists only albums while the other kinds are unchanged", async () => {
+  const { listed, probed, mirror } = await listedAfter("am:album:888", true);
+  assert.ok(mirror.db.byCatalog("albums", "888"));
+  assert.deepEqual(listed, ["albums"]);
+  assert.deepEqual(probed, ["artists", "songs"]);
+});
+
+test("removing a song re-lists only songs and probes albums and artists", async () => {
+  const { listed, probed, mirror } = await listedAfter("am:library-song:i.701", false);
+  assert.equal(mirror.db.row("songs", "i.701"), null);
+  assert.deepEqual(listed, ["songs"]);
+  assert.deepEqual(probed, ["albums", "artists"]);
+});
+
 test("library songs carry the catalog ids of their album and artist when matched", async () => {
   const { db, sync } = setup();
   await sync.full();
