@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-id=${1:?usage: try.sh <issue>   (FAKE=1 for the fake daemon, SIZE="w h", FLOAT=0 to tile)}
+id=${1:?usage: try.sh <issue>   (FAKE=1 for the fake daemon, AM_SIZE="w h", FLOAT=0 to tile)}
 main=$(cd "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
 tree=$main/.worktrees/$id
 [ -d "$tree" ] || { echo "no worktree for #$id ($tree)" >&2; exit 1; }

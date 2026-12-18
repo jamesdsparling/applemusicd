@@ -24,7 +24,9 @@ wrap=()
 setsid env "${envs[@]}" "${wrap[@]}" "$bin" "${args[@]}" >"$AM_LOG" 2>&1 </dev/null &
 for _ in $(seq 100); do [ -n "$(am_pid)" ] && break; sleep 0.1; done
 if [ "$AM_APP_ID" != dev.applemusicd.Player ] || [ "${FLOAT:-1}" = 1 ]; then
-  swaymsg "$AM_SEL floating enable, resize set ${SIZE:-1100 720}, move position 0 0" >/dev/null
+  size=${AM_SIZE:-}
+  [ -z "$size" ] && [ "${SIZE:-size}" != size ] && size=$SIZE
+  swaymsg "$AM_SEL floating enable, resize set ${size:-1100 720}, move position 0 0" >/dev/null
 fi
 sleep "${SETTLE:-1.5}"
 echo "pid $(am_pid) app-id $AM_APP_ID log $AM_LOG"
