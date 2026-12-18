@@ -16,6 +16,8 @@ const ADD_RETRY_MS = [2_000, 3_000, 5_000, 10_000, 15_000, 30_000, 60_000, 60_00
 const PLAYLIST_FRESH_MS = 60_000;
 const LOOKUP_TRIES = 4;
 const LOOKUP_WAIT_MS = 1_500;
+const RELATED_KINDS = ["songs", "albums", "artists"];
+const related = (type) => RELATED_KINDS.filter((k) => k !== type);
 
 class MirrorLibrary extends EventEmitter {
   constructor({ db = new LibraryDb(), live, write, log = () => {}, now = Date.now, delay, resyncDelay = RESYNC_DELAY_MS }) {
@@ -253,9 +255,9 @@ class MirrorLibrary extends EventEmitter {
     this.emit("changed", { kinds, status: this.sync.status() });
   }
 
-  resyncSoon(kinds) {
+  resyncSoon(type) {
     clearTimeout(this.resyncTimer);
-    this.resyncTimer = setTimeout(() => this.sync.full(kinds), this.resyncDelay);
+    this.resyncTimer = setTimeout(() => this.sync.affected([type], related(type)), this.resyncDelay);
     this.resyncTimer.unref?.();
   }
 
@@ -267,15 +269,13 @@ class MirrorLibrary extends EventEmitter {
   }
 
   async resyncAdded(type, catalogId) {
-    const first = [type];
-    const rest = ["songs", "albums", "artists"].filter((k) => k !== type);
     for (const wait of ADD_RETRY_MS) {
       await this.wait(wait);
       if (this.pendingInLibrary(catalogId) !== true) return;
       try {
         if (await this.appeared(type, catalogId)) {
-          await this.sync.full(first);
-          if (this.db.byCatalog(type, catalogId)) return void (await this.sync.full(rest));
+          await this.sync.affected([type], related(type));
+          if (this.db.byCatalog(type, catalogId)) return;
         }
       } catch (e) {
         this.log("waiting for the added item failed:", e.message);
@@ -326,7 +326,7 @@ class MirrorLibrary extends EventEmitter {
     if (t.catalogId) this.pending.set(t.catalogId, { inLibrary: in_library, until: this.now() + PENDING_MS });
     this.changed(t.type === "albums" ? ["albums", "songs"] : ["songs"]);
     if (in_library && t.catalogId) this.resyncAdded(t.type, t.catalogId).catch((e) => this.log("resync failed:", e.message));
-    else this.resyncSoon(["songs", "albums", "artists"]);
+    else this.resyncSoon(t.type);
     return { uri, in_library };
   }
 }
