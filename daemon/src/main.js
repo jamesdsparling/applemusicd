@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { app, components, session } = require("electron");
-const { TokenSource } = require("./apple/token");
+const { TokenSource } = require("./apple/developer-token");
 const { installAppleHeaders } = require("./apple/headers");
 const { MusicKitEngine } = require("./engine/musickit");
 const { CatalogResolver } = require("./apple/catalog");

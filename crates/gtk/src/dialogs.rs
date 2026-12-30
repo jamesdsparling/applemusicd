@@ -60,7 +60,7 @@ pub fn about() -> adw::Dialog {
         .application_icon(APP_ID)
         .developer_name("James Sparling")
         .version(env!("CARGO_PKG_VERSION"))
-        .license_type(gtk::License::Gpl30)
+        .license_type(gtk::License::Gpl30Only)
         .comments(
             "A proof-of-concept Apple Music player for applemusicd. Not affiliated with Apple.",
         )

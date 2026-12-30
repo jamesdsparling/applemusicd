@@ -6,16 +6,30 @@ A proof-of-concept Apple Music player for Linux, split into a daemon and its cli
   hidden page, keeps a SQLite copy of your library, and serves a JSON-RPC 2.0 API on
   `$XDG_RUNTIME_DIR/applemusicd/socket`.
 - `crates/amctl` — command-line client.
-- `crates/gtk` — **applemusic-gtk**, a GTK4/libadwaita app with a Library / Apple Music sidebar.
+- `crates/gtk` — **applemusic-gtk**, a GTK4/libadwaita app with a Library / Apple Music sidebar, tabs and a play queue.
 - `crates/proto` — the protocol types; `schema/protocol.json` is generated from them.
 - `crates/client` — async client library (runtime agnostic) used by both front ends.
+- `crates/testkit` — starts a fake daemon for the Rust tests.
 
-It needs an Apple Music subscription. It currently borrows Cider's developer token; set `DEV_TOKEN` to use your own.
+Playback is gapless, and the daemon can be controlled through MPRIS, so desktop media controls work.
+
+It needs an Apple Music subscription and an Apple Music developer token in the environment variable `DEV_TOKEN`. You
+create one with a [MusicKit key](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens)
+from a paid Apple developer account. MusicKit JS is loaded from Apple's server and is under Apple's own terms.
+
+## Screenshots
+
+With the theme set to GTK's own dark style; the app's default is a different dark palette.
+
+![Favourite albums in the library](docs/screenshots/albums.png)
+
+![An album with its complete track list](docs/screenshots/album.png)
 
 ## Running from the source tree
 
 ```sh
 nix develop
+export DEV_TOKEN=…                           # your developer token
 (cd daemon && npm install && npm start)     # first run opens an Apple sign-in window
 cargo run -p applemusic-gtk                  # in another shell
 cargo run -p amctl -- search daft punk
@@ -47,24 +61,22 @@ programs.applemusicd = {
 };
 ```
 
-## Workflow
-
-Issues, changes and feature requests live in `issues/`, one Markdown file each (the `issue` skill describes the
-format). A Claude Code agent team works them: `claude --agent team:supervisor "begin the run"` plans from `team status`, starts
-teammates that each work one issue in its own worktree (`.worktrees/<id>`, branch `issue/<id>`) and may change only the
-paths the issue owns, has a reviewer teammate check the result, and fast-forwards master. Changes to the GTK app wait
-for James's approval; everything else merges once the review approves and `tools/check.sh` passes. Nothing is pushed.
-`docs/team.md` has the details.
-
 ## Development notes
 
 - `tools/check.sh` runs formatting, clippy and all tests; `tools/dev-daemon.sh` and `tools/fake-daemon.sh`
   start the real or fake daemon; `tools/rpc.js` and `tools/page-eval.js` talk to the daemon and its MusicKit
-  page. `CLAUDE.md` has the full working notes.
-
+  page.
+- `APPLEMUSICD_SOCKET` points a client at another socket.
 - `APPLEMUSICD_DEBUG_PORT=9333` exposes DevTools on localhost for the playback page.
 - `APPLEMUSICD_TOKEN_RELOAD_MARGIN_S` (default 3600) sets how long before the developer token expires the page
   is reloaded with a fresh one; set it high to exercise the reload.
 - `docs/apple-music-api.md` records what the Apple Music API actually does for the library, favourites
   and sync.
 - After changing protocol types, regenerate the schema with `UPDATE_SCHEMA=1 cargo test -p applemusicd-proto`.
+
+Not affiliated with Apple.
+
+## Licence
+
+Copyright © 2026 James Sparling. Free software under the [GNU General Public License v3.0](LICENSE) only: you may use,
+change and share it, and anything you publish that is based on it must be under the same licence, with its source.

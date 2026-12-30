@@ -2,7 +2,7 @@ const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 const { BrowserWindow, ipcMain, net, session } = require("electron");
-const { expiryOf } = require("../apple/token");
+const { expiryOf } = require("../apple/developer-token");
 
 const PAGE_ORIGIN = "http://127.0.0.1:46819";
 const PAGE_URL = `${PAGE_ORIGIN}/`;
@@ -14,11 +14,20 @@ const MAX_CRASHES = 3;
 const RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 10 * 60_000;
 const WEB_DIR = path.join(__dirname, "web");
+const MUSICKIT_URL = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+// Used instead of Apple's copy when the checkout has it.
+const LOCAL_MUSICKIT = "vendor/musickit-3.2526.0.js";
 const FILES = { "/": ["index.html", "text/html"], "/engine.js": ["engine.js", "text/javascript"],
   "/splice-worklet.js": ["splice-worklet.js", "text/javascript"],
   "/hooks.js": ["hooks.js", "text/javascript"],
-  "/vendor/musickit-3.2526.0.js": ["vendor/musickit-3.2526.0.js", "text/javascript"],
+  [`/${LOCAL_MUSICKIT}`]: [LOCAL_MUSICKIT, "text/javascript"],
 };
+
+function pageFile(name) {
+  const data = fs.readFileSync(path.join(WEB_DIR, name));
+  if (name !== "index.html" || !fs.existsSync(path.join(WEB_DIR, LOCAL_MUSICKIT))) return data;
+  return data.toString().replace(MUSICKIT_URL, `/${LOCAL_MUSICKIT}`);
+}
 
 function deferred() {
   let resolve, reject;
@@ -61,7 +70,7 @@ class MusicKitEngine extends EventEmitter {
       if (url.origin !== PAGE_ORIGIN) return net.fetch(req, { bypassCustomProtocolHandlers: true });
       const entry = FILES[url.pathname];
       if (!entry) return new Response(null, { status: 404 });
-      return new Response(fs.readFileSync(path.join(WEB_DIR, entry[0])), {
+      return new Response(pageFile(entry[0]), {
         headers: { "content-type": entry[1], "cache-control": "no-store" },
       });
     });

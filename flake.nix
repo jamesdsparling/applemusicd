@@ -193,7 +193,7 @@
           '';
           meta = {
             description = "Apple Music player daemon";
-            license = lib.licenses.gpl3Plus;
+            license = lib.licenses.gpl3Only;
             mainProgram = "applemusicd";
           };
         };
@@ -213,7 +213,7 @@
             '';
             meta = {
               description = "GTK4/libadwaita front end for applemusicd";
-              license = lib.licenses.gpl3Plus;
+              license = lib.licenses.gpl3Only;
               mainProgram = "applemusic-gtk";
             };
           }

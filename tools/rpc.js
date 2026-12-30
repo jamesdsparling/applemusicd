@@ -8,7 +8,7 @@ if (!method) {
 }
 const fs = require("node:fs");
 if (!process.env.APPLEMUSICD_SOCKET && fs.statSync(path.join(__dirname, "..", ".git")).isFile()) {
-  console.error("in a worktree, set APPLEMUSICD_SOCKET to your fake daemon (run-gui.sh prints it); the real daemon is James's");
+  console.error("in a worktree, set APPLEMUSICD_SOCKET to your fake daemon (run-gui.sh prints it); the real daemon is the maintainer's");
   process.exit(2);
 }
 const runtime = process.env.XDG_RUNTIME_DIR || path.join("/tmp", `applemusicd-${process.getuid()}`);

@@ -22,7 +22,7 @@ The engine page loads a vendored MusicKit (`daemon/src/engine/web/vendor/musicki
 `js-cdn.music.apple.com/musickit/v3/musickit.js`, which Apple serves under no versioned URL). Every private member below
 is touched only in `web/hooks.js`; at startup the engine checks the stable ones and reports `hooks` in `engine ready`,
 and before arming a next item it checks the player and buffer ones. If any is missing, it plays one song at a time.
-To update MusicKit, replace the vendored file and re-run `tools/measure-gap.sh`.
+The page loads Apple's current MusicKit 3, so an update there can change this behaviour.
 
 MusicKit JS v3 (3.2526) plays songs through `AudioPlayer`, which feeds an `MseBuffer` (MSE `SourceBuffer`,
 segments of 430 AAC frames). With the `seamless-audio-transitions` bag feature (on), it appends the next queue
@@ -100,7 +100,7 @@ fresh `setQueue` + `play()` instead costs about 1 s of silence.
 - Catalog artist views: `GET /v1/catalog/<sf>/artists/<id>?views=essential-albums` returns the albums under
   `data[0].views["essential-albums"].data`. The complete top songs come from the view endpoint
   `/artists/<id>/view/top-songs?limit=100&offset=N`, paged like any list (`next`, `meta.total`); the daemon follows `next` until exhausted, as Cider 2 does, with no cap.
-  James confirmed both paths work against the real API; Cider 2 requests `/view/top-songs` with `limit=100` and
+  The maintainer confirmed both paths work against the real API; Cider 2 requests `/view/top-songs` with `limit=100` and
   follows `next` until exhausted, which the daemon copies. Inferred only: that artists without the view return
   an error rather than an empty list, so the daemon treats a failing top-songs request as empty.
 

@@ -1,7 +1,7 @@
 # Audio output
 
 Measured on 2026-10-21 with castlabs Electron v44.5.1+wvcus, PipeWire 1.x with pipewire-pulse and WirePlumber 0.5.14,
-through the lab daemon (`tools/lab-daemon.sh`) on null sinks or at volume 0. Streams were inspected with `pw-dump`,
+through a separate daemon on null sinks or at volume 0. Streams were inspected with `pw-dump`,
 the page with `tools/page-eval.js`.
 
 ## Signal path
@@ -84,7 +84,7 @@ at gain 0 the stream stays `running` (checked for 20 s on 2026-10-21).
 - In one run, after a sink was removed and recreated, the AudioContext stayed `suspended`: the position stuck at 1.56 s
   while the daemon reported `playing`. `ctx.resume()` recovered it. The engine does not watch `statechange` (#79).
 - No `devicechange` event reached the page when a null sink was removed.
-- **Default device changed**: not tested, because it means changing James's default sink. A stream without a target
+- **Default device changed**: not tested, because it means changing the maintainer's default sink. A stream without a target
   (the normal case) follows the default; one started with `PULSE_SINK` (or `target.object`) stays where it is.
 
 ## Volume
@@ -117,7 +117,7 @@ never touched the `applemusicd` restore entry.
   every instance, lab daemon included.
 - **Change events exist.** `pactl subscribe` reports `Event 'change' on sink-input #<id>` for each outside change, so
   two-way sync (desktop mixer to `mixer.changed`) is possible.
-- **No client on the system.** James's machine has `wpctl`, `pw-cli` and `pw-dump`, but no `pactl` or libpulse
+- **No client on the system.** the maintainer's machine has `wpctl`, `pw-cli` and `pw-dump`, but no `pactl` or libpulse
   bindings for node. The daemon has no native dependencies.
 - Absolute levels from this harness were not reliable (two streams from one page; captured peaks did not scale with
   the page gain although the page's analyser did), so no curve was measured. pipewire-pulse maps `pa_volume_t` to a
@@ -149,7 +149,7 @@ For the stream volume: the desktop mixer and our slider show the same thing (sin
 keeps the stream running at 0 and the worklet at full scale, so those no longer separate the options), and Spotify's
 Linux client is said to work this way (not checked here). Against: a Pulse client in JS or extra runtime tools, a
 second path for ALSA, several streams to keep in step, and WirePlumber restoring its own idea of the volume on every
-new stream. That includes role entries: James's `stream-properties` has `Output/Audio:media.role:Music` at
+new stream. That includes role entries: the maintainer's `stream-properties` has `Output/Audio:media.role:Music` at
 `channelVolumes` 0.027, so a stream with `media.role=Music` (#77) could be restored at a near-silent level. In the
 test the `application.id` entry won, but #77 should check which key WirePlumber restores from. mpv defaults to its own
 soft volume (`ao-volume` is opt-in; from its manual, not tested). Cider only sets `am.volume`, with an optional curve
@@ -159,5 +159,5 @@ soft volume (`ao-volume` is opt-in; from its manual, not tested). Cider only set
 
 Done in #97: the in-page volume is a `GainNode` after the worklet with `mk.volume` at 1, one code path for every
 backend, and the slider is cubic while MPRIS stays linear. At gain 0 the stream stays `running` instead of going idle.
-Set `media.role=Music` through `PULSE_PROP` (#77). Make the stream volume the source of truth only if James wants our
+Set `media.role=Music` through `PULSE_PROP` (#77). Make the stream volume the source of truth only if the maintainer wants our
 slider to *be* the desktop mixer's `applemusicd` slider; that is a separate, larger issue.

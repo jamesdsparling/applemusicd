@@ -24,6 +24,6 @@ am_lock() {
 }
 am_main_only() {
   [ "$AM_INSTANCE" = main ] && return 0
-  echo "$1 uses the real daemon, which belongs to James's session; run it from the main checkout (instance $AM_INSTANCE)" >&2
+  echo "$1 uses the real daemon, which belongs to the maintainer's session; run it from the main checkout (instance $AM_INSTANCE)" >&2
   exit 2
 }
